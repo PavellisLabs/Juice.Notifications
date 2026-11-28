@@ -218,6 +218,27 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal((HttpStatusCode.Conflict, ErrorCodes.CorrelationClosed), await ProblemAsync(ann.PostAsync($"{actions}/reject", null, Ct)));
         }
 
+        /// <summary>A repeated action reads the item again if it was marked unread meanwhile, as before M56; it raises nothing new.</summary>
+        [Fact]
+        public async Task A_repeated_action_reads_the_item_again()
+        {
+            LocalStack.RequireAvailable();
+            var (ann, annMe) = await PersonAsync("ann");
+            using var _ = ann;
+            var type = await TypeAsync(actions: """[{ "id": "approve", "label": "Approve" }]""");
+            await SendAsync(type, Crew(annMe), Key());
+            var item = Assert.Single(await ItemsAsync(ann, type, 1));
+            var path = $"{Tenant}/me/inbox/{item.Id}";
+
+            await OkAsync<InboxItemResponse>(ann.PostAsync($"{path}/actions/approve", null, Ct));
+            Assert.Null((await OkAsync<InboxItemResponse>(ann.DeleteAsync($"{path}/read", Ct))).ReadAt);
+            var again = await OkAsync<InboxItemResponse>(ann.PostAsync($"{path}/actions/approve", null, Ct));
+
+            Assert.NotNull(again.ReadAt);
+            await using var db = people.App.Database.Context();
+            Assert.Equal(1, await db.Interactions.CountAsync(i => i.InboxItemId == item.Id && i.Kind == "action", Ct));
+        }
+
         /// <summary>A key with a slash and its own percent sequence comes back as sent: the path is decoded once (phases 3–4 review).</summary>
         [Fact]
         public async Task A_key_with_a_slash_and_a_percent_sequence_is_found_as_sent()

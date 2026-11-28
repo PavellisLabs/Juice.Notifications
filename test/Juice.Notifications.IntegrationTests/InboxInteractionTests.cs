@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using static Juice.Notifications.IntegrationTests.EmbeddedInboxTests;
 using static Juice.Notifications.IntegrationTests.InboxTestHost;
 
@@ -37,16 +38,22 @@ namespace Juice.Notifications.IntegrationTests
             public string[] Types { get; init; } = [ApprovalType];
 
             public Func<InboxInteraction, IResult?> Decide { get; set; } = _ => null;
+
+            public TimeSpan Delay { get; init; }
         }
 
         private sealed class FakeHandler(HandlerProbe probe) : IInboxInteractionHandler
         {
             public IReadOnlyCollection<string> Types => probe.Types;
 
-            public Task<IResult?> DecideAsync(InboxInteraction interaction, HttpContext http, CancellationToken ct)
+            public async Task<IResult?> DecideAsync(InboxInteraction interaction, HttpContext http, CancellationToken ct)
             {
                 probe.Calls.Enqueue(interaction);
-                return Task.FromResult(probe.Decide(interaction));
+                if (probe.Delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(probe.Delay, ct);
+                }
+                return probe.Decide(interaction);
             }
         }
 
@@ -334,14 +341,72 @@ namespace Juice.Notifications.IntegrationTests
         public async Task Interaction_TwoConcurrentPostsSamePerson_OneInteractionRow_NoError()
         {
             LocalStack.RequireAvailable();
-            await using var host = await StartAsync(null, services => services.AddScoped<IInboxInteractionHandler, OtherHandler>());
+            // A slow handler, so the posts overlap: the second to sixth wait for the first, then see its record.
+            var probe = new HandlerProbe { Delay = TimeSpan.FromMilliseconds(300) };
+            await using var host = await StartAsync(probe);
             var item = await ItemAsync(host, "ann");
             using var ann = host.Client("ann", "operator", "Ann");
 
             var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => AnswerAsync(ann.PostAsync(Act(item), null, Ct))));
 
             Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.Status));
+            Assert.Single(answers.Select(a => a.Body).Distinct());
+            Assert.Single(probe.Calls);
             Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
+        }
+
+        [Fact]
+        public async Task Interaction_HandlerCancelsItself_RequestLive_500_NothingRecorded()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe { Decide = _ => throw new OperationCanceledException() };
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var answer = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+
+            Assert.Equal(HttpStatusCode.InternalServerError, answer.Status);
+            Assert.Equal(0, await InteractionRowsAsync(item));
+        }
+
+        [Fact]
+        public async Task Interaction_Repeat_ItemMarkedUnreadMeanwhile_ReadAgain_HandlerNotCalled_HubToldOnce()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            using var ann = host.Client("ann", "operator", "Ann");
+            (await AnswerAsync(ann.PostAsync(Act(item), null, Ct))).Status.ToString().Should200();
+            (await AnswerAsync(ann.DeleteAsync($"{Me()}/inbox/{item}/read", Ct))).Status.ToString().Should200();
+            var told = Channel.CreateUnbounded<InboxChangedMessage>();
+            await using var session = Hub(host, "ann", "operator", Tenant);
+            session.On<InboxChangedMessage>("inboxChanged", message => told.Writer.TryWrite(message));
+            await session.StartAsync(Ct);
+
+            var again = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+
+            Assert.Equal(HttpStatusCode.OK, again.Status);
+            await ToldAsync(told.Reader, "changed", item);
+            Assert.NotNull((await host.GetAsync<InboxItemResponse>(ann, $"{Me()}/inbox/{item}"))!.ReadAt);
+            Assert.Single(probe.Calls);
+        }
+
+        [Fact]
+        public async Task Registration_TwoHandlersSameType_ThrowsWhenHostStarts_NoEndpointsMapped()
+        {
+            var probe = new HandlerProbe();
+            using var host = new HostBuilder().ConfigureServices(services =>
+            {
+                services.AddSingleton(probe);
+                services.AddScoped<IInboxInteractionHandler, FakeHandler>();
+                services.AddScoped<IInboxInteractionHandler, OtherHandler>();
+                services.AddJuiceNotificationsInbox();
+            }).Build();
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync(Ct));
+            Assert.Contains(ApprovalType, error.Message);
         }
     }
 
