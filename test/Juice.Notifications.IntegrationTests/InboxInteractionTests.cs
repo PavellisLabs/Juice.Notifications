@@ -40,6 +40,9 @@ namespace Juice.Notifications.IntegrationTests
             public Func<InboxInteraction, IResult?> Decide { get; set; } = _ => null;
 
             public TimeSpan Delay { get; init; }
+
+            /// <summary>What a handler that uses the database does (it takes a connection from the host's pool).</summary>
+            public Func<Task>? Work { get; set; }
         }
 
         private sealed class FakeHandler(HandlerProbe probe) : IInboxInteractionHandler
@@ -52,6 +55,10 @@ namespace Juice.Notifications.IntegrationTests
                 if (probe.Delay > TimeSpan.Zero)
                 {
                     await Task.Delay(probe.Delay, ct);
+                }
+                if (probe.Work is { } work)
+                {
+                    await work();
                 }
                 return probe.Decide(interaction);
             }
@@ -351,6 +358,105 @@ namespace Juice.Notifications.IntegrationTests
 
             Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.Status));
             Assert.Single(answers.Select(a => a.Body).Distinct());
+            Assert.Single(probe.Calls);
+            Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
+        }
+
+        private Task<InboxTestHost> StartSmallPoolAsync(HandlerProbe probe)
+            => InboxTestHost.StartAsync($"{_database.ConnectionString.TrimEnd(';')};Maximum Pool Size=4;Timeout=5", new InboxTestHost.Options
+            {
+                Interactions = true,
+                Migrate = false,
+                Services = services =>
+                {
+                    services.AddSingleton(probe);
+                    services.AddScoped<IInboxInteractionHandler, FakeHandler>();
+                },
+            });
+
+        private async Task<int> AdvisoryLocksAsync()
+        {
+            await using var db = _database.Context();
+            return await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory'").SingleAsync(Ct);
+        }
+
+        /// <summary>
+        /// A pool of 4, a handler that uses the database, and 10 posts at once for one item: waiters hold no connection while they wait, so the
+        /// holder's handler gets one. No pool exhaustion: each answer is the decision, its repeat view, or a told-to-wait 409.
+        /// </summary>
+        [Fact]
+        public async Task Interaction_SmallPool_DbHandler_ConcurrentPosts_NoPoolExhaustion_HandlerOnce()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var setup = await StartAsync(new HandlerProbe());
+            var item = await ItemAsync(setup, "ann");
+            await using var host = await StartSmallPoolAsync(probe);
+            var connection = $"{_database.ConnectionString.TrimEnd(';')};Maximum Pool Size=4;Timeout=5";
+            probe.Work = async () =>
+            {
+                await using var db = new Npgsql.NpgsqlConnection(connection);
+                await db.OpenAsync(Ct);
+                await using var command = new Npgsql.NpgsqlCommand("SELECT pg_sleep(0.3)", db);
+                await command.ExecuteNonQueryAsync(Ct);
+            };
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => AnswerAsync(ann.PostAsync(Act(item), null, Ct))));
+
+            Assert.All(answers, a => Assert.True(a.Status is HttpStatusCode.OK or HttpStatusCode.Conflict, $"{a.Status}: {a.Body}"));
+            Assert.All(answers.Where(a => a.Status == HttpStatusCode.Conflict), a => Assert.Equal(ErrorCodes.InteractionInProgress, a.Code));
+            Assert.Contains(answers, a => a.Status == HttpStatusCode.OK);
+            Assert.Single(probe.Calls);
+            Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
+        }
+
+        /// <summary>Someone else's item is refused by the checks before any lock is asked for: a non-owner can't queue on it.</summary>
+        [Fact]
+        public async Task Interaction_NonOwner_NeverTakesTheLock_OwnersHandlerUnaffected()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe { Delay = TimeSpan.FromSeconds(1.5) };
+            await using var setup = await StartAsync(new HandlerProbe());
+            var item = await ItemAsync(setup, "ann");
+            (await setup.SignInAsync("ben", "operator", "Ben")).EnsureSuccessStatusCode();
+            await using var host = await StartSmallPoolAsync(probe);
+            using var ann = host.Client("ann", "operator", "Ann");
+            using var ben = host.Client("ben", "operator", "Ben");
+
+            var owner = AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+            while (probe.Calls.IsEmpty)
+            {
+                await Task.Delay(20, Ct);
+            }
+            var others = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => AnswerAsync(ben.PostAsync(Act(item), null, Ct))));
+
+            Assert.All(others, a => Assert.Equal(HttpStatusCode.NotFound, a.Status));
+            Assert.Equal(1, await AdvisoryLocksAsync());
+            Assert.Equal(HttpStatusCode.OK, (await owner).Status);
+            Assert.Single(probe.Calls);
+        }
+
+        /// <summary>Approve and reject at the same moment from one person take turns on the item: one decision, the other is refused.</summary>
+        [Fact]
+        public async Task Interaction_ApproveAndReject_SameMoment_OneDecision()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe { Delay = TimeSpan.FromMilliseconds(300) };
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann", "approval:ar");
+            // The first decision closes the correlation, as an approver's would.
+            probe.Decide = _ =>
+            {
+                host.InTransactionAsync(client => client.ResolveAsync("approval:ar", "decided", "ann", Ct)).GetAwaiter().GetResult();
+                return null;
+            };
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var both = await Task.WhenAll(AnswerAsync(ann.PostAsync(Act(item, "approve"), null, Ct)), AnswerAsync(ann.PostAsync(Act(item, "reject"), null, Ct)));
+
+            Assert.Single(both, a => a.Status == HttpStatusCode.OK);
+            Assert.Single(both, a => a.Status == HttpStatusCode.Conflict && a.Code == ErrorCodes.CorrelationClosed);
             Assert.Single(probe.Calls);
             Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
         }

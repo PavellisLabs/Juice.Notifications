@@ -21,8 +21,8 @@ namespace Juice.Notifications.Inbox
     /// </summary>
     public sealed record InboxInteraction(Guid TenantId, Guid SubscriberId, Guid ItemId, string TypeKey, string? CorrelationKey, string Kind, string? ActionId);
 
-    /// <summary>What one interaction is: the same item, kind and action are one.</summary>
-    public sealed record InboxInteractionKey(Guid TenantId, Guid ItemId, string Kind, string ActionId);
+    /// <summary>What interactions serialize on: an item. Approve and reject, or an action and an acknowledgement, take turns.</summary>
+    public sealed record InboxInteractionKey(Guid TenantId, Guid ItemId);
 
     /// <summary>An interaction that passed the inbox's checks; <paramref name="Repeat"/> when the person did the same already.</summary>
     public sealed record InboxInteractionPlan(InboxInteraction Interaction, bool Repeat);
@@ -136,26 +136,46 @@ namespace Juice.Notifications.Inbox
         }
 
         /// <summary>
-        /// Serializes one interaction (tenant, item, kind and action) across requests and replicas with a PostgreSQL session advisory lock on a
-        /// connection this editor's context keeps open until the returned scope is disposed. A caller that waited then finds the first one's record
-        /// (<see cref="InboxInteractionPlan.Repeat"/>). Waiting ends when <paramref name="ct"/> does; the lock is also released if the connection drops.
+        /// Serializes the interactions of one item (whatever their kind or action) across requests and replicas with a PostgreSQL session advisory
+        /// lock on a connection this editor's context keeps open until the returned scope is disposed. A caller that waited then finds the first
+        /// one's record (<see cref="InboxInteractionPlan.Repeat"/>) or its closed correlation. The wait is bounded and holds no connection while it
+        /// sleeps (a waiter that held one would drain the pool the lock holder's own handler needs): <c>pg_try_advisory_lock</c>, a short backoff, and
+        /// null once <paramref name="wait"/> has passed. The lock is also released if the connection drops.
         /// </summary>
-        public async Task<IAsyncDisposable> LockAsync(InboxInteractionKey key, CancellationToken ct)
+        public async Task<IAsyncDisposable?> LockAsync(InboxInteractionKey key, TimeSpan wait, CancellationToken ct)
         {
-            var name = $"notifications.interaction:{key.TenantId:D}:{key.ItemId:D}:{key.Kind}:{key.ActionId}";
-            await db.Database.OpenConnectionAsync(ct);
-            try
+            var name = $"notifications.interaction:{key.TenantId:D}:{key.ItemId:D}";
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            var delay = TimeSpan.FromMilliseconds(20);
+            while (true)
             {
-                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_lock(hashtextextended({name}, 0))", ct);
-            }
-            catch
-            {
-                // A cancelled wait may still have been granted the lock on the server: never hand a connection back to the pool holding one.
-                await ReleaseAllAsync(db);
+                await db.Database.OpenConnectionAsync(ct);
+                bool got;
+                try
+                {
+                    got = await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({name}, 0)) AS \"Value\"").SingleAsync(ct);
+                }
+                catch
+                {
+                    // A cancel as the lock is granted may leave it held. This context's connection is its own for as long as it is open, and holds
+                    // no other advisory lock, so releasing them all is safe: never hand a connection back to the pool holding one.
+                    await ReleaseAllAsync(db);
+                    await db.Database.CloseConnectionAsync();
+                    throw;
+                }
+                if (got)
+                {
+                    return new InteractionLock(db, name);
+                }
+                // Not granted: give the connection back while waiting.
                 await db.Database.CloseConnectionAsync();
-                throw;
+                if (started.Elapsed >= wait)
+                {
+                    return null;
+                }
+                await Task.Delay(delay, ct);
+                delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, 200));
             }
-            return new InteractionLock(db, name);
         }
 
         private sealed class InteractionLock(NotificationsDbContext db, string name) : IAsyncDisposable

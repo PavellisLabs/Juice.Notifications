@@ -70,6 +70,9 @@ namespace Juice.Notifications.Inbox
 
     internal static class InboxInteractionEndpoint
     {
+        /// <summary>How long a second request waits for the first to finish deciding the same item.</summary>
+        internal static readonly TimeSpan LockWait = TimeSpan.FromSeconds(2);
+
         /// <summary>
         /// The person's action or acknowledgement, in the order the contract fixes: the inbox's own checks, a repeat answered from the record, the
         /// type's handler (a refusal goes back as it is), then the record and the hub after it commits.
@@ -78,8 +81,20 @@ namespace Juice.Notifications.Inbox
             PersonInboxReader reader, IInboxEvents events, ILogger logger, CancellationToken ct)
         {
             var person = InboxEndpoints.Me(http);
-            // One at a time per interaction, across requests and replicas: a caller that waited finds the first one's record and takes the repeat path.
-            await using var claim = await editor.LockAsync(new InboxInteractionKey(tenantId, id, kind, actionId), ct);
+            // The checks first, before anything is locked: a person who doesn't own the item (or names an action it hasn't) never queues on it.
+            var checkedFirst = await editor.PrepareAsync(tenantId, person, id, kind, actionId, ct);
+            if (ApiResults.Failure(checkedFirst) is { } refused)
+            {
+                return refused;
+            }
+            // One at a time per item, across requests and replicas, for a short while only: a caller that waited finds the first one's record and
+            // takes the repeat path, or its closed correlation. After that, it is told to look again, and nothing is recorded.
+            await using var claim = await editor.LockAsync(new InboxInteractionKey(tenantId, id), LockWait, ct);
+            if (claim is null)
+            {
+                return ApiResults.Problem(StatusCodes.Status409Conflict, ErrorCodes.InteractionInProgress, "Someone is deciding this item. Look again in a moment.");
+            }
+            // Again under the lock: what the first caller did is visible now.
             var prepared = await editor.PrepareAsync(tenantId, person, id, kind, actionId, ct);
             if (ApiResults.Failure(prepared) is { } failure)
             {

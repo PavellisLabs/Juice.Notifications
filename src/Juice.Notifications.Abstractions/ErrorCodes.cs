@@ -114,6 +114,8 @@ namespace Juice.Notifications
         public const string CorrelationClosed = "correlation_closed";
         /// <summary>An embedded host's inbox item whose type no handler decides: its action or acknowledgement is refused, nothing is recorded (M56).</summary>
         public const string InteractionUnhandled = "interaction_unhandled";
+        /// <summary>Another request is deciding this item; none was waited for long enough to be sure of the outcome. Nothing is recorded: look at the item and try again.</summary>
+        public const string InteractionInProgress = "interaction_in_progress";
 
         // Display groups and the inbox (phase-2-plan M15)
 
