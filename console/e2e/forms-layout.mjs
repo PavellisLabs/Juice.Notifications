@@ -249,6 +249,20 @@ try {
     for (const width of WIDTHS) {
       for (const theme of THEMES) {
         await openForm(name, width, theme, alignForms);
+        // A checkbox's label (its first line, when it wraps) sits level with the box.
+        const labels = await page.evaluate(id => [...document.querySelector(`[data-testid="${id}"]`).querySelectorAll('mat-checkbox')]
+          .filter(cb => cb.getClientRects().length > 0).map(cb => {
+            const box = cb.querySelector('.mdc-checkbox__background').getBoundingClientRect();
+            const walker = document.createTreeWalker(cb.querySelector('.mdc-label'), NodeFilter.SHOW_TEXT);
+            let text;
+            while ((text = walker.nextNode()) && !text.textContent.trim()) { /* skip whitespace */ }
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const line = [...range.getClientRects()].find(r => r.width > 0);
+            return { text: cb.textContent.trim().slice(0, 30), delta: Math.round((line.top + line.height / 2 - (box.top + box.height / 2)) * 10) / 10 };
+          }), f.form);
+        const off = labels.filter(l => Math.abs(l.delta) > 2);
+        check(off.length === 0, `${name} at ${width}px, ${theme}: ${labels.length} checkbox label(s) level with their box${off.length ? ` (off: ${off.map(l => `${l.text} ${l.delta}px`).join(', ')})` : ''}`, problems);
         for (const withErrors of [false, true]) {
           const rows = await page.evaluate(rowOffsets, { withErrors, formId: f.form });
           const bad = rows.filter(r => Math.abs(r.delta) > 2);
