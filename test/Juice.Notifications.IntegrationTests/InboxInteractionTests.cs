@@ -355,6 +355,36 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
         }
 
+        /// <summary>The session lock never outlives its request: after a success, a refusal and a handler that throws, no advisory lock is held.</summary>
+        [Fact]
+        public async Task Interaction_AdvisoryLock_FreeAfterSuccessRefusalAndHandlerException()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var host = await StartAsync(probe);
+            using var ann = host.Client("ann", "operator", "Ann");
+            var modes = new Func<InboxInteraction, IResult?>[]
+            {
+                _ => Results.Problem(statusCode: 403, title: "no"),
+                _ => throw new InvalidOperationException("boom"),
+                _ => null,
+            };
+            foreach (var decide in modes)
+            {
+                probe.Decide = decide;
+                var item = await ItemAsync(host, "ann", $"approval:{Guid.NewGuid():N}");
+                await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+                await using var db = _database.Context();
+                var held = await db.Database.SqlQueryRaw<int>(
+                    "SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND granted").SingleAsync(Ct);
+                Assert.Equal(0, held);
+                // And the same interaction can be taken again at once (no wait on a lock a pooled connection kept).
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                await ann.PostAsync(Act(item), null, timeout.Token);
+            }
+        }
+
         [Fact]
         public async Task Interaction_HandlerCancelsItself_RequestLive_500_NothingRecorded()
         {
