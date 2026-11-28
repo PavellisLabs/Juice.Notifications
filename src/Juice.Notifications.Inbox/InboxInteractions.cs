@@ -47,7 +47,10 @@ namespace Juice.Notifications.Inbox
             => handlers.FirstOrDefault(h => h.Types.Contains(typeKey, StringComparer.Ordinal));
     }
 
-    /// <summary>Checks the handlers when the host starts, so a duplicate stops it rather than the first click.</summary>
+    /// <summary>
+    /// Checks the handlers when the host starts, so a duplicate stops it rather than the first click. A handler's types are a property of the
+    /// instance, so this builds each registered handler once, in a scope of its own: keep a handler's constructor cheap and free of side effects.
+    /// </summary>
     internal sealed class InboxInteractionHandlerCheck(IServiceProvider services) : IHostedService
     {
         public Task StartAsync(CancellationToken cancellationToken)
@@ -75,6 +78,8 @@ namespace Juice.Notifications.Inbox
             PersonInboxReader reader, IInboxEvents events, ILogger logger, CancellationToken ct)
         {
             var person = InboxEndpoints.Me(http);
+            // One at a time per interaction, across requests and replicas: a caller that waited finds the first one's record and takes the repeat path.
+            await using var claim = await editor.LockAsync(new InboxInteractionKey(tenantId, id, kind, actionId), ct);
             var prepared = await editor.PrepareAsync(tenantId, person, id, kind, actionId, ct);
             if (ApiResults.Failure(prepared) is { } failure)
             {
@@ -83,9 +88,17 @@ namespace Juice.Notifications.Inbox
             var plan = prepared.Value!;
             if (plan.Repeat)
             {
-                return await reader.GetAsync(tenantId, person, id, ct) is { } current
-                    ? Results.Ok(InboxEndpoints.ToResponse(current))
-                    : ApiResults.NotFound("There is no such item in your inbox.");
+                // Decided nothing and raised nothing, but the item is read again if it was marked unread meanwhile.
+                var (view, changed) = await editor.RepeatAsync(plan.Interaction, ct);
+                if (ApiResults.Failure(view) is { } gone)
+                {
+                    return gone;
+                }
+                if (changed)
+                {
+                    await events.PublishAsync(new InboxChange(tenantId, person, InboxChange.Changed, [view.Value!.Id]), CancellationToken.None);
+                }
+                return Results.Ok(InboxEndpoints.ToResponse(view.Value!));
             }
 
             var handler = InboxInteractionHandlers.For(http.RequestServices.GetServices<IInboxInteractionHandler>(), plan.Interaction.TypeKey);
@@ -103,7 +116,8 @@ namespace Juice.Notifications.Inbox
                 {
                     refusal = await handler.DecideAsync(plan.Interaction, http, ct);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                // A caller that went away is no failure of the handler; any other exception, a cancellation of its own included, is.
+                catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
                 {
                     logger.LogError(ex, "The inbox interaction handler failed for type {Type}.", plan.Interaction.TypeKey);
                     return Results.Problem(statusCode: StatusCodes.Status500InternalServerError, detail: "The decision could not be made. Try again.");
@@ -114,7 +128,8 @@ namespace Juice.Notifications.Inbox
                 }
             }
 
-            var recorded = await editor.RecordAsync(plan.Interaction, ct);
+            // The handler accepted and committed: a client that aborts now must not leave a decision with no record.
+            var recorded = await editor.RecordAsync(plan.Interaction, CancellationToken.None);
             if (ApiResults.Failure(recorded) is { } missing)
             {
                 return missing;

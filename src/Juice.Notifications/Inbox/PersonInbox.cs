@@ -21,6 +21,9 @@ namespace Juice.Notifications.Inbox
     /// </summary>
     public sealed record InboxInteraction(Guid TenantId, Guid SubscriberId, Guid ItemId, string TypeKey, string? CorrelationKey, string Kind, string? ActionId);
 
+    /// <summary>What one interaction is: the same item, kind and action are one.</summary>
+    public sealed record InboxInteractionKey(Guid TenantId, Guid ItemId, string Kind, string ActionId);
+
     /// <summary>An interaction that passed the inbox's checks; <paramref name="Repeat"/> when the person did the same already.</summary>
     public sealed record InboxInteractionPlan(InboxInteraction Interaction, bool Repeat);
 
@@ -133,6 +136,64 @@ namespace Juice.Notifications.Inbox
         }
 
         /// <summary>
+        /// Serializes one interaction (tenant, item, kind and action) across requests and replicas with a PostgreSQL session advisory lock on a
+        /// connection this editor's context keeps open until the returned scope is disposed. A caller that waited then finds the first one's record
+        /// (<see cref="InboxInteractionPlan.Repeat"/>). Waiting ends when <paramref name="ct"/> does; the lock is also released if the connection drops.
+        /// </summary>
+        public async Task<IAsyncDisposable> LockAsync(InboxInteractionKey key, CancellationToken ct)
+        {
+            var name = $"notifications.interaction:{key.TenantId:D}:{key.ItemId:D}:{key.Kind}:{key.ActionId}";
+            await db.Database.OpenConnectionAsync(ct);
+            try
+            {
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_lock(hashtextextended({name}, 0))", ct);
+            }
+            catch
+            {
+                await db.Database.CloseConnectionAsync();
+                throw;
+            }
+            return new InteractionLock(db, name);
+        }
+
+        private sealed class InteractionLock(NotificationsDbContext db, string name) : IAsyncDisposable
+        {
+            public async ValueTask DisposeAsync()
+            {
+                try
+                {
+                    await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock(hashtextextended({name}, 0))", CancellationToken.None);
+                }
+                finally
+                {
+                    await db.Database.CloseConnectionAsync();
+                }
+            }
+        }
+
+        /// <summary>
+        /// The person did this already (<see cref="InboxInteractionPlan.Repeat"/>): nothing is decided or raised again, but, as before, it reads the
+        /// item if it was marked unread meanwhile. <c>Changed</c> says the read changed it.
+        /// </summary>
+        public async Task<(Outcome<InboxItemView> View, bool Changed)> RepeatAsync(InboxInteraction interaction, CancellationToken ct)
+        {
+            var tenantId = interaction.TenantId;
+            var itemId = interaction.ItemId;
+            var item = await db.InboxItems.AsNoTracking().SingleOrDefaultAsync(i => i.TenantId == tenantId && i.Id == itemId, ct);
+            if (item is null || item.SubscriberId != interaction.SubscriberId)
+            {
+                return (Missing(), false);
+            }
+            var now = clock.GetUtcNow();
+            var changed = await db.InboxItems.Where(i => i.TenantId == tenantId && i.Id == itemId && i.ReadAt == null).ExecuteUpdateAsync(s => s.SetProperty(i => i.ReadAt, now), ct) > 0;
+            if (changed)
+            {
+                await RecordAsync(tenantId, item, InteractionKinds.Read, "", now, ct);
+            }
+            return (await ViewAsync(tenantId, itemId, ct), changed);
+        }
+
+        /// <summary>
         /// Records what <see cref="PrepareAsync"/> allowed, once (a repeat writes nothing), and reads the item. It doesn't look at the correlation
         /// again: a producer that decided the interaction may have closed it.
         /// </summary>
@@ -143,7 +204,8 @@ namespace Juice.Notifications.Inbox
             var kind = interaction.Kind;
             var actionId = interaction.ActionId ?? "";
             var item = await db.InboxItems.AsNoTracking().SingleOrDefaultAsync(i => i.TenantId == tenantId && i.Id == itemId, ct);
-            if (item is null)
+            // It trusts nothing it is handed: the item is the one the interaction names, of the subscriber it names.
+            if (item is null || item.SubscriberId != interaction.SubscriberId || item.TypeKey != interaction.TypeKey)
             {
                 return Missing();
             }
