@@ -32,6 +32,7 @@ namespace Juice.Notifications.IntegrationTests
         public static readonly Guid OtherTenant = Guid.Parse("0193f0aa-0000-7000-8000-0000000b5402");
         public const string Prefix = "/notifications";
         public const string Type = "inboxhost.alert";
+        public const string ApprovalType = "inboxhost.approval";
 
         public static string Me(Guid? tenant = null) => $"{Prefix}/api/v1/tenants/{tenant ?? Tenant}/me";
 
@@ -154,6 +155,9 @@ namespace Juice.Notifications.IntegrationTests
             public string? Provisioning { get; init; }
 
             public bool ExceptionHandler { get; init; }
+
+            /// <summary>The host's own services, such as inbox interaction handlers (M56).</summary>
+            public Action<IServiceCollection>? Services { get; init; }
         }
 
         public static async Task<InboxTestHost> StartAsync(string connectionString, Options? options = null)
@@ -200,12 +204,17 @@ namespace Juice.Notifications.IntegrationTests
                 o.Types.Add(new Types.TypeDeclaration(Type, "An alert", "alerts", null, null, null, null,
                     JsonSerializer.SerializeToElement(new { type = "object" }), CorrelationRules.Optional, null, null,
                     JsonSerializer.SerializeToElement(new { webhook = "passthrough" })));
+                o.Types.Add(new Types.TypeDeclaration(ApprovalType, "An approval", "approvals", null, null, null, null,
+                    JsonSerializer.SerializeToElement(new { type = "object" }), CorrelationRules.Optional, null, null,
+                    JsonSerializer.SerializeToElement(new { webhook = "passthrough" }),
+                    JsonSerializer.SerializeToElement(new[] { new { id = "approve", label = "Approve" }, new { id = "reject", label = "Reject" } })));
                 if (options.Inbox is { } inbox)
                 {
                     o.Inbox = new EmbeddedInboxOptions();
                     inbox(o.Inbox);
                 }
             });
+            options.Services?.Invoke(builder.Services);
             builder.Services.AddJuiceNotificationsInbox();
             builder.Services.AddScoped<INotificationsInboxAccess, HeaderInboxAccess>();
             var app = builder.Build();
@@ -266,9 +275,9 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         /// <summary>A request in a host transaction, committed: to the people named by <paramref name="recipients"/>.</summary>
-        public Task<NotificationAccepted> SendAsync(string key, IReadOnlyList<NotificationRecipientSpec> recipients, string? correlationKey = null)
+        public Task<NotificationAccepted> SendAsync(string key, IReadOnlyList<NotificationRecipientSpec> recipients, string? correlationKey = null, string? type = null)
             => InTransactionAsync(client => client.SendAsync(
-                new NotificationToSend(Type, key) { Recipients = recipients, CorrelationKey = correlationKey, Data = JsonSerializer.SerializeToElement(new { n = 1 }) },
+                new NotificationToSend(type ?? Type, key) { Recipients = recipients, CorrelationKey = correlationKey, Data = JsonSerializer.SerializeToElement(new { n = 1 }) },
                 TestContext.Current.CancellationToken));
 
         public static NotificationRecipientSpec Role(string role) => new("role", Id: role);

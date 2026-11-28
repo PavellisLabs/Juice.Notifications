@@ -1,0 +1,352 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Threading.Channels;
+using Juice.Notifications.Api.Contracts;
+using Juice.Notifications.Data;
+using Juice.Notifications.Inbox;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using static Juice.Notifications.IntegrationTests.EmbeddedInboxTests;
+using static Juice.Notifications.IntegrationTests.InboxTestHost;
+
+namespace Juice.Notifications.IntegrationTests
+{
+    /// <summary>
+    /// M56: a producer's handler decides an inbox item's action or acknowledgement in the host's own process. The inbox checks first (own item,
+    /// action id, open correlation), a repeat never reaches the handler, a refusal goes back as it is with nothing recorded, and an embedded type
+    /// no handler names is refused.
+    /// </summary>
+    [Trait("Milestone", "M56")]
+    public sealed class InboxInteractionTests : IAsyncLifetime
+    {
+        private static CancellationToken Ct => TestContext.Current.CancellationToken;
+        private readonly ScratchDatabase _database = new();
+
+        public ValueTask InitializeAsync() => _database.InitializeAsync();
+
+        public ValueTask DisposeAsync() => _database.DisposeAsync();
+
+        private sealed class HandlerProbe
+        {
+            public ConcurrentQueue<InboxInteraction> Calls { get; } = new();
+
+            public string[] Types { get; init; } = [ApprovalType];
+
+            public Func<InboxInteraction, IResult?> Decide { get; set; } = _ => null;
+        }
+
+        private sealed class FakeHandler(HandlerProbe probe) : IInboxInteractionHandler
+        {
+            public IReadOnlyCollection<string> Types => probe.Types;
+
+            public Task<IResult?> DecideAsync(InboxInteraction interaction, HttpContext http, CancellationToken ct)
+            {
+                probe.Calls.Enqueue(interaction);
+                return Task.FromResult(probe.Decide(interaction));
+            }
+        }
+
+        private sealed class OtherHandler : IInboxInteractionHandler
+        {
+            public IReadOnlyCollection<string> Types => [ApprovalType];
+
+            public Task<IResult?> DecideAsync(InboxInteraction interaction, HttpContext http, CancellationToken ct) => Task.FromResult<IResult?>(null);
+        }
+
+        private Task<InboxTestHost> StartAsync(HandlerProbe? probe, Action<IServiceCollection>? more = null)
+            => InboxTestHost.StartAsync(_database.ConnectionString, new InboxTestHost.Options
+            {
+                Interactions = true,
+                RunStages = true,
+                Services = services =>
+                {
+                    if (probe is not null)
+                    {
+                        services.AddSingleton(probe);
+                        services.AddScoped<IInboxInteractionHandler, FakeHandler>();
+                    }
+                    more?.Invoke(services);
+                },
+            });
+
+        /// <summary>An approval request to the operators, and the item of <paramref name="sub"/>.</summary>
+        private async Task<Guid> ItemAsync(InboxTestHost host, string sub, string? correlationKey = "approval:1", string type = ApprovalType)
+        {
+            (await host.SignInAsync(sub, "operator", sub)).EnsureSuccessStatusCode();
+            await host.SendAsync($"k-{Guid.NewGuid():N}", [Role("operator")], correlationKey, type);
+            for (var i = 0; i < 150; i++)
+            {
+                await using var db = _database.Context();
+                var found = await db.InboxItems.AsNoTracking().Where(x => x.TenantId == Tenant && x.TypeKey == type
+                    && db.Subscribers.Any(s => s.TenantId == Tenant && s.Id == x.SubscriberId && s.ExternalId == sub)).Select(x => x.Id).ToListAsync(Ct);
+                if (found.Count > 0)
+                {
+                    return found[0];
+                }
+                await Task.Delay(100, Ct);
+            }
+            throw new TimeoutException("The item was not delivered.");
+        }
+
+        private async Task<int> InteractionRowsAsync(Guid item, string? kind = null)
+        {
+            await using var db = _database.Context();
+            return await db.Interactions.CountAsync(i => i.InboxItemId == item && (kind == null || i.Kind == kind), Ct);
+        }
+
+        private static async Task<(HttpStatusCode Status, string Body, string Code)> AnswerAsync(Task<HttpResponseMessage> call)
+        {
+            using var response = await call;
+            var body = await response.Content.ReadAsStringAsync(Ct);
+            var code = "";
+            if (body.Length > 0 && response.Content.Headers.ContentType?.MediaType?.Contains("json") == true)
+            {
+                using var json = JsonDocument.Parse(body);
+                code = json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("code", out var c) ? c.GetString() ?? "" : "";
+            }
+            return (response.StatusCode, body, code);
+        }
+
+        private static string Act(Guid item, string action = "approve") => $"{Me()}/inbox/{item}/actions/{action}";
+
+        [Fact]
+        public async Task Interaction_HandlerRefuses_ProblemPassedThroughByteEqual_NothingRecorded_NoHubEvent_ItemStillActionable()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe { Decide = _ => Results.Problem(statusCode: 403, title: "Needs a second admin", detail: "Ask another admin.",
+                extensions: new Dictionary<string, object?> { ["code"] = "second_person" }) };
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            var told = Channel.CreateUnbounded<InboxChangedMessage>();
+            await using var session = Hub(host, "ann", "operator", Tenant);
+            session.On<InboxChangedMessage>("inboxChanged", message => told.Writer.TryWrite(message));
+            await session.StartAsync(Ct);
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var first = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+            var second = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+
+            Assert.Equal((HttpStatusCode.Forbidden, "second_person"), (first.Status, first.Code));
+            using (var json = JsonDocument.Parse(first.Body))
+            {
+                Assert.Equal(("Needs a second admin", "Ask another admin."), (json.RootElement.GetProperty("title").GetString(), json.RootElement.GetProperty("detail").GetString()));
+            }
+            Assert.Equal(first.Body, second.Body);
+            Assert.Equal(2, probe.Calls.Count);
+            Assert.Equal(0, await InteractionRowsAsync(item));
+            Assert.False(told.Reader.TryRead(out _));
+            var view = (await host.GetAsync<InboxItemResponse>(ann, $"{Me()}/inbox/{item}"))!;
+            Assert.Null(view.ReadAt);
+            Assert.True(view.Actionable);
+            Assert.Equal(CorrelationState.Open, view.Correlation!.State);
+        }
+
+        [Fact]
+        public async Task Interaction_HandlerAccepts_RecordedOnce_ItemRead_HubToldAfterCommit()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            var told = Channel.CreateUnbounded<InboxChangedMessage>();
+            await using var session = Hub(host, "ann", "operator", Tenant);
+            session.On<InboxChangedMessage>("inboxChanged", message => told.Writer.TryWrite(message));
+            await session.StartAsync(Ct);
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var answer = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+
+            Assert.Equal(HttpStatusCode.OK, answer.Status);
+            await ToldAsync(told.Reader, "changed", item);
+            Assert.Single(probe.Calls);
+            Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
+            var view = (await host.GetAsync<InboxItemResponse>(ann, $"{Me()}/inbox/{item}"))!;
+            Assert.NotNull(view.ReadAt);
+            Assert.Contains(view.Interactions!, i => i is { Kind: "action", ActionId: "approve" });
+        }
+
+        [Fact]
+        public async Task Interaction_Repeat_HandlerNotCalled_SameView()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var first = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+            var again = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+
+            Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (first.Status, again.Status));
+            Assert.Equal(first.Body, again.Body);
+            Assert.Single(probe.Calls);
+            Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
+        }
+
+        [Fact]
+        public async Task Interaction_HandlerThrows_500_NothingRecorded()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe { Decide = _ => throw new InvalidOperationException("boom") };
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var answer = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+
+            Assert.Equal(HttpStatusCode.InternalServerError, answer.Status);
+            Assert.DoesNotContain("boom", answer.Body);
+            Assert.Equal(0, await InteractionRowsAsync(item));
+        }
+
+        [Fact]
+        public async Task Interaction_ClosedCorrelation_409_HandlerNotCalled()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann", "approval:2");
+            await host.InTransactionAsync(client => client.ResolveAsync("approval:2", "Approved by bob", "bob", Ct));
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var answer = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+
+            Assert.Equal((HttpStatusCode.Conflict, ErrorCodes.CorrelationClosed), (answer.Status, answer.Code));
+            Assert.Empty(probe.Calls);
+            Assert.Equal(0, await InteractionRowsAsync(item));
+        }
+
+        [Fact]
+        public async Task Interaction_OtherPersonsItem_404_HandlerNotCalled()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            (await host.SignInAsync("ben", "operator", "Ben")).EnsureSuccessStatusCode();
+            using var ben = host.Client("ben", "operator", "Ben");
+
+            var action = await AnswerAsync(ben.PostAsync(Act(item), null, Ct));
+            var acknowledge = await AnswerAsync(ben.PostAsync($"{Me()}/inbox/{item}/acknowledge", null, Ct));
+
+            Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (action.Status, acknowledge.Status));
+            Assert.Empty(probe.Calls);
+            Assert.Equal(0, await InteractionRowsAsync(item));
+        }
+
+        [Fact]
+        public async Task Interaction_ActionIdNonCanonical_404_HandlerNotCalled()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            foreach (var action in new[] { "Approve", "approve%20", "approve%00", "ap%2Fprove", new string('a', 64) })
+            {
+                if (action.EndsWith("%00", StringComparison.Ordinal))
+                {
+                    // The test server refuses a null in the path itself; Kestrel answers 400. Either way the request never reaches the handler.
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => AnswerAsync(ann.PostAsync(Act(item, action), null, Ct)));
+                    continue;
+                }
+                var answer = await AnswerAsync(ann.PostAsync(Act(item, action), null, Ct));
+                Assert.True(answer.Status == HttpStatusCode.NotFound, $"{action}: {answer.Status}");
+            }
+            Assert.Empty(probe.Calls);
+            Assert.Equal(0, await InteractionRowsAsync(item));
+        }
+
+        [Fact]
+        public async Task Interaction_HandlerReceives_ExactTypeKeyAndCorrelationKey()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe { Types = [ApprovalType, InboxTestHost.Type] };
+            await using var host = await StartAsync(probe);
+            var approval = await ItemAsync(host, "ann", "approval:7");
+            var alert = await ItemAsync(host, "ann", "alert:7", InboxTestHost.Type);
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            (await AnswerAsync(ann.PostAsync(Act(approval, "reject"), null, Ct))).Status.ToString().Should200();
+            (await AnswerAsync(ann.PostAsync($"{Me()}/inbox/{alert}/acknowledge", null, Ct))).Status.ToString().Should200();
+
+            var calls = probe.Calls.ToList();
+            Assert.Equal(2, calls.Count);
+            var a = calls[0];
+            Assert.Equal((Tenant, approval, ApprovalType, "approval:7", InteractionKinds.Action, "reject"), (a.TenantId, a.ItemId, a.TypeKey, a.CorrelationKey, a.Kind, a.ActionId));
+            var b = calls[1];
+            Assert.Equal((alert, InboxTestHost.Type,"alert:7", InteractionKinds.Acknowledged, (string?)null), (b.ItemId, b.TypeKey, b.CorrelationKey, b.Kind, b.ActionId));
+            Assert.Equal(a.SubscriberId, b.SubscriberId);
+        }
+
+        [Fact]
+        public async Task Embedded_OtherTenantInPath_403_HandlerNotCalled()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var answer = await AnswerAsync(ann.PostAsync($"{Me(OtherTenant)}/inbox/{item}/actions/approve", null, Ct));
+
+            Assert.Equal((HttpStatusCode.Forbidden, ErrorCodes.TenantForbidden), (answer.Status, answer.Code));
+            Assert.Empty(probe.Calls);
+            Assert.Equal(0, await InteractionRowsAsync(item));
+        }
+
+        [Fact]
+        public async Task Embedded_TypeWithoutHandler_409InteractionUnhandled_NothingRecorded()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe { Types = ["inboxhost.other"] };
+            await using var host = await StartAsync(probe);
+            var item = await ItemAsync(host, "ann");
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var answer = await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
+
+            Assert.Equal((HttpStatusCode.Conflict, ErrorCodes.InteractionUnhandled), (answer.Status, answer.Code));
+            Assert.Empty(probe.Calls);
+            Assert.Equal(0, await InteractionRowsAsync(item));
+            var view = (await host.GetAsync<InboxItemResponse>(ann, $"{Me()}/inbox/{item}"))!;
+            Assert.Null(view.ReadAt);
+        }
+
+        [Fact]
+        public async Task Registration_TwoHandlersSameType_Throws()
+        {
+            LocalStack.RequireAvailable();
+            var probe = new HandlerProbe();
+            var error = await Assert.ThrowsAnyAsync<Exception>(async () =>
+            {
+                await using var host = await StartAsync(probe, services => services.AddScoped<IInboxInteractionHandler, OtherHandler>());
+            });
+            Assert.Contains(ApprovalType, error.ToString());
+        }
+
+        [Fact]
+        public async Task Interaction_TwoConcurrentPostsSamePerson_OneInteractionRow_NoError()
+        {
+            LocalStack.RequireAvailable();
+            await using var host = await StartAsync(null, services => services.AddScoped<IInboxInteractionHandler, OtherHandler>());
+            var item = await ItemAsync(host, "ann");
+            using var ann = host.Client("ann", "operator", "Ann");
+
+            var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => AnswerAsync(ann.PostAsync(Act(item), null, Ct))));
+
+            Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.Status));
+            Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
+        }
+    }
+
+    internal static class StatusAssert
+    {
+        public static void Should200(this string status) => Assert.Equal("OK", status);
+    }
+}

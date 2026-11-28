@@ -348,7 +348,7 @@ namespace Juice.Notifications.IntegrationTests
 
         // ---- the hub, and a correlation's lifecycle ----
 
-        private static HubConnection Hub(InboxTestHost host, string sub, string roles, Guid tenant)
+        internal static HubConnection Hub(InboxTestHost host, string sub, string roles, Guid tenant)
             => new HubConnectionBuilder()
                 .WithUrl(new Uri(host.Server.BaseAddress, $"{Prefix}/hubs/inbox?tenant={tenant}"), options =>
                 {
@@ -361,7 +361,7 @@ namespace Juice.Notifications.IntegrationTests
                 })
                 .Build();
 
-        private static async Task<InboxChangedMessage> ToldAsync(ChannelReader<InboxChangedMessage> told, string kind, Guid item)
+        internal static async Task<InboxChangedMessage> ToldAsync(ChannelReader<InboxChangedMessage> told, string kind, Guid item)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
