@@ -212,6 +212,9 @@ try {
     topic: { path: 'topics', open: 'topic-new', form: 'topic-form' },
     policy: { path: 'escalation-policies', open: 'policy-new', form: 'policy-form' },
     resolver: { path: 'resolvers', open: 'resolver-new', form: 'resolver-form' },
+    // No checkbox here, but rows of fields: the row-top check covers them.
+    allowlist: { path: 'allowlist', open: 'allow-new', form: 'allow-form' },
+    settings: { path: 'settings', open: null, form: 'settings-form' },
   };
   const rowOffsets = ({ withErrors, formId }) => {
     const form = document.querySelector(`[data-testid="${formId}"]`);
@@ -220,6 +223,7 @@ try {
     const fields = [...form.querySelectorAll('mat-form-field')].filter(visible);
     if (withErrors) {
       for (const f of fields) {
+        if (f.querySelector(':scope > .probe-error')) continue;
         const e = document.createElement('div');
         e.className = 'probe-error';
         e.style.cssText = 'font-size:12px;line-height:16px;padding:2px 16px 0';
@@ -244,7 +248,25 @@ try {
     }
     return out;
   };
+  // Every field box in a row starts at the same top: the fill containers (not the hints or errors under them) of the fields that share a
+  // row (the same parent, overlapping vertically) are within 2 px of each other. Run with the probe errors in place, after rowOffsets added them.
+  const rowSpread = ({ formId }) => {
+    const form = document.querySelector(`[data-testid="${formId}"]`);
+    const fills = [...form.querySelectorAll('mat-form-field')].filter(f => f.getClientRects().length > 0)
+      .map(f => ({ f, parent: f.parentElement, r: (f.querySelector('.mdc-text-field') ?? f).getBoundingClientRect(), label: f.querySelector('mat-label')?.textContent.trim() }))
+      .sort((a, b) => a.r.top - b.r.top);
+    const rows = [];
+    for (const x of fills) {
+      const row = rows.find(r => r[0].parent === x.parent && x.r.top < r[0].r.bottom && x.r.bottom > r[0].r.top);
+      if (row) row.push(x); else rows.push([x]);
+    }
+    return rows.filter(r => r.length > 1).map(r => ({
+      spread: Math.round((Math.max(...r.map(x => x.r.top)) - Math.min(...r.map(x => x.r.top))) * 10) / 10,
+      tops: r.map(x => `${x.label} ${Math.round(x.r.top)}`).join(', '),
+    }));
+  };
   let pairs = 0;
+  let rowsChecked = 0;
   for (const [name, f] of Object.entries(alignForms)) {
     for (const width of WIDTHS) {
       for (const theme of THEMES) {
@@ -267,12 +289,17 @@ try {
           const rows = await page.evaluate(rowOffsets, { withErrors, formId: f.form });
           const bad = rows.filter(r => Math.abs(r.delta) > 2);
           pairs += rows.length;
+          const spreads = await page.evaluate(rowSpread, { formId: f.form });
+          const ragged = spreads.filter(s => s.spread > 2);
+          rowsChecked += spreads.length;
+          check(ragged.length === 0, `${name} at ${width}px, ${theme}${withErrors ? ', with errors' : ''}: ${spreads.length} row(s) of fields start at one top${ragged.length ? ` (ragged: ${ragged.map(s => `${s.tops}`).join(' | ')})` : ''}`, problems);
           check(bad.length === 0, `${name} at ${width}px, ${theme}${withErrors ? ', neighbours with errors' : ''}: ${rows.length} checkbox/field pair(s) level${bad.length ? `, off by ${bad.map(r => `${r.box} ${r.delta}px`).join(', ')}` : ''}`, problems);
         }
       }
     }
   }
   check(pairs > 0, `a checkbox shared a row with a field (${pairs} pairs)`, problems);
+  check(rowsChecked > 0, `fields shared a row (${rowsChecked} rows)`, problems);
 
   // The failure path: the API unreachable gives the form one sentence and no empty mat-error.
   await page.setViewportSize({ width: 1024, height: 900 });
