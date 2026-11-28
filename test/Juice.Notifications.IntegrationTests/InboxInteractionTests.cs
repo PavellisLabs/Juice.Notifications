@@ -393,6 +393,49 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Single(probe.Calls);
         }
 
+        /// <summary>
+        /// With no handler registered, the service a central host maps (<see cref="PersonInboxEditor.ActAsync"/> and
+        /// <see cref="PersonInboxEditor.AcknowledgeAsync"/>) records and raises the producer event as alpha.63 did: one row and one
+        /// <c>notification.interaction</c> event each, none for a repeat. (An embedded host's endpoint refuses with no handler, so the editor is called.)
+        /// </summary>
+        [Fact]
+        public async Task Service_NoHandler_ActAndAcknowledge_AsAlpha63_ProducerEventRaised()
+        {
+            LocalStack.RequireAvailable();
+            await using var host = await InboxTestHost.StartAsync(_database.ConnectionString, new InboxTestHost.Options
+            {
+                Interactions = true,
+                RunStages = true,
+                Settings = new() { ["Events:Enabled"] = "true" },
+            });
+            await using (var setup = _database.Context())
+            {
+                await setup.Applications.Where(a => a.Key == "inboxhost").ExecuteUpdateAsync(s => s.SetProperty(a => a.BrokerUser, "inboxhost-broker"), Ct);
+            }
+            var item = await ItemAsync(host, "ann");
+            Guid subscriber;
+            await using (var db = _database.Context())
+            {
+                subscriber = (await db.InboxItems.AsNoTracking().SingleAsync(i => i.Id == item, Ct)).SubscriberId;
+            }
+
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                var editor = scope.ServiceProvider.GetRequiredService<PersonInboxEditor>();
+                Assert.Equal(OutcomeKind.Ok, (await editor.ActAsync(Tenant, subscriber, item, "approve", Ct)).Kind);
+                Assert.Equal(OutcomeKind.Ok, (await editor.AcknowledgeAsync(Tenant, subscriber, item, Ct)).Kind);
+                // Again: recorded once, so no second event.
+                Assert.Equal(OutcomeKind.Ok, (await editor.ActAsync(Tenant, subscriber, item, "approve", Ct)).Kind);
+            }
+
+            Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Action));
+            Assert.Equal(1, await InteractionRowsAsync(item, InteractionKinds.Acknowledged));
+            await using var check = _database.Context();
+            var events = (await check.ProducerEvents.AsNoTracking().Select(e => e.Payload).ToListAsync(Ct)).Select(Events.ProducerEvents.Read).ToList();
+            Assert.Equal(["acknowledged", "action", "read"], events.Where(e => e.EventName.EndsWith(".notification.interaction", StringComparison.Ordinal))
+                .Select(e => e.Kind!).Order());
+        }
+
         [Fact]
         public async Task Registration_TwoHandlersSameType_ThrowsWhenHostStarts_NoEndpointsMapped()
         {
