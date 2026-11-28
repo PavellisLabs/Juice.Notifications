@@ -60,6 +60,13 @@
     align-items: start; margin-bottom: 12px; @include mat.form-field-density(-1);
     > * { min-width: 0; }
     > :not(mat-form-field) { align-self: center; justify-self: start; }
+    // A checkbox, radio group or slide toggle is anchored to the top of its cell, not centred: its box then stays level with the
+    // neighbouring field's input line whatever an error or hint under that field adds to the row. 10px is measured: the 40px touch target
+    // puts the 18px box 20px down, and the field's input line (density -1) is 4px lower (e2e/forms-layout.mjs).
+    > mat-checkbox, > mat-slide-toggle, > mat-radio-group { align-self: start; margin-top: 10px; }
+    // A label that wraps keeps the box at the first line, not centred beside all of them.
+    > mat-checkbox .mdc-form-field { align-items: flex-start; }
+    > mat-checkbox .mdc-form-field > label { padding-top: 10px; }
     > mat-form-field { width: 100%; } }
   // Width scale, in columns: sm and md one, lg two (the whole row where the grid is narrower than two columns), full the whole row.
   .na-field-sm, .na-field-md { grid-column: span 1; }

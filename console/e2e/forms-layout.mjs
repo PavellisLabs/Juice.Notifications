@@ -152,8 +152,8 @@ try {
     await page.evaluate(t => document.body.classList.toggle('dark', t === 'dark'), theme);
     await page.waitForTimeout(150);
   };
-  const openForm = async (name, width, theme) => {
-    const f = forms[name];
+  const openForm = async (name, width, theme, set = forms) => {
+    const f = set[name];
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${base}/tenants/${testTenant}/${f.path}`);
     await setTheme(theme);
@@ -202,6 +202,63 @@ try {
       }
     }
   }
+
+  // M56: a checkbox is top-anchored, so its box centre is within 2 px of the input centre of a field on the same row, pristine and with a
+  // tall error under every neighbour. (The pages with a checkbox beside a field: integration, route, mute, topic, policy, resolver.)
+  const alignForms = {
+    integration: { path: 'integrations', open: 'integration-new', form: 'integration-form' },
+    route: { path: 'routes', open: 'route-new', form: 'route-form' },
+    mute: { path: 'mutes', open: 'mute-new', form: 'mute-form' },
+    topic: { path: 'topics', open: 'topic-new', form: 'topic-form' },
+    policy: { path: 'escalation-policies', open: 'policy-new', form: 'policy-form' },
+    resolver: { path: 'resolvers', open: 'resolver-new', form: 'resolver-form' },
+  };
+  const rowOffsets = ({ withErrors, formId }) => {
+    const form = document.querySelector(`[data-testid="${formId}"]`);
+    const visible = el => el.getClientRects().length > 0;
+    const boxes = [...form.querySelectorAll('mat-checkbox')].filter(visible);
+    const fields = [...form.querySelectorAll('mat-form-field')].filter(visible);
+    if (withErrors) {
+      for (const f of fields) {
+        const e = document.createElement('div');
+        e.className = 'probe-error';
+        e.style.cssText = 'font-size:12px;line-height:16px;padding:2px 16px 0';
+        e.textContent = 'A long error that wraps onto a second and a third line so the field grows well past its input, as an API refusal can.';
+        f.appendChild(e);
+      }
+    }
+    const out = [];
+    for (const cb of boxes) {
+      const control = cb.querySelector('.mdc-checkbox__background') ?? cb.querySelector('input');
+      const c = control.getBoundingClientRect();
+      const cell = cb.parentElement;
+      for (const f of fields) {
+        if (f.parentElement !== cell) continue; // a field in the same grid or flex container as the checkbox
+        const input = f.querySelector('.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix') ?? f;
+        const r = input.getBoundingClientRect();
+        // The same row: the field's input and the checkbox's touch target share some height.
+        const t = cb.getBoundingClientRect();
+        if (r.bottom < t.top || r.top > t.bottom) continue;
+        out.push({ box: cb.textContent.trim().slice(0, 30), delta: Math.round((c.top + c.height / 2 - (r.top + r.height / 2)) * 10) / 10 });
+      }
+    }
+    return out;
+  };
+  let pairs = 0;
+  for (const [name, f] of Object.entries(alignForms)) {
+    for (const width of WIDTHS) {
+      for (const theme of THEMES) {
+        await openForm(name, width, theme, alignForms);
+        for (const withErrors of [false, true]) {
+          const rows = await page.evaluate(rowOffsets, { withErrors, formId: f.form });
+          const bad = rows.filter(r => Math.abs(r.delta) > 2);
+          pairs += rows.length;
+          check(bad.length === 0, `${name} at ${width}px, ${theme}${withErrors ? ', neighbours with errors' : ''}: ${rows.length} checkbox/field pair(s) level${bad.length ? `, off by ${bad.map(r => `${r.box} ${r.delta}px`).join(', ')}` : ''}`, problems);
+        }
+      }
+    }
+  }
+  check(pairs > 0, `a checkbox shared a row with a field (${pairs} pairs)`, problems);
 
   // The failure path: the API unreachable gives the form one sentence and no empty mat-error.
   await page.setViewportSize({ width: 1024, height: 900 });
