@@ -58,11 +58,13 @@
   // centred in its cell.
   .na-form-grid, .na-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px 12px;
     align-items: start; margin-bottom: 12px; @include mat.form-field-density(-1);
+    // The controls' density is pinned beside the field's, so the offset below holds in any host theme.
+    @include mat.checkbox-density(-2); @include mat.radio-density(-2); @include mat.slide-toggle-density(-2);
     > * { min-width: 0; }
     > :not(mat-form-field) { align-self: center; justify-self: start; }
     // A checkbox, radio group or slide toggle is anchored to the top of its cell, not centred: its box then stays level with the
-    // neighbouring field's input line whatever an error or hint under that field adds to the row. 10px is measured: the 40px touch target
-    // puts the 18px box 20px down, and the field's input line (density -1) is 4px lower (e2e/forms-layout.mjs).
+    // neighbouring field's input line whatever an error or hint under that field adds to the row. 10px is measured, for the fill
+    // appearance with the field at density -1 and the controls at -2 (pinned above): e2e/forms-layout.mjs.
     > mat-checkbox, > mat-slide-toggle, > mat-radio-group { align-self: start; margin-top: 10px; }
     // A label that wraps keeps the box at the first line, not centred beside all of them.
     > mat-checkbox .mdc-form-field { align-items: flex-start; }
