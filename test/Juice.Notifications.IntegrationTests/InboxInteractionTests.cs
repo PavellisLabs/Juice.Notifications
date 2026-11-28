@@ -380,13 +380,19 @@ namespace Juice.Notifications.IntegrationTests
                 },
             });
 
-        private async Task<int> AdvisoryLocksAsync()
+        /// <summary>
+        /// The granted advisory locks of this item's key (as <c>LockAsync</c> builds it) in this database. Not all advisory locks: the background
+        /// stages take short ones of their own in the same database. A bigint key is split in <c>classid</c> (high 32 bits) and <c>objid</c> (low).
+        /// </summary>
+        private async Task<int> AdvisoryLocksAsync(Guid item)
         {
             await using var db = _database.Context();
-            // This scratch database only: pg_locks is cluster-wide, and other tests' sessions hold locks of their own.
-            return await db.Database.SqlQueryRaw<int>("""
-                SELECT count(*)::int AS "Value" FROM pg_locks
-                WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            var name = $"notifications.interaction:{Tenant:D}:{item:D}";
+            return await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM pg_locks l, (SELECT hashtextextended({name}, 0) AS h) k
+                WHERE l.locktype = 'advisory' AND l.granted
+                  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                  AND l.classid = ((k.h >> 32) & 4294967295)::oid AND l.objid = (k.h & 4294967295)::oid AND l.objsubid = 1
                 """).SingleAsync(Ct);
         }
 
@@ -442,7 +448,7 @@ namespace Juice.Notifications.IntegrationTests
             var others = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => AnswerAsync(ben.PostAsync(Act(item), null, Ct))));
 
             Assert.All(others, a => Assert.Equal(HttpStatusCode.NotFound, a.Status));
-            Assert.Equal(1, await AdvisoryLocksAsync());
+            Assert.Equal(1, await AdvisoryLocksAsync(item));
             Assert.Equal(HttpStatusCode.OK, (await owner).Status);
             Assert.Single(probe.Calls);
         }
@@ -490,7 +496,7 @@ namespace Juice.Notifications.IntegrationTests
                 probe.Decide = decide;
                 var item = await ItemAsync(host, "ann", $"approval:{Guid.NewGuid():N}");
                 await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
-                Assert.Equal(0, await AdvisoryLocksAsync());
+                Assert.Equal(0, await AdvisoryLocksAsync(item));
                 // And the same interaction can be taken again at once (no wait on a lock a pooled connection kept).
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
