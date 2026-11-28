@@ -68,7 +68,9 @@
     > mat-checkbox, > mat-slide-toggle, > mat-radio-group { align-self: start; margin-top: 10px; }
     // A label that wraps keeps the box at the first line, not centred beside all of them.
     > mat-checkbox .mdc-form-field { align-items: flex-start; }
-    > mat-checkbox .mdc-form-field > label { padding-top: 10px; }
+    // 6px puts the label's first line level with the box (measured, e2e/forms-layout.mjs: the 18px box is centred in its 32px state layer,
+    // the 20px label line is not).
+    > mat-checkbox .mdc-form-field > .mdc-label { padding-top: 6px; }
     > mat-form-field { width: 100%; } }
   // Width scale, in columns: sm and md one, lg two (the whole row where the grid is narrower than two columns), full the whole row.
   .na-field-sm, .na-field-md { grid-column: span 1; }
