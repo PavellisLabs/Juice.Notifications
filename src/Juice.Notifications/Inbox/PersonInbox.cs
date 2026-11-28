@@ -150,6 +150,8 @@ namespace Juice.Notifications.Inbox
             }
             catch
             {
+                // A cancelled wait may still have been granted the lock on the server: never hand a connection back to the pool holding one.
+                await ReleaseAllAsync(db);
                 await db.Database.CloseConnectionAsync();
                 throw;
             }
@@ -164,10 +166,26 @@ namespace Juice.Notifications.Inbox
                 {
                     await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock(hashtextextended({name}, 0))", CancellationToken.None);
                 }
+                catch
+                {
+                    await ReleaseAllAsync(db);
+                }
                 finally
                 {
                     await db.Database.CloseConnectionAsync();
                 }
+            }
+        }
+
+        /// <summary>Best effort: this connection's session holds no advisory lock afterwards (a broken connection holds none anyway).</summary>
+        private static async Task ReleaseAllAsync(NotificationsDbContext db)
+        {
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock_all()", CancellationToken.None);
+            }
+            catch
+            {
             }
         }
 
