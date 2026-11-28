@@ -126,7 +126,7 @@ namespace Juice.Notifications.Inbox
                     .Select(c => new { c.State, c.Key }).SingleAsync(ct);
                 if (correlation.State is CorrelationState.Resolved or CorrelationState.Cancelled)
                 {
-                    return Outcome<InboxInteractionPlan>.Conflict(ErrorCodes.CorrelationClosed, "It has been decided already: the item's correlation is closed.");
+                    return Outcome<InboxInteractionPlan>.Conflict(ErrorCodes.CorrelationClosed, "Someone has already dealt with this.");
                 }
                 correlationKey = correlation.Key;
             }
