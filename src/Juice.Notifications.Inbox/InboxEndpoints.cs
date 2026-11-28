@@ -32,11 +32,13 @@ namespace Juice.Notifications.Inbox
             if (interactions)
             {
                 // An item's action, or its acknowledgement: interactions the producer hears (phase-3-plan M23, design §19 decision 13).
-                me.MapPost("/inbox/{id:guid}/actions/{actionId}", (Guid tenantId, Guid id, string actionId, HttpContext http, PersonInboxEditor editor, IInboxEvents events,
-                    CancellationToken ct)
-                    => ChangedAsync(tenantId, http, events, editor.ActAsync(tenantId, Me(http), id, actionId, ct)));
-                me.MapPost("/inbox/{id:guid}/acknowledge", (Guid tenantId, Guid id, HttpContext http, PersonInboxEditor editor, IInboxEvents events, CancellationToken ct)
-                    => ChangedAsync(tenantId, http, events, editor.AcknowledgeAsync(tenantId, Me(http), id, ct)));
+                // Checked, decided by the type's handler if the host has one, then recorded (InboxInteractionEndpoint).
+                me.MapPost("/inbox/{id:guid}/actions/{actionId}", (Guid tenantId, Guid id, string actionId, HttpContext http, PersonInboxEditor editor,
+                    PersonInboxReader reader, IInboxEvents events, ILogger<InboxInteractionHandlerCheck> logger, CancellationToken ct)
+                    => InboxInteractionEndpoint.InteractAsync(tenantId, id, InteractionKinds.Action, actionId, http, editor, reader, events, logger, ct));
+                me.MapPost("/inbox/{id:guid}/acknowledge", (Guid tenantId, Guid id, HttpContext http, PersonInboxEditor editor, PersonInboxReader reader,
+                    IInboxEvents events, ILogger<InboxInteractionHandlerCheck> logger, CancellationToken ct)
+                    => InboxInteractionEndpoint.InteractAsync(tenantId, id, InteractionKinds.Acknowledged, "", http, editor, reader, events, logger, ct));
             }
             me.MapPost("/inbox/read-all", async (Guid tenantId, string? group, HttpContext http, PersonInboxEditor editor, IInboxEvents events, CancellationToken ct) =>
             {

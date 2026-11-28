@@ -23,6 +23,8 @@ namespace Juice.Notifications.Inbox
         {
             services.TryAddScoped<PersonInboxReader>();
             services.TryAddScoped<PersonInboxEditor>();
+            // Two handlers for one type stop the host when it starts, not a person's first click.
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, InboxInteractionHandlerCheck>());
             // No JSON protocol setting: that would apply to every hub of the host, and the one message the hub sends (InboxChangedMessage: a kind and
             // item ids) has no enum to spell.
             var signalR = services.AddSignalR();
@@ -55,6 +57,10 @@ namespace Juice.Notifications.Inbox
                     "MapJuiceNotificationsInbox needs an INotificationsInboxAccess: register who is a person of the tenant (SingleTenantInboxAccess for one tenant).");
             }
             var hosting = services.GetRequiredService<NotificationsHosting>();
+            if (interactions)
+            {
+                InboxInteractionHandlerCheck.Check(services);
+            }
 
             var inbox = prefix.Length == 0 ? app.MapGroup("") : app.MapGroup(prefix);
             inbox.RequireAuthorization();
