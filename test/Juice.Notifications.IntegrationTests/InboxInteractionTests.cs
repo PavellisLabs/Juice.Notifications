@@ -91,12 +91,18 @@ namespace Juice.Notifications.IntegrationTests
         private async Task<Guid> ItemAsync(InboxTestHost host, string sub, string? correlationKey = "approval:1", string type = ApprovalType)
         {
             (await host.SignInAsync(sub, "operator", sub)).EnsureSuccessStatusCode();
+            // The item this send makes: one that wasn't there before it.
+            async Task<List<Guid>> ItemsAsync()
+            {
+                await using var db = _database.Context();
+                return await db.InboxItems.AsNoTracking().Where(x => x.TenantId == Tenant && x.TypeKey == type
+                    && db.Subscribers.Any(s => s.TenantId == Tenant && s.Id == x.SubscriberId && s.ExternalId == sub)).Select(x => x.Id).ToListAsync(Ct);
+            }
+            var before = await ItemsAsync();
             await host.SendAsync($"k-{Guid.NewGuid():N}", [Role("operator")], correlationKey, type);
             for (var i = 0; i < 150; i++)
             {
-                await using var db = _database.Context();
-                var found = await db.InboxItems.AsNoTracking().Where(x => x.TenantId == Tenant && x.TypeKey == type
-                    && db.Subscribers.Any(s => s.TenantId == Tenant && s.Id == x.SubscriberId && s.ExternalId == sub)).Select(x => x.Id).ToListAsync(Ct);
+                var found = (await ItemsAsync()).Except(before).ToList();
                 if (found.Count > 0)
                 {
                     return found[0];
@@ -377,7 +383,11 @@ namespace Juice.Notifications.IntegrationTests
         private async Task<int> AdvisoryLocksAsync()
         {
             await using var db = _database.Context();
-            return await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory'").SingleAsync(Ct);
+            // This scratch database only: pg_locks is cluster-wide, and other tests' sessions hold locks of their own.
+            return await db.Database.SqlQueryRaw<int>("""
+                SELECT count(*)::int AS "Value" FROM pg_locks
+                WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                """).SingleAsync(Ct);
         }
 
         /// <summary>
@@ -480,10 +490,7 @@ namespace Juice.Notifications.IntegrationTests
                 probe.Decide = decide;
                 var item = await ItemAsync(host, "ann", $"approval:{Guid.NewGuid():N}");
                 await AnswerAsync(ann.PostAsync(Act(item), null, Ct));
-                await using var db = _database.Context();
-                var held = await db.Database.SqlQueryRaw<int>(
-                    "SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND granted").SingleAsync(Ct);
-                Assert.Equal(0, held);
+                Assert.Equal(0, await AdvisoryLocksAsync());
                 // And the same interaction can be taken again at once (no wait on a lock a pooled connection kept).
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
