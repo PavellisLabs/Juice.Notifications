@@ -112,6 +112,8 @@ namespace Juice.Notifications
         // Correlations (phase-3-plan M20)
         /// <summary>The correlation is resolved or cancelled: it can't be acknowledged or acted on (a new request reopens it).</summary>
         public const string CorrelationClosed = "correlation_closed";
+        /// <summary>An embedded host's inbox item whose type no handler decides: its action or acknowledgement is refused, nothing is recorded (M56).</summary>
+        public const string InteractionUnhandled = "interaction_unhandled";
 
         // Display groups and the inbox (phase-2-plan M15)
 

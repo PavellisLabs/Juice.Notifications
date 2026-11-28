@@ -15,6 +15,15 @@ namespace Juice.Notifications.Inbox
     /// <summary>What the person did with the item (phase-3-plan I36): <c>read</c>, <c>acknowledged</c>, or <c>action</c> with its id.</summary>
     public sealed record InboxInteractionView(string Kind, string? ActionId, DateTimeOffset At);
 
+    /// <summary>
+    /// What a person did with an item, as a producer's handler is told (M56): the item's type and correlation key, the kind
+    /// (<see cref="InteractionKinds.Action"/> or <see cref="InteractionKinds.Acknowledged"/>) and the action's id (null for an acknowledgement).
+    /// </summary>
+    public sealed record InboxInteraction(Guid TenantId, Guid SubscriberId, Guid ItemId, string TypeKey, string? CorrelationKey, string Kind, string? ActionId);
+
+    /// <summary>An interaction that passed the inbox's checks; <paramref name="Repeat"/> when the person did the same already.</summary>
+    public sealed record InboxInteractionPlan(InboxInteraction Interaction, bool Repeat);
+
     public static class InteractionKinds
     {
         public const string Read = "read";
@@ -84,21 +93,59 @@ namespace Juice.Notifications.Inbox
 
         private async Task<Outcome<InboxItemView>> InteractAsync(Guid tenantId, Guid subscriberId, Guid itemId, string kind, string actionId, CancellationToken ct)
         {
+            var prepared = await PrepareAsync(tenantId, subscriberId, itemId, kind, actionId, ct);
+            return prepared.Kind == OutcomeKind.Ok
+                ? await RecordAsync(prepared.Value!.Interaction, ct)
+                : new Outcome<InboxItemView>(prepared.Kind, null, prepared.Code, prepared.Message, prepared.Errors);
+        }
+
+        /// <summary>
+        /// The checks every interaction passes before anything decides or records it (M56): the item is the person's own (404), the action is one of
+        /// the item's, compared ordinally (404), and the correlation isn't closed (409 <c>correlation_closed</c>). <see cref="InboxInteractionPlan.Repeat"/>
+        /// says the person did this already: nothing is decided or written again.
+        /// </summary>
+        public async Task<Outcome<InboxInteractionPlan>> PrepareAsync(Guid tenantId, Guid subscriberId, Guid itemId, string kind, string actionId, CancellationToken ct)
+        {
             var self = await People.DirectoryReader.SelfAsync(db, tenantId, subscriberId, ct);
             var item = await db.InboxItems.AsNoTracking().SingleOrDefaultAsync(i => i.TenantId == tenantId && self.Contains(i.SubscriberId) && i.Id == itemId, ct);
             if (item is null)
             {
-                return Missing();
+                return Outcome<InboxInteractionPlan>.NotFound("There is no such item in your inbox.");
             }
             if (kind == InteractionKinds.Action && !ActionIds(item.Actions).Contains(actionId))
             {
-                return Outcome<InboxItemView>.NotFound($"The item has no action {actionId}.");
+                return Outcome<InboxInteractionPlan>.NotFound($"The item has no action {actionId}.");
             }
-            if (item.CorrelationId is { } correlationId
-                && await db.Correlations.AsNoTracking().Where(c => c.TenantId == tenantId && c.Id == correlationId).Select(c => c.State).SingleAsync(ct)
-                    is CorrelationState.Resolved or CorrelationState.Cancelled)
+            string? correlationKey = null;
+            if (item.CorrelationId is { } correlationId)
             {
-                return Outcome<InboxItemView>.Conflict(ErrorCodes.CorrelationClosed, "It has been decided already: the item's correlation is closed.");
+                var correlation = await db.Correlations.AsNoTracking().Where(c => c.TenantId == tenantId && c.Id == correlationId)
+                    .Select(c => new { c.State, c.Key }).SingleAsync(ct);
+                if (correlation.State is CorrelationState.Resolved or CorrelationState.Cancelled)
+                {
+                    return Outcome<InboxInteractionPlan>.Conflict(ErrorCodes.CorrelationClosed, "It has been decided already: the item's correlation is closed.");
+                }
+                correlationKey = correlation.Key;
+            }
+            var repeat = await db.Interactions.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.InboxItemId == itemId && x.Kind == kind && x.ActionId == actionId, ct);
+            return Outcome<InboxInteractionPlan>.Ok(new InboxInteractionPlan(
+                new InboxInteraction(tenantId, item.SubscriberId, itemId, item.TypeKey, correlationKey, kind, actionId.Length > 0 ? actionId : null), repeat));
+        }
+
+        /// <summary>
+        /// Records what <see cref="PrepareAsync"/> allowed, once (a repeat writes nothing), and reads the item. It doesn't look at the correlation
+        /// again: a producer that decided the interaction may have closed it.
+        /// </summary>
+        public async Task<Outcome<InboxItemView>> RecordAsync(InboxInteraction interaction, CancellationToken ct)
+        {
+            var tenantId = interaction.TenantId;
+            var itemId = interaction.ItemId;
+            var kind = interaction.Kind;
+            var actionId = interaction.ActionId ?? "";
+            var item = await db.InboxItems.AsNoTracking().SingleOrDefaultAsync(i => i.TenantId == tenantId && i.Id == itemId, ct);
+            if (item is null)
+            {
+                return Missing();
             }
             var now = clock.GetUtcNow();
             await RecordAsync(tenantId, item, kind, actionId, now, ct);
