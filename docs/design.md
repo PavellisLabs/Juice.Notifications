@@ -148,10 +148,16 @@ Stages 2–4 touch only the database, so a crash leaves either nothing or a comp
 | Mode | Host | Database | Intake | Features |
 |---|---|---|---|---|
 | **Centralized** (default, D2) | `Juice.Notifications.App` | its own | HTTP and Juice.EventBus | everything |
-| **Embedded** | a product's host (`services.AddJuiceNotifications(...)`) | a `notifications` schema in the product's database | in-process `INotificationClient`, in the product's transaction | route and external recipients only: integrations, routes, mutes, workflow, history. No subscribers, preferences or inbox. |
+| **Embedded** | a product's host (`services.AddJuiceNotifications(...)`) | a `notifications` schema in the product's database | in-process `INotificationClient`, in the product's transaction | route and external recipients only: integrations, routes, mutes, workflow, history. **Opt-in inbox** (`Inbox` option, M54): people recorded from their own sign-in (subject, name, allowlisted roles), `role` recipients through the `signed-in` resolver, the inbox API and hub under the host's prefix (`Juice.Notifications.Inbox`). No preferences, contact points or push. |
 
 Producers code against `Juice.Notifications.Abstractions` (`INotificationClient`) in both modes. **Moving between modes is not just configuration:**
 the client changes by configuration, but data moves through the migration in §4.4.
+
+**The Console** (phase 4c, decision 23): the centralized host also serves the Notifications Console, an Angular app built into its image and
+served from its web root (`Console:Root`) beside `/api/v1`, `/hubs` and `/health`, one origin. Tenant admins and platform admins sign in
+through the deployment's OIDC provider (a public client with PKCE); what each may administer comes from `GET /api/v1/access` (`ITenantAccess`),
+never from the token's shape, and every page goes through the same API and its checks. Embedded, a product mounts the admin pages in its own
+console instead (decision 22).
 
 ### 4.3 Who owns what
 
@@ -160,7 +166,7 @@ the client changes by configuration, but data moves through the migration in §4
 | Types (for the embedding product) | central | embedded |
 | Integrations, integration targets, routes, mutes, escalation policies for the product's types | central | embedded |
 | Requests, notifications, deliveries, attempts, interactions for the product's types | central | embedded |
-| Subscribers, contact points, preferences, inbox | central | **never**; mirrored to central when one exists |
+| Subscribers, contact points, preferences, inbox | central | **never**, except with the opt-in inbox: only those who signed in to an inbox-enabled host (no contact points or preferences); mirrored to central when one exists |
 | Destination allowlist | central | embedded |
 
 **Mirroring** (phase 5): an embedded product with a central instance available also publishes each request to central, through its outbox, with the
@@ -290,6 +296,7 @@ public sealed record ResolveResult(IReadOnlyList<ResolvedPerson> People, IReadOn
 | `LocalRecipientResolver` | `user`, `group`: subscribers and groups kept in this service, for tenants or embedded hosts with no identity service | 2 |
 | `TopicRecipientResolver` | `topic`: a topic's subscribers | 2 |
 | `IdentityRecipientResolver` | `user`, `group`, `role`: from the Juice identity/tenant service | 2 |
+| `SignedInRecipientResolver` | `role`: subscribers seen signed in with that role within `RoleTtl` (embedded inbox, W-17). Someone who never signed in isn't reached, and isn't backfilled | 5 (M54) |
 | `ExternalDirectoryResolver` | `user`, `group`: from a customer directory (LDAP, SCIM, Entra ID) | later |
 | `OnCallRecipientResolver` | `schedule`: whoever is on call now, from PagerDuty or Jira Service Management (D21) | later |
 
@@ -394,6 +401,8 @@ correlation's state. The behavior comes from the **type**, never from the group'
   itself.
 - The inbox can filter on "actionable and open" across groups. That's what a default `approval` group shows. A tenant can still move action types
   elsewhere.
+- Embedded, a host with no interaction consumer maps the inbox without actions or acknowledge. The producer's own acknowledgement
+  (`acknowledge(alert:{id})`) updates the items.
 
 ---
 
@@ -489,7 +498,7 @@ public interface IChannelRegistry
 - **Gone tokens.** FCM `UNREGISTERED`, APNs 410, Web Push 404/410 are a `Destination` failure: the registration is deleted, with no retry and no
   failover.
 - **Payload.** Visible notifications by default (title, body, action URL); `data`-only on request for apps that render themselves. TTL is the
-  request's expiry, capped by the platform. The delivery id is the collapse key (`apns-collapse-id`, FCM `collapse_key`, Web Push `Topic`), so a
+  request's expiry, capped by the platform. The collapse key (`apns-collapse-id`, FCM `collapse_key`, Web Push `Topic`) is the correlation when the request has one (hashed, to fit APNs's 64 bytes), so a later state (resolved) replaces the earlier one on the device (decision 24), and the delivery id otherwise, so a
   retried push replaces itself on the device. Badge counts come from the person's unread inbox items.
 - **Web Push in the Console.** `@juice-js/notifications` gets a small service worker helper that subscribes with the tenant's VAPID public key and
   registers the device, so the Angular apps get browser notifications without Firebase.
@@ -744,17 +753,20 @@ services/notifications/
 │   ├── Juice.Notifications.Providers.Push/      (phase 4) push channel: FCM, APNs, Web Push
 │   ├── Juice.Notifications.Providers.Sms/       (phase 4) SMS and voice: Twilio
 │   ├── Juice.Notifications.Channels.*/          (later) further channels, each a definition, renderer and provider (§9.1)
-│   ├── Juice.Notifications.Inbox/               (phase 2) inbox API, SignalR hub
+│   ├── Juice.Notifications.Inbox/               inbox API and SignalR hub, for the service and embedded hosts (M54)
 │   ├── Juice.Notifications.Resolvers.Identity/  (phase 2) IdentityRecipientResolver; route, address, local and topic resolvers live in the core
 │   ├── Juice.Notifications.Resolvers.*/         (later) external directory, on-call (PagerDuty, Jira Service Management)
 │   ├── Juice.Notifications.Api.Contracts/
 │   ├── Juice.Notifications.Api/                 producer, admin, subscriber and callback endpoints
 │   ├── Juice.Notifications.Client.Http/         INotificationClient over HTTP
-│   └── Juice.Notifications.App/                 centralized host
+│   └── Juice.Notifications.App/                 centralized host; serves the Console (phase 4c)
+├── console/                                     (phase 4c) Angular workspace: the app notifications-console and the library
+│                                                @juice-js/notifications-admin (the admin pages and their API service); e2e/ journeys
 └── test/
 ```
 
-The Angular inbox library lives in `juice-layout` as `@juice-js/notifications` (phase 2).
+The Angular inbox library lives in `juice-layout` as `@juice-js/notifications` (phase 2): display only (the bell, the messages and the
+person's own pages). Administration, the template editor with it, is in the Console (phase 4c).
 
 ---
 
@@ -768,8 +780,10 @@ Each phase ends with its tests, a mutation check on its core rules, a local-stac
 | **2. People & Inbox** | Identity, local and topic resolvers; subscribers by `(Source, ExternalId)` with aliases; resolver bounds, caching and failure handling; contact points with verification; device registrations for push (§9.2); preferences, quiet hours, mandatory policy (§6.4); display group catalog with tenant customization; inbox with SignalR; `@juice-js/notifications` | A mandatory type reaches a person who opted out of its category (at least in the inbox); an unverified contact point is never used; a person reached through a group and directly gets one notification; an unavailable resolver is retried, then recorded and reported, never silent; inbox read state syncs across two sessions; a type moved to a custom group shows there, and its actions still work |
 | **3. Workflow** | Digest, delay, throttle, conditions, correlation lifecycle, acknowledge/resolve/cancel, escalation policies, inbox items that follow correlation state, inbox actions, events to producers | Resolving a correlation cancels everything still due and updates every recipient's actionable item; acknowledging stops an escalation that stops on acknowledgement; a digest of N notifications is one delivery with N items, and none is sent twice |
 | **4. Enterprise** | Slack and Teams (webhooks and apps with interactive actions), Telegram (Bot API, a channel package), SMS, push through FCM, APNs and Web Push (with the Console's service worker helper), SES and SendGrid with bounces, provider failover, storm protection, text template editor (Scriban) with preview, bulk replay, PII redaction, Vault/Key Vault secrets | A provider outage fails over without losing a delivery or changing its id; a destination failure does not fail over; a gone push token removes its registration and is never retried; a 1,000-notification storm reaches each route as digests |
+| **4c. Console** (phase-4c-plan) | The Notifications Console served by the App: sign-in, tenant switcher and access (`GET /api/v1/access`); overview, deliveries with retry and bulk replay, notifications with each recipient's outcome, correlations, storms; integrations, targets, routes, mutes, escalation policies, allowlist; types, templates with preview, display groups; subscribers, local users, groups, topics, resolvers; tenant settings; applications and their tenants for platform admins; browser journeys over the built image | A tenant admin sees and changes only their tenant; someone without an admin role gets no tenant data; why a recipient got nothing is answered in the Console; a failed delivery is retried under its id and a bulk replay replays exactly its filter; delivery set up in the Console alone works end to end; no secret appears on a page or in an answer; the App serves the Console's files and routes and never answers an API path with it |
 | **4b. SQL Server** | A dialect seam for the PostgreSQL-specific pieces (advisory locks, the inbox group function, `SKIP LOCKED`, row versions, JSON columns, partial indexes, upserts), SQL Server migrations and claim store (D17; decision 18) | The claim store passes the same concurrency suite on SQL Server, and the integration suite passes against it |
-| **5. Observability** | Embedded host, mirroring (§4.3), Observability's types, migration tool, dry run, cutover (§17) | Observability's notification acceptance tests (its phases 4–8) pass on the new pipeline; the dry run shows the same deliveries as the old pipeline over an agreed soak period |
+| **5. Observability** (after 4c, before 4b; phase-5-plan) | Embedded host, `INotificationClient` in the host's transaction, correlation holds, Observability's types, cutover (§17). The alias, the migration tool and the shadow comparison were built and then retired in M50, because there were no deployments (W-16). | Observability's notification acceptance tests (its phases 4–8) pass on the new pipeline; receiver parity is proven by tests: webhook and email byte-equal, chat content-equal (W-16). No soak. |
+| **5b. Mirroring** (when a customer runs a central instance beside Observability) | Mirroring (§4.3) and the HTTP `INotificationClient` | A request mirrored to central reaches each subscriber once and each route once, with central down for a while |
 | **Later** (not scheduled) | `OnCallRecipientResolver` (PagerDuty, Jira Service Management), `ExternalDirectoryResolver` (LDAP, SCIM, Entra ID), WYSIWYG template editor (D22), further channels as packages (WhatsApp, Zalo, Discord, voice; D24) | Set when scheduled |
 
 **Phase 1 proof points** (no new channel is added before these hold):
@@ -797,7 +811,7 @@ Each phase ends with its tests, a mutation check on its core rules, a local-stac
 | `WebhookEndpoint.Recipients` (email) | external recipients on an `observability.*` type that allows them, or subscribers once mirrored |
 | `WebhookAllowlistEntry` | `destination_allowlist` |
 | `EscalationPolicy`, `AlertEscalation` | `escalation_policies`, `escalations` on correlation `alert:{id}` |
-| `WebhookDelivery`, `WebhookAttempt` | `deliveries` + `delivery_items`, `delivery_attempts` (history copied by the migration tool) |
+| `WebhookDelivery`, `WebhookAttempt` | `deliveries` + `delivery_items`, `delivery_attempts` (no history copy: legacy tables are dropped in 2.0, W-16) |
 | `NotificationPlan.Payload` | the `data` of `observability.alert.*`, passed through to webhooks |
 | `ChannelFormatter` | default Slack, Teams and email templates |
 | `WebhookSigner`, `DestinationPolicy`, SSRF client | already ported in phase 1 (§13.1) |
@@ -819,11 +833,75 @@ These are the types' default groups; a tenant can move them (D12).
 
 ### Cutover
 
-1. Observability embeds Juice.Notifications (D3). The migration tool copies endpoints, the allowlist and policies across.
-2. Both pipelines run for a soak period. The old one sends; the new one runs in **dry run** (planned and rendered, never sent). A comparison job
-   reports differences per transition.
-3. Switch over. `/api/v1/tenants/{id}/webhooks` stays as a thin alias onto integrations and routes for one major version.
-4. Copy the history, then remove `Juice.Observability.Webhooks`.
+Decided 28 Nov 2026 (security record W-16, accepted 29 Nov): **no soak and no migration**, because Juice.Observability had no deployments.
+
+1. Observability embeds Juice.Notifications (D3). There is no compatibility alias and no migration tool.
+2. Endpoints, the allowlist and routes are declared in Notifications' provisioning file (`Notifications:Provisioning:Path`), for one tenant
+   (the platform's). An embedded host refuses a file that names another tenant before writing anything. Those rows are `ManagedBy=config`,
+   and the admin pages show them read-only.
+3. Owners are `config`, `api` and `service` only. `RetireAliasOwners` turns any `webhooks-alias` or `alias-config` row of a stale database
+   into `api`. A configuration file that declares the same key takes the row over in place, keeping the same id.
+4. `Delivery:AliasSecretEnvPrefix` and `AliasSecretDirectory` no longer exist; a leftover key is logged once and ignored. The API's secret
+   scope (`Delivery:ApiSecret*`) is the only one for `api` writers.
+5. `Juice.Observability.Webhooks` is removed (Observability 2.0).
+
+### Hybrid: the Cloud relay to Mobile (decision 24)
+
+In a hybrid installation there are two instances with disjoint jobs. Nothing is delivered twice:
+
+| Instance | Where | Delivers to |
+|---|---|---|
+| Embedded (D3) | in Observability, on-prem | routes: Slack, Teams, email, webhooks; escalation, silences, history. Works offline and in Strict On-prem |
+| Centralized (D2) | in Observability Cloud, multi-tenant, run by us | people: Cloud users, their devices (push through FCM and APNs), the Cloud inbox, preferences, quiet hours |
+
+**Why the embedded instance never pushes to phones.**
+- The FCM and APNs credentials are the published app's, so every install would hold them.
+- The app signs in to Cloud and never reaches the customer network, so it can't register devices on-prem.
+- A direct FCM or APNs call would be an egress path outside the Connector and the Export Policy.
+
+**Flow.**
+1. An on-prem route names the integration `cloud-relay`. It is a channel (D24) that Observability registers in the embedded instance, and its
+   provider writes an envelope to Observability's export outbox. No route names it by default: a local admin chooses what goes to Cloud.
+   - The outbox write applies the Export Policy's `alert_notification` data type.
+   - If the policy doesn't allow it, the delivery fails as a destination failure (`policy_denied`), visible in history and not retried.
+2. The Connector sends the envelope outbound over mTLS, in a notification queue class of its own: higher priority than aggregates, coalesced
+   per correlation so the latest state wins. The idempotency key is the delivery id.
+3. A `firing` still queued after 30 minutes is dropped if its alert has resolved since, and otherwise sent marked `delayed`.
+4. Cloud ingestion validates the tenant, the installation, the schema and the policy version. It hands the envelope to the centralized
+   instance as application `observability-relay`, with the Cloud tenant as tenant and correlation `inst:{installation}:alert:{id}`.
+5. Recipients are Cloud users subscribed to the installation's topics (`installation:{id}` and per severity), which the Cloud tenant admin
+   manages. On-prem never names a person: Cloud and local identities are separate.
+6. Each recipient gets a push and an inbox item. A resolve closes the correlation and replaces the push on the device: the collapse key is the
+   correlation, not the delivery (§9.2).
+
+**Envelope.**
+
+| Kind | Fields |
+|---|---|
+| Default | installation id, opaque alert reference, event, state, severity, time, escalation step |
+| With a separate local opt-in only | rule key, service display name |
+| Never | values, subject keys, host names and addresses, reason text, evidence, internal links |
+
+**Critical bypasses quiet hours on mobile.** Cloud declares `observability.alert.firing` at severity `critical` as mandatory (D9): it bypasses
+quiet hours and personal mutes, and still respects a push channel the person turned off. In that case it reaches the inbox (decision 4).
+
+**Actions from Mobile follow the installation's Remote Intent Policy** (Observability ADR-021).
+
+- The envelope says which levels the installation allows, and Cloud offers only those actions.
+  - At L1 (the default), the Cloud types declare no actions: an action request arrives as information ("approval waiting, open the Console").
+  - At L2, Acknowledge appears, along with assign, comment, silence and resolve in the app.
+  - At L3, which only a local admin can enable, Approve and Reject appear on `observability.action.request.created`.
+- An action is never an interaction of this service. The app signs an intent on the enrolled device, Cloud wraps it, and the Connector carries
+  it down. Observability verifies it and acts as the mapped local user.
+- The resulting state change (`acknowledged by X`, `approved`) comes back up through the relay like any other transition, and replaces the
+  push on every phone.
+- The Cloud instance never records an action as taken until that update arrives.
+- The relay envelope carries the installation's signature. The app shows only content it verifies, and acts only on verified content.
+- Read state, personal mute and snooze stay in Cloud; nothing about them goes back on-prem.
+
+**Not mirroring.** Mirroring (§4.3, phase 5b) is for a customer's own central instance in the same trust zone, with full data and
+interactions coming back. The relay crosses into Cloud, carries only the envelope above and, in the MVP, nothing comes back but the Connector's
+acceptance.
 
 ---
 
@@ -876,6 +954,10 @@ with several items (D19), which the review's one-parent tree didn't cover.
 | 18 | SQL Server in phase 4? (17 Nov) | A phase of its own, 4b, after phase 4: phases 2 and 3 grew PostgreSQL-specific code that needs a dialect seam. | D17, §16, phase-4-plan p4-d4 |
 | 19 | Which vaults? (17 Nov) | HashiCorp Vault (KV v2; token or AppRole) and Azure Key Vault (managed identity or client credentials), signed in per deployment; `vault:path#field`, `keyvault:name`. | D15, phase-4-plan p4-d5 |
 | 20 | Where do provider callbacks come in? (17 Nov) | `POST /api/v1/callbacks/{provider}/{integrationId}`, anonymous but verified per provider; the deployment makes it reachable (`Callbacks:PublicUrl`). | §9, phase-4-plan p4-d6 |
+| 21 | Observability: separate service or in-process library? (24 Nov) | **In-process** (confirms D3). Compared against always running the separate service next to Observability: that would make the alert path depend on another process, its database, auth, RabbitMQ and `services/audit`, and add all of them to Strict On-prem installs. Embedded keeps the request in the alert's transaction and adds no process. Accepted costs: a second hosting mode to build and test, Observability's releases carry the notifications version, and admin pages must be reachable from Juice Console. Recorded in the Observability architecture foundation as ADR-019. | D3, §4.2, §17, phase 5 |
+| 22 | Phase 5 plan (25 Nov) | All eight recommendations in phase-5-plan §2 accepted: phase 5 after 4c and before 4b; mirroring moved to a phase 5b; correlation holds keep silences working once escalation moves here; a dead-man sender in Observability independent of this pipeline; admin pages mounted in Juice Console; Observability's roles (Admin configures, Operator reads and retries, Viewer none); a 7-day soak at 1× with zero unexplained differences; receivers keep the same body, `type` and signature. | §16, phase-5-plan |
+| 23 | Administration UI: in juice-layout's library or a Console of its own? (19 Nov) | A Console of its own, as Juice.Observability's, served by the App; `@juice-js/notifications` keeps display only (its templates page moved). All six recommendations in phase-4c-plan §2 accepted: phase 4c before 4b and 5; the tenant in the URL with a switcher; platform and tenant admins only; served from the App's web root; the library's templates page removed in its next release; the overview's numbers from the database. | §4.2, §15, §16, phase-4c-plan |
+| 24 | Hybrid: how do Observability alerts reach the mobile app? (26 Nov) | Through a Cloud relay. On-prem routes that name `cloud-relay` write to Observability's export outbox under the Export Policy, and the Connector carries them to a centralized instance in Observability Cloud, which pushes to Cloud users. The details:<br>• none of the alerts go to Cloud by default; a local admin picks the routes;<br>• the default envelope is the minimum, with names only through an opt-in;<br>• a queued `firing` older than 30 minutes is dropped if resolved, and otherwise sent marked delayed;<br>• recipients come from per-installation topics that the Cloud admin manages;<br>• **critical alerts bypass quiet hours on mobile**;<br>• the push collapse key becomes the correlation; actions from Mobile follow the Remote Intent Policy (ADR-021, 26 Nov).<br>Recorded in the Observability architecture foundation as ADR-020. | §9.2, §17 (Hybrid) |
 
 ## 20. Open questions
 
