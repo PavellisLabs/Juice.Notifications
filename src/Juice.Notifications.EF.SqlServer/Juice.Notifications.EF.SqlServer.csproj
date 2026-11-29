@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- SQL Server for Juice.Notifications (design D17, phase 4b): the model adapter, the baseline migration, the claim store, the dialect's
+       statements and locks, and the error classifier. SQL Server 2022 (compatibility 160) or Azure SQL Database, with READ_COMMITTED_SNAPSHOT on. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Juice.Notifications.EF\Juice.Notifications.EF.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,77 @@
+using System.Reflection;
+using Juice.Notifications.Data.Dialect;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace Juice.Notifications.Data.SqlServer
+{
+    /// <summary>
+    /// SQL Server's errors, as the pipeline reads them (design D17): a unique key taken (2601, 2627), a foreign key (547), and a transaction the
+    /// server ended (a deadlock 1205, a lock timeout 1222, a snapshot update conflict 3960). The constraint is the longest name of
+    /// <see cref="Constraints"/> the message contains, so the answer doesn't depend on the server's language: SQL Server's messages name it
+    /// inside a sentence, and there is no separate field.
+    /// </summary>
+    public sealed class SqlServerErrorClassifier : IDbErrorClassifier
+    {
+        private static readonly string[] ConstraintNames = typeof(Constraints).GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()!)
+            .OrderByDescending(n => n.Length).ToArray();
+
+        /// <summary>Errors that say the connection (not the work) failed: a network error, a server going away, an Azure SQL failover.</summary>
+        private static readonly HashSet<int> ConnectionNumbers =
+        [
+            -1, 2, 20, 40, 53, 64, 121, 233, 258, 1231, 4060, 10053, 10054, 10060, 10928, 10929, 11001, 40143, 40197, 40501, 40613, 49918, 49919, 49920,
+        ];
+
+        public DbConflict? Classify(Exception ex)
+        {
+            for (var e = ex; e is not null; e = e.InnerException)
+            {
+                switch (e)
+                {
+                    case DbUpdateConcurrencyException:
+                        return new DbConflict(ConflictKind.RowGone, null);
+                    case SqlServerLockDeadlockException:
+                        return new DbConflict(ConflictKind.Aborted, null);
+                    case SqlException sql:
+                        foreach (SqlError error in sql.Errors)
+                        {
+                            switch (error.Number)
+                            {
+                                case 2601 or 2627:
+                                    return new DbConflict(ConflictKind.Unique, Longest(error.Message));
+                                case 547:
+                                    // A check is not a reference: it is the work's own error, as on PostgreSQL.
+                                    return error.Message.Contains(SqlServerModel.HoldCheck, StringComparison.Ordinal)
+                                        ? null : new DbConflict(ConflictKind.ForeignKey, Longest(error.Message));
+                                case 1205 or 1222 or 3960:
+                                    return new DbConflict(ConflictKind.Aborted, null);
+                            }
+                        }
+                        return null;
+                }
+            }
+            return null;
+        }
+
+        public bool IsConnectionFailure(Exception ex)
+        {
+            for (var e = ex; e is not null; e = e.InnerException)
+            {
+                if (e is SqlException sql)
+                {
+                    // The server answered with an error about the work: a deadlock, a timeout of the command, a constraint.
+                    return sql.Errors.Cast<SqlError>().Any(error => ConnectionNumbers.Contains(error.Number));
+                }
+            }
+            return false;
+        }
+
+        /// <summary>The longest constraint name of the model the message contains, or null (the kind alone is the answer).</summary>
+        internal static string? Longest(string message)
+            => ConstraintNames.FirstOrDefault(name => message.Contains(name, StringComparison.Ordinal));
+    }
+
+    /// <summary>A lock request ended as a deadlock victim (<c>sp_getapplock</c> returns -3): a conflict the caller's retry handles, as any deadlock.</summary>
+    public sealed class SqlServerLockDeadlockException(string message) : Exception(message);
+}
