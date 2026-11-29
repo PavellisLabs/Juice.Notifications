@@ -109,11 +109,15 @@ namespace Juice.Notifications.Data
             {
                 return found;
             }
-            foreach (var classifier in _classifiers)
+            // A provider's classifier sees each exception of the chain, the outermost first, as the built-in check does.
+            for (var e = ex; e is not null; e = e.InnerException)
             {
-                if (classifier.Classify(ex) is { } other)
+                foreach (var classifier in _classifiers)
                 {
-                    return other;
+                    if (classifier.Classify(e) is { } other)
+                    {
+                        return other;
+                    }
                 }
             }
             return null;
@@ -147,7 +151,7 @@ namespace Juice.Notifications.Data
         /// count. An I/O error outside Npgsql (a file, an HTTP call) is the work's too.
         /// </summary>
         public static bool IsConnectionFailure(Exception ex)
-            => IsPostgresConnectionFailure(ex) || _classifiers.Any(c => c.IsConnectionFailure(ex));
+            => IsPostgresConnectionFailure(ex) || Chain(ex).Any(e => _classifiers.Any(c => c.IsConnectionFailure(e)));
 
         private static bool IsPostgresConnectionFailure(Exception ex)
         {
