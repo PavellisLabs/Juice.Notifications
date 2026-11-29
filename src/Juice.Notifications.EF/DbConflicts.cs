@@ -1,3 +1,4 @@
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -85,7 +86,40 @@ namespace Juice.Notifications.Data
     /// </summary>
     public static class DbConflicts
     {
+        private static readonly object Gate = new();
+        private static volatile IDbErrorClassifier[] _classifiers = [];
+
+        /// <summary>
+        /// Adds a provider's classifier, which runs after the built-in PostgreSQL check. Idempotent per type; safe from any thread.
+        /// </summary>
+        public static void Register(IDbErrorClassifier classifier)
+        {
+            lock (Gate)
+            {
+                if (_classifiers.All(c => c.GetType() != classifier.GetType()))
+                {
+                    _classifiers = [.. _classifiers, classifier];
+                }
+            }
+        }
+
         public static DbConflict? Classify(Exception ex)
+        {
+            if (ClassifyPostgres(ex) is { } found)
+            {
+                return found;
+            }
+            foreach (var classifier in _classifiers)
+            {
+                if (classifier.Classify(ex) is { } other)
+                {
+                    return other;
+                }
+            }
+            return null;
+        }
+
+        private static DbConflict? ClassifyPostgres(Exception ex)
         {
             for (var e = ex; e is not null; e = e.InnerException)
             {
@@ -113,6 +147,9 @@ namespace Juice.Notifications.Data
         /// count. An I/O error outside Npgsql (a file, an HTTP call) is the work's too.
         /// </summary>
         public static bool IsConnectionFailure(Exception ex)
+            => IsPostgresConnectionFailure(ex) || _classifiers.Any(c => c.IsConnectionFailure(ex));
+
+        private static bool IsPostgresConnectionFailure(Exception ex)
         {
             for (var e = ex; e is not null; e = e.InnerException)
             {
