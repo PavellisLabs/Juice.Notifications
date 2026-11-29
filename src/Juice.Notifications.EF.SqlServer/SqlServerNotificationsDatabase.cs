@@ -1,0 +1,143 @@
+using System.Data.Common;
+using Juice.Notifications.Data.Dialect;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Juice.Notifications.Data.SqlServer
+{
+    /// <summary>
+    /// The pipeline on SQL Server 2022 (compatibility 160) or Azure SQL Database (design D17, phase 4b): the context configured for it, the
+    /// model adapted, and the services that run on it. The database must have <c>READ_COMMITTED_SNAPSHOT</c> on: the host checks it at start and
+    /// refuses to run without it (<see cref="ReadCommittedSnapshotCheck"/>).
+    /// </summary>
+    public sealed class SqlServerNotificationsDatabase : INotificationsDatabase
+    {
+        public static SqlServerNotificationsDatabase Instance { get; } = new();
+
+        /// <summary>Where the migrations are: the assembly of this provider.</summary>
+        public const string MigrationsAssembly = "Juice.Notifications.EF.SqlServer";
+
+        private SqlServerNotificationsDatabase()
+        {
+        }
+
+        public string Name => "SqlServer";
+
+        public void Configure(DbContextOptionsBuilder options, string connectionString, string? migrationsAssembly = null)
+            => Apply(options.UseSqlServer(connectionString, sql => Sql(sql, migrationsAssembly)));
+
+        public void Configure(DbContextOptionsBuilder options, DbConnection hostConnection, string? migrationsAssembly = null)
+        {
+            if (hostConnection is not SqlConnection connection)
+            {
+                throw new InvalidOperationException(
+                    $"The host's connection is a {hostConnection.GetType().FullName}, but the {Name} provider needs a {typeof(SqlConnection).FullName}.");
+            }
+            Apply(options.UseSqlServer(connection, sql => Sql(sql, migrationsAssembly)));
+        }
+
+        public void AddServices(IServiceCollection services)
+        {
+            DbConflicts.Register(new SqlServerErrorClassifier());
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IDbErrorClassifier, SqlServerErrorClassifier>());
+            services.TryAddScoped<IClaimStore, SqlServerClaimStore>();
+            services.TryAddSingleton<INotificationsSql, SqlServerSql>();
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ReadCommittedSnapshotCheck>());
+        }
+
+        private static void Sql(Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder sql, string? migrationsAssembly)
+        {
+            // Its own history table, in its own schema (as PostgreSQL's): a host's migrations and these never meet.
+            sql.MigrationsHistoryTable("__ef_migrations_history", NotificationsDbContext.Schema);
+            sql.MigrationsAssembly(migrationsAssembly ?? MigrationsAssembly);
+        }
+
+        private static void Apply(DbContextOptionsBuilder options)
+        {
+            options.UseSnakeCaseNamingConvention();
+            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new NotificationsModelExtension(Instance.Name, SqlServerModel.Adapt));
+        }
+    }
+
+    /// <summary>
+    /// Refuses to start on a database without <c>READ_COMMITTED_SNAPSHOT</c> (owner decision 4). The pipeline's reads and its locking reads are
+    /// built for row versioning: without it a plain read waits behind every write, and the stages stop for each other. The migration doesn't
+    /// change database options, since the database may be the host's: whoever owns it turns the option on.
+    /// </summary>
+    public sealed class ReadCommittedSnapshotCheck(IServiceProvider services, ILogger<ReadCommittedSnapshotCheck> logger) : IHostedLifecycleService
+    {
+        public const string Message =
+            "SQL Server database '{0}' must have READ_COMMITTED_SNAPSHOT on for Juice.Notifications: ALTER DATABASE [{0}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE.";
+
+        public async Task StartingAsync(CancellationToken cancellationToken)
+        {
+            await using var scope = services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetService<NotificationsDbContext>();
+            if (db is null)
+            {
+                return;
+            }
+            string? database;
+            bool? on;
+            try
+            {
+                var connection = db.Database.GetDbConnection();
+                var wasClosed = connection.State != System.Data.ConnectionState.Open;
+                if (wasClosed)
+                {
+                    await connection.OpenAsync(cancellationToken);
+                }
+                try
+                {
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = "SELECT DB_NAME(), is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()";
+                    await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                    if (await reader.ReadAsync(cancellationToken))
+                    {
+                        (database, on) = (reader.GetString(0), reader.GetBoolean(1));
+                    }
+                    else
+                    {
+                        (database, on) = (null, null);
+                    }
+                }
+                finally
+                {
+                    if (wasClosed)
+                    {
+                        await connection.CloseAsync();
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is DbException && !cancellationToken.IsCancellationRequested)
+            {
+                // The database isn't reachable (or doesn't exist yet: the migration makes it): the stages back off and try again, and the check
+                // is made the next time the host starts.
+                logger.LogWarning(ex, "The READ_COMMITTED_SNAPSHOT check couldn't reach the database; it is skipped");
+                return;
+            }
+            if (on == false)
+            {
+                throw new InvalidOperationException(string.Format(Message, database));
+            }
+        }
+
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+}

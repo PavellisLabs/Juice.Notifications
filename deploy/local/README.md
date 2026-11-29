@@ -11,6 +11,10 @@ can run at once.
 | Mailpit | `axllent/mailpit:v1.27.10` | SMTP `localhost:1026`, UI http://localhost:8026 | M6 |
 | Audit host | built from `audit/` (Juice.Audit 10.6.1) | gRPC `localhost:5285` (h2c); records in schema `audit` of database `notifications` | p1-09 |
 | Redis | `redis:7.4.2-alpine` | `localhost:6380` | M15: the inbox hub's SignalR backplane (`Inbox:SignalR:Redis`), for the two-replica test |
+| SQL Server | `mcr.microsoft.com/mssql/server:2022-latest` | `localhost:1435`, user `sa` (`SQLSERVER_SA_PASSWORD` in `.env`); compose profile `sqlserver` only | p4b: the pipeline's second provider |
+
+SQL Server is about 2 GB, so the default `docker compose up` doesn't start it: `docker compose --profile sqlserver up -d --wait`. `scripts/init.sh`
+adds `SQLSERVER_SA_PASSWORD` to an existing `.env`.
 
 ## Audit records and provisioning
 
@@ -197,3 +201,8 @@ A message without `user_id`, or from a broker user no application has, is refuse
 
 The integration tests read `.env`, create a scratch database per test class on this PostgreSQL, and drop it afterwards. The RabbitMQ intake
 tests do the same with a virtual host and two producer users on the broker, through its management API. Without the stack they are skipped.
+
+On SQL Server: start it with the profile above, then run the tests with `JUICE_NOTIFICATIONS_TEST_PROVIDER=SqlServer` (default `PostgreSQL`).
+Each test class gets a scratch database made with `READ_COMMITTED_SNAPSHOT ON` (the pipeline requires it) and dropped after it. A test that is
+PostgreSQL by nature (a PostgreSQL migration upgrade, Npgsql specifics) calls `LocalStack.RequirePostgres("reason")` and is skipped in
+SQL Server mode. Run the two providers' suites one after the other: they share the stack's RabbitMQ, Redis and Keycloak.

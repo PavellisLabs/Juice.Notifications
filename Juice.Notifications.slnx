@@ -4,6 +4,7 @@
     <Project Path="src/Juice.Notifications/Juice.Notifications.csproj" />
     <Project Path="src/Juice.Notifications.EF/Juice.Notifications.EF.csproj" />
     <Project Path="src/Juice.Notifications.EF.PostgreSQL/Juice.Notifications.EF.PostgreSQL.csproj" />
+    <Project Path="src/Juice.Notifications.EF.SqlServer/Juice.Notifications.EF.SqlServer.csproj" />
     <Project Path="src/Juice.Notifications.Messaging/Juice.Notifications.Messaging.csproj" />
     <Project Path="src/Juice.Notifications.Embedded/Juice.Notifications.Embedded.csproj" />
     <Project Path="src/Juice.Notifications.Providers.Chat/Juice.Notifications.Providers.Chat.csproj" />

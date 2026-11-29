@@ -15,6 +15,8 @@ esac
 secret() { openssl rand -hex 24; }
 # A 32-byte key, base64, for the contact address and device token encryption (Encryption:KeyRef, Encryption:HashKeyRef).
 key() { openssl rand -base64 32; }
+# SQL Server's sa password must pass its complexity rule (upper, lower, digit, symbol): the fixed prefix meets it, the secret makes it unguessable.
+sapassword() { echo "Aa1!$(secret)"; }
 
 if $force || [[ ! -f .env ]]; then
   cat > .env <<EOF
@@ -29,6 +31,7 @@ NOTIFICATIONS_DIRECTORY_CLIENT_SECRET=$(secret)
 SAMPLE_WEBHOOK_SECRET=$(secret)
 NOTIFICATIONS_CONTACT_KEY=$(key)
 NOTIFICATIONS_CONTACT_HASH_KEY=$(key)
+SQLSERVER_SA_PASSWORD=$(sapassword)
 EOF
   echo "wrote deploy/local/.env"
 else
@@ -39,6 +42,7 @@ else
   for name in NOTIFICATIONS_CONTACT_KEY NOTIFICATIONS_CONTACT_HASH_KEY; do
     grep -q "^$name=" .env || { echo "$name=$(key)" >> .env; echo "added $name to deploy/local/.env"; }
   done
+  grep -q "^SQLSERVER_SA_PASSWORD=" .env || { echo "SQLSERVER_SA_PASSWORD=$(sapassword)" >> .env; echo "added SQLSERVER_SA_PASSWORD to deploy/local/.env"; }
   echo "deploy/local/.env exists; kept (scripts/init.sh --force to regenerate)"
 fi
 # The shared Keycloak's address (dev-infra, 19 Nov 2026): the issuer in its tokens is http://PUBLIC_HOST:8080/realms/juice, so this
