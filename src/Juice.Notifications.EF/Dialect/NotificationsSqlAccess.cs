@@ -18,6 +18,12 @@ namespace Juice.Notifications.Data.Dialect
             var provider = db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider;
             if (provider?.GetService<INotificationsSql>() is { } registered)
             {
+                if (registered is IProviderBoundSql bound && bound.EfProviderName != db.Database.ProviderName)
+                {
+                    throw new InvalidOperationException(
+                        $"The registered INotificationsSql ({registered.GetType().Name}) is written for {bound.EfProviderName}, but this context uses {db.Database.ProviderName}. "
+                        + "Register the services of the database the context is configured for (INotificationsDatabase.AddServices) and not another's first.");
+                }
                 return registered;
             }
             return db.Database.ProviderName == NpgsqlProvider
