@@ -140,10 +140,10 @@ namespace Juice.Notifications.Data.SqlServer
         /// <summary>A text of any length, for JSON.</summary>
         private static SqlParameter Max(string name, string? value) => new(name, SqlDbType.NVarChar, -1) { Value = (object?)value ?? DBNull.Value };
 
-        private static SqlParameter Time(string name, DateTimeOffset value) => new(name, SqlDbType.DateTimeOffset) { Value = value.ToUniversalTime() };
+        private static SqlParameter Time(string name, DateTimeOffset value) => new(name, SqlDbType.DateTimeOffset) { Scale = 7, Value = value.ToUniversalTime() };
 
         private static SqlParameter Time(string name, DateTimeOffset? value)
-            => new(name, SqlDbType.DateTimeOffset) { Value = value is { } at ? at.ToUniversalTime() : DBNull.Value };
+            => new(name, SqlDbType.DateTimeOffset) { Scale = 7, Value = value is { } at ? at.ToUniversalTime() : DBNull.Value };
 
         private static SqlParameter Int(string name, int value) => new(name, SqlDbType.Int) { Value = value };
 

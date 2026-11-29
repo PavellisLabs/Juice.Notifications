@@ -164,7 +164,7 @@ namespace Juice.Notifications.IntegrationTests
                         ["ASPNETCORE_ENVIRONMENT"] = "Development",
                         ["ConnectionStrings__Notifications"] = connectionString,
                         ["Database__Migrate"] = "true",
-                        ["Auth__Authority"] = LocalStack.KeycloakRealm,
+                        ["Database__Provider"] = LocalStack.Database.Name,                        ["Auth__Authority"] = LocalStack.KeycloakRealm,
                         ["Auth__RequireHttpsMetadata"] = "false",
                         ["Delivery__AllowHttpToAllowlisted"] = "true",
                         ["Stages__Run"] = runStages ? "true" : "false",

@@ -162,8 +162,8 @@ namespace Juice.Notifications.Data.SqlServer
                                   OR (u.time_zone IS NOT NULL AND u.time_zone IS DISTINCT FROM s.time_zone)) THEN
                     UPDATE SET name = COALESCE(u.name, s.name), locale = COALESCE(u.locale, s.locale), time_zone = COALESCE(u.time_zone, s.time_zone)
                 WHEN NOT MATCHED THEN
-                    INSERT (tenant_id, id, [source], external_id, name, locale, time_zone, created_at, version)
-                    VALUES (@tenant, u.id, u.[source], u.external_id, u.name, u.locale, u.time_zone, @now, 0);
+                    INSERT (tenant_id, id, [source], external_id, name, locale, time_zone, created_at, version, verifications_in_window)
+                    VALUES (@tenant, u.id, u.[source], u.external_id, u.name, u.locale, u.time_zone, @now, 0, 0); -- PostgreSQL's column default, 0
                 """, [Id("tenant", tenantId), Time("now", now), Max("rows", rows)], ct);
         }
 

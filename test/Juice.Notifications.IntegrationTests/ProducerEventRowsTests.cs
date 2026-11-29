@@ -71,6 +71,7 @@ namespace Juice.Notifications.IntegrationTests
             var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
             Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext<NotificationsDbContext>(services,
                 options => LocalStack.Database.Configure(options, _database.ConnectionString));
+            LocalStack.Database.AddServices(services);
             var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
             return new Delivering.FailureEvents(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
                     .GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(provider),

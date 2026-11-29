@@ -7,49 +7,48 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Juice.Notifications.IntegrationTests
 {
-    /// <summary>The App's choice of database (Database:Provider): needs no server, the host is only built and its services read.</summary>
-    public sealed class AppProviderTests
+    /// <summary>The App's choice of database (<c>Database:Provider</c>): the host registers the chosen provider's services and nothing of the other's.</summary>
+    public sealed class AppProviderTests : IAsyncLifetime
     {
-        private static WebApplicationFactory<Program> App(string? provider, string connectionString) => new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
-        {
-            host.UseSetting("ConnectionStrings:Notifications", connectionString);
-            host.UseSetting("Database:Migrate", "false");
-            host.UseSetting("Auth:Authority", "http://127.0.0.1:1/realms/none");
-            host.UseSetting("Auth:RequireHttpsMetadata", "false");
-            if (provider is not null)
-            {
-                host.UseSetting("Database:Provider", provider);
-            }
-        });
+        private readonly NotificationsApp _app = new();
+
+        public ValueTask InitializeAsync() => _app.InitializeAsync();
+
+        public ValueTask DisposeAsync() => _app.DisposeAsync();
 
         [Fact]
-        public void App_ProviderSqlServer_RegistersSqlServerClaimStoreSqlAndClassifier_AndNothingOfPostgres()
+        public void App_ProviderChosen_RegistersItsClaimStoreSqlAndClassifier_AndNothingOfTheOther()
         {
-            using var app = App("SqlServer", "Server=127.0.0.1,1;Database=none;User Id=x;Password=x;Connect Timeout=1");
-            using var scope = app.Services.CreateScope();
-            Assert.IsType<SqlServerClaimStore>(scope.ServiceProvider.GetRequiredService<IClaimStore>());
-            var sql = Assert.IsType<SqlServerSql>(app.Services.GetRequiredService<INotificationsSql>());
-            Assert.Equal("Microsoft.EntityFrameworkCore.SqlServer", ((IProviderBoundSql)sql).EfProviderName);
-            Assert.Empty(app.Services.GetServices<INotificationsSql>().Where(s => s is PostgresSql));
-            Assert.IsNotType<PostgresClaimStore>(scope.ServiceProvider.GetRequiredService<IClaimStore>());
-            Assert.Single(app.Services.GetServices<IDbErrorClassifier>(), c => c is SqlServerErrorClassifier);
+            LocalStack.RequireAvailable();
+            using var scope = _app.Services.CreateScope();
+            var claims = scope.ServiceProvider.GetServices<IClaimStore>().ToList();
+            var sql = _app.Services.GetServices<INotificationsSql>().ToList();
             using var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
-            Assert.Equal("Microsoft.EntityFrameworkCore.SqlServer", db.Database.ProviderName);
-        }
-
-        [Fact]
-        public void App_NoProvider_IsPostgres_WithItsClaimStoreAndStatements()
-        {
-            using var app = App(null, "Host=127.0.0.1;Port=1;Database=none;Username=x;Password=x;Timeout=1");
-            using var scope = app.Services.CreateScope();
-            Assert.IsType<PostgresClaimStore>(scope.ServiceProvider.GetRequiredService<IClaimStore>());
-            Assert.IsType<PostgresSql>(app.Services.GetRequiredService<INotificationsSql>());
+            if (LocalStack.IsSqlServer)
+            {
+                Assert.IsType<SqlServerClaimStore>(Assert.Single(claims));
+                var registered = Assert.IsType<SqlServerSql>(Assert.Single(sql));
+                Assert.Equal("Microsoft.EntityFrameworkCore.SqlServer", ((IProviderBoundSql)registered).EfProviderName);
+                Assert.Single(_app.Services.GetServices<IDbErrorClassifier>(), c => c is SqlServerErrorClassifier);
+                Assert.Equal("Microsoft.EntityFrameworkCore.SqlServer", db.Database.ProviderName);
+            }
+            else
+            {
+                Assert.IsType<PostgresClaimStore>(Assert.Single(claims));
+                Assert.IsType<PostgresSql>(Assert.Single(sql));
+                Assert.DoesNotContain(_app.Services.GetServices<IDbErrorClassifier>(), c => c is SqlServerErrorClassifier);
+                Assert.Equal("Npgsql.EntityFrameworkCore.PostgreSQL", db.Database.ProviderName);
+            }
         }
 
         [Fact]
         public void App_UnknownProvider_FailsAtStart_ListingTheKnownOnes()
         {
-            var ex = Assert.Throws<InvalidOperationException>(() => App("Oracle", "x").CreateClient());
+            var ex = Assert.Throws<InvalidOperationException>(() => new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+            {
+                host.UseSetting("ConnectionStrings:Notifications", "x");
+                host.UseSetting("Database:Provider", "Oracle");
+            }).CreateClient());
             Assert.Contains("PostgreSQL", ex.ToString());
             Assert.Contains("SqlServer", ex.ToString());
         }

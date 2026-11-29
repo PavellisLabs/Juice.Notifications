@@ -124,7 +124,8 @@ namespace Juice.Notifications.IntegrationTests
 
             await using var db = people.App.Database.Context();
             var request = await db.Requests.SingleAsync(r => r.Id == accepted.Id, Ct);
-            Assert.Contains("\"resolver\": \"squads\"", request.Recipients);
+            // PostgreSQL's jsonb renders its own spacing; SQL Server keeps the text as sent.
+            Assert.Matches("\"resolver\":\\s*\"squads\"", request.Recipients);
             for (var waited = 0; waited < 100 && !await db.Notifications.AnyAsync(n => n.RequestId == accepted.Id && n.State != NotificationState.Planning, Ct); waited++)
             {
                 await Task.Delay(100, Ct);

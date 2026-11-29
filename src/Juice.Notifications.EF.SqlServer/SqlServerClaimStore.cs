@@ -43,7 +43,7 @@ namespace Juice.Notifications.Data.SqlServer
             => (await RunAsync(For<T>().Release, command =>
             {
                 Key(command, claim);
-                command.Parameters.Add(new SqlParameter("next_at", SqlDbType.DateTimeOffset) { Value = nextAt is { } at ? at.ToUniversalTime() : DBNull.Value });
+                command.Parameters.Add(new SqlParameter("next_at", SqlDbType.DateTimeOffset) { Scale = 7, Value = nextAt is { } at ? at.ToUniversalTime() : DBNull.Value });
                 command.Parameters.Add(new SqlParameter("failed", SqlDbType.Bit) { Value = failure is not null });
                 command.Parameters.Add(Time("now", failure?.Now ?? DateTimeOffset.UnixEpoch));
                 command.Parameters.Add(Milliseconds("backoff", failure?.Base ?? TimeSpan.Zero));
@@ -51,7 +51,7 @@ namespace Juice.Notifications.Data.SqlServer
             }, reader => new Released(reader.GetInt32(0), reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2)), ct))
                 .SingleOrDefault();
 
-        private static SqlParameter Time(string name, DateTimeOffset value) => new(name, SqlDbType.DateTimeOffset) { Value = value.ToUniversalTime() };
+        private static SqlParameter Time(string name, DateTimeOffset value) => new(name, SqlDbType.DateTimeOffset) { Scale = 7, Value = value.ToUniversalTime() };
 
         /// <summary>A span as whole milliseconds (the unit <c>DATEADD</c> takes as an int), at most what an int holds.</summary>
         private static SqlParameter Milliseconds(string name, TimeSpan value)
