@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,20 +35,9 @@ namespace Juice.Notifications.Inbox
                 return found;
             }
             var now = (clock ?? TimeProvider.System).GetUtcNow();
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.integrations (tenant_id, id, key, channel, kind, settings, secret_ref, priority, enabled, managed_by, definition_hash, updated_at)
-                VALUES ({tenantId}, {Guid.CreateVersion7()}, {Key}, {Channels.Inbox}, {Kind}, {NoSettings}::jsonb, NULL, 0, TRUE, {ManagedBy.Service}, {Kind}, {now})
-                ON CONFLICT (tenant_id, key) DO NOTHING
-                """, ct);
+            await db.Sql().InboxIntegrationEnsureAsync(db, tenantId, Guid.CreateVersion7(), Key, Channels.Inbox, Kind, NoSettings, ManagedBy.Service, now, ct);
             return await db.Integrations.AsNoTracking().SingleAsync(i => i.TenantId == tenantId && i.Key == Key, ct);
         }
-    }
-
-    /// <summary>Where a type's items go in a tenant, and whether the tenant chose that group (columns by the context's snake-case names).</summary>
-    public sealed class GroupPlace
-    {
-        public string Group { get; init; } = "";
-        public bool Chosen { get; init; }
     }
 
     /// <summary>
@@ -60,10 +50,7 @@ namespace Juice.Notifications.Inbox
     {
         private readonly ConcurrentDictionary<Guid, bool> _seeded = new();
 
-        /// <summary>The advisory lock's first key: the catalog's, apart from any other lock the service may take.</summary>
-        private const int LockSpace = 0x1B0C;
-
-        /// <summary>The tenant's catalog lock, until the transaction ends (one must be open).</summary>
+        /// <summary>The tenant's catalog lock (<see cref="Data.Dialect.LockSpace.Catalog"/>, apart from any other lock the service may take), until the transaction ends (one must be open).</summary>
         public static async Task LockAsync(NotificationsDbContext db, Guid tenantId, bool shared, CancellationToken ct)
         {
             if (db.Database.CurrentTransaction is null)
@@ -71,9 +58,7 @@ namespace Juice.Notifications.Inbox
                 throw new InvalidOperationException("The catalog lock lasts until its transaction ends: begin one first.");
             }
             var key = tenantId.ToString();
-            await (shared
-                ? db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock_shared({LockSpace}, hashtext({key}))", ct)
-                : db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockSpace}, hashtext({key}))", ct));
+            await db.Sql().Locks.LockAsync(db, Data.Dialect.LockSpace.Catalog, key, shared, ct);
         }
 
         /// <summary>Inserts the built-in groups the tenant lacks, once per tenant in this process. Call it outside a transaction.</summary>
@@ -87,12 +72,7 @@ namespace Juice.Notifications.Inbox
             var names = DisplayGroups.BuiltIn.Select(g => g.Name).ToArray();
             var ids = keys.Select(_ => Guid.CreateVersion7()).ToArray();
             var positions = Enumerable.Range(0, keys.Length).Select(i => (i + 1) * 10).ToArray();
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.display_groups (tenant_id, id, key, name, position, built_in, updated_at)
-                SELECT {tenantId}, u.id, u.key, u.name, u.position, TRUE, {now}
-                FROM unnest({ids}::uuid[], {keys}::text[], {names}::text[], {positions}::int[]) AS u(id, key, name, position)
-                ON CONFLICT (tenant_id, key) DO NOTHING
-                """, ct);
+            await db.Sql().InboxGroupsSeedAsync(db, tenantId, now, ids, keys, names, positions, ct);
             // Remembered only once committed: a seed inside a transaction that rolls back is made again next time.
             if (db.Database.CurrentTransaction is null)
             {
@@ -102,26 +82,18 @@ namespace Juice.Notifications.Inbox
 
         /// <summary>Where a type's items go in the tenant now.</summary>
         public static Task<string> GroupForAsync(NotificationsDbContext db, Guid tenantId, string typeKey, CancellationToken ct)
-            => db.Database.SqlQuery<string>($"SELECT notifications.inbox_group({tenantId}, {typeKey}) AS \"Value\"").SingleAsync(ct);
+            => db.Sql().InboxGroupForAsync(db, tenantId, typeKey, ct);
 
         /// <summary>Where a type's items go in the tenant now, and whether the tenant chose it (not the type's own), in one round trip.</summary>
         public static Task<GroupPlace> PlaceAsync(NotificationsDbContext db, Guid tenantId, string typeKey, CancellationToken ct)
-            => db.Database.SqlQuery<GroupPlace>($"""
-                SELECT notifications.inbox_group({tenantId}, {typeKey}) AS "group",
-                       EXISTS (SELECT 1 FROM notifications.type_display_groups t WHERE t.tenant_id = {tenantId} AND t.type_key = {typeKey}) AS chosen
-                """).SingleAsync(ct);
+            => db.Sql().InboxPlaceAsync(db, tenantId, typeKey, ct);
 
         /// <summary>
         /// Puts the tenant's open items in <paramref name="groupKey"/>, or of <paramref name="typeKey"/>, where their types go now, in one statement;
         /// the answer is how many moved.
         /// </summary>
         public static Task<int> RehomeAsync(NotificationsDbContext db, Guid tenantId, string? groupKey, string? typeKey, CancellationToken ct)
-            => db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.inbox_items AS i SET group_key = notifications.inbox_group(i.tenant_id, i.type_key)
-                WHERE i.tenant_id = {tenantId} AND i.archived_at IS NULL
-                  AND ({groupKey}::text IS NULL OR i.group_key = {groupKey}) AND ({typeKey}::text IS NULL OR i.type_key = {typeKey})
-                  AND i.group_key IS DISTINCT FROM notifications.inbox_group(i.tenant_id, i.type_key)
-                """, ct);
+            => db.Sql().InboxRehomeAsync(db, tenantId, groupKey, typeKey, ct);
     }
 
     /// <summary>
@@ -199,17 +171,8 @@ namespace Juice.Notifications.Inbox
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 // Shared: items are written side by side; a move or a group's delete waits for them, and they for it (phase-2-plan I24).
                 await DisplayGroupCatalog.LockAsync(db, delivery.TenantId, shared: true, ct);
-                var written = await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO notifications.inbox_items (tenant_id, id, subscriber_id, delivery_id, type_key, group_key, title, body, url, actions, actionable,
-                        priority, created_at, read_at, archived_at, correlation_id)
-                    VALUES ({delivery.TenantId}, {itemId}, {subscriberId}, {delivery.DeliveryId}, {content.Type},
-                        notifications.inbox_group({delivery.TenantId}, {content.Type}),
-                        {content.Title}, {content.Body ?? ""}, {content.Url}, {actions}::jsonb, {actions != null}, {priority}, {now}, NULL, NULL,
-                        (SELECT r.correlation_id FROM notifications.delivery_items i
-                         JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
-                         WHERE i.tenant_id = {delivery.TenantId} AND i.delivery_id = {delivery.DeliveryId} LIMIT 1))
-                    ON CONFLICT (tenant_id, delivery_id) DO NOTHING
-                    """, ct);
+                var written = await db.Sql().InboxItemInsertAsync(db, delivery.TenantId, itemId, subscriberId, delivery.DeliveryId, content.Type, content.Title,
+                    content.Body ?? "", content.Url, actions, actions != null, priority, now, ct);
                 await transaction.CommitAsync(ct);
                 if (written > 0)
                 {

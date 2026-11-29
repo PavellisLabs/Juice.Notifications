@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -107,12 +108,7 @@ namespace Juice.Notifications.People
             }
             var ok = ContactHealth.Ok.ToString();
             // Not a tracked change: the person's own act, made through the bot, with no one signed in to audit it as (as a source's contacts).
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.contact_points AS c (tenant_id, id, subscriber_id, channel, address, address_hash, key_id, masked, verified_at, verified_by, health, created_at)
-                VALUES ({tenantId}, {id}, {subscriber}, {channel}, {address}, {addressHash}, {crypto.KeyId}, {masked}, {now}, {LinkedBy}, {ok}, {now})
-                ON CONFLICT (tenant_id, subscriber_id, channel, address_hash)
-                DO UPDATE SET verified_at = {now}, verified_by = {LinkedBy}, health = {ok}, health_reason = NULL, health_changed_at = {now}
-                """, ct);
+            await db.Sql().ChatContactPointUpsertAsync(db, tenantId, id, subscriber, channel, address, addressHash, crypto.KeyId, masked, now, LinkedBy, ok, ct);
             var pointId = await db.ContactPoints.Where(c => c.TenantId == tenantId && c.SubscriberId == subscriber && c.Channel == channel && c.AddressHash == addressHash)
                 .Select(c => c.Id).SingleAsync(ct);
             link.UsedAt = now;

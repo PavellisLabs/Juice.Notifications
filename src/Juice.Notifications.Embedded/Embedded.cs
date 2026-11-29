@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Data.PostgreSQL;
 using Juice.Notifications.Hosting;
 using Juice.Notifications.Planning;
@@ -18,6 +19,12 @@ namespace Juice.Notifications.Embedded
     {
         /// <summary>The host's PostgreSQL: the pipeline's tables are its <c>notifications</c> schema (I60).</summary>
         public string? ConnectionString { get; set; }
+
+        /// <summary>
+        /// The database provider, chosen in code (design D17): null is PostgreSQL. <c>UseSqlServer()</c> (Juice.Notifications.EF.SqlServer) sets it.
+        /// A <c>Database:Provider</c> in the pipeline's section that names another provider fails at start.
+        /// </summary>
+        public INotificationsDatabase? Database { get; set; }
 
         /// <summary>The host's tenant, every request's and every page's (I61): a deployment has one.</summary>
         public Guid TenantId { get; set; }
@@ -75,6 +82,15 @@ namespace Juice.Notifications.Embedded
             {
                 throw new InvalidOperationException(problem);
             }
+            var database = options.Database ?? PostgresNotificationsDatabase.Instance;
+            try
+            {
+                NotificationsDatabaseChoice.Resolve(configuration, database);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new InvalidOperationException($"Embedded notifications: the host chose {database.Name} in code, so {ex.Message}", ex);
+            }
             services.AddSingleton(options);
             // Set by the client for its own scope only: a stage's scope connects by the connection string.
             services.AddScoped<HostConnection>();
@@ -82,11 +98,11 @@ namespace Juice.Notifications.Embedded
             {
                 if (sp.GetService<HostConnection>()?.Connection is { } connection)
                 {
-                    NotificationsDbContext.Configure(db, connection);
+                    database.Configure(db, connection);
                 }
                 else
                 {
-                    NotificationsDbContext.Configure(db, options.ConnectionString!);
+                    database.Configure(db, options.ConnectionString!);
                 }
             }, new NotificationsPipelineOptions
             {
@@ -97,7 +113,7 @@ namespace Juice.Notifications.Embedded
                 // After the migrator and the provisioning file, before the stages: a request can't be planned before its type exists.
                 BeforeStages = s => s.AddHostedService<EmbeddedApplicationProvisioner>(),
             });
-            services.AddPostgresClaimStore();
+            database.AddServices(services);
             services.Replace(ServiceDescriptor.Scoped<Configuration.IProvisioningScope, EmbeddedProvisioningScope>());
             services.TryAddScoped<HostScope>();
             // The pipeline's commands in the host's transaction, for a host that changes its rows and the setup together (phase-5 M46-2).

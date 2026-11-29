@@ -1,4 +1,5 @@
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -91,10 +92,7 @@ namespace Juice.Notifications.Delivering
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var from = after ?? Guid.Empty;
             // In id order, as the partial index ix_deliveries_failure_check gives them.
-            var marked = await db.Database.SqlQuery<MarkedRow>($"""
-                SELECT tenant_id, id FROM notifications.deliveries WHERE failure_check_due AND id > {from}
-                ORDER BY id LIMIT {Batch} FOR UPDATE SKIP LOCKED
-                """).ToListAsync(ct);
+            var marked = await db.Sql().FailureEventMarkedDeliveriesAsync(db, from, Batch, ct);
             if (marked.Count == 0)
             {
                 return new Page(0, 0, null);
@@ -114,10 +112,7 @@ namespace Juice.Notifications.Delivering
                     .Select(i => new { i.DeliveryId, i.RecipientId }).ToListAsync(ct);
                 // Every recipient of the batch at once, in id order, skipping those another transaction holds.
                 var recipientIds = items.Select(i => i.RecipientId).Distinct().Order().ToArray();
-                var locked = await db.Database.SqlQuery<LockedRecipient>($"""
-                    SELECT tenant_id, id, failure_raised_at, outcome, next_at FROM notifications.notification_recipients
-                    WHERE tenant_id = {tenant.Key} AND id = ANY({recipientIds}) ORDER BY id FOR UPDATE SKIP LOCKED
-                    """).ToListAsync(ct);
+                var locked = await db.Sql().FailureEventLockRecipientsAsync(db, tenant.Key, recipientIds, ct);
                 var later = new List<Guid>();
                 var checkedHere = new List<Guid>();
                 foreach (var recipient in locked)
@@ -162,16 +157,6 @@ namespace Juice.Notifications.Delivering
         }
 
         /// <summary>
-        /// Settled recipients whose check waited for them: the partial index's own predicate, as literals (constants of this code, no input), so
-        /// the index serves the query.
-        /// </summary>
-        private static readonly string DueRecipients = $"""
-            SELECT tenant_id, id, failure_raised_at, outcome, next_at FROM notifications.notification_recipients
-            WHERE failure_check_due AND {RecipientPlanning.SettledSql}
-            ORDER BY id LIMIT {Batch} FOR UPDATE SKIP LOCKED
-            """;
-
-        /// <summary>
         /// One batch of settled recipients whose check waited for them (from their partial index): how many it took, and how many of them it
         /// checked (none with events off: their marks are only cleared).
         /// </summary>
@@ -180,7 +165,9 @@ namespace Juice.Notifications.Delivering
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var due = await db.Database.SqlQueryRaw<LockedRecipient>(DueRecipients).ToListAsync(ct);
+            // Settled recipients whose check waited for them: the partial index's own predicate, as literals (constants of this code, no input),
+            // so the index serves the query.
+            var due = await db.Sql().FailureEventDueRecipientsAsync(db, RecipientPlanning.SettledSql, Batch, ct);
             if (due.Count == 0)
             {
                 return (0, 0);
@@ -205,10 +192,6 @@ namespace Juice.Notifications.Delivering
             await transaction.CommitAsync(ct);
             return (due.Count, checkedCount);
         }
-
-        private sealed record MarkedRow(Guid TenantId, Guid Id);
-
-        private sealed record LockedRecipient(Guid TenantId, Guid Id, DateTimeOffset? FailureRaisedAt, string Outcome, DateTimeOffset? NextAt);
 
         /// <summary>Checks one locked, settled recipient, raising the event if it is due; false when it was raised already (nothing to check).</summary>
         private async Task<bool> CheckAsync(NotificationsDbContext db, Guid tenantId, LockedRecipient recipient, DateTimeOffset at, CancellationToken ct)

@@ -1,4 +1,5 @@
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Inbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -68,11 +69,7 @@ namespace Juice.Notifications.Correlations
         {
             var id = Guid.CreateVersion7();
             var open = CorrelationState.Open.ToString();
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.correlations (tenant_id, id, application_id, key, state, created_at, last_request_at, updated_at)
-                VALUES ({tenantId}, {id}, {applicationId}, {key}, {open}, {now}, {now}, {now})
-                ON CONFLICT (tenant_id, application_id, key) DO NOTHING
-                """, ct);
+            await db.Sql().CorrelationUpsertAsync(db, tenantId, id, applicationId, key, open, now, ct);
             var correlation = await db.Correlations.SingleAsync(c => c.TenantId == tenantId && c.ApplicationId == applicationId && c.Key == key, ct);
             if (!CorrelationLimits.IsOpen(correlation.State))
             {
@@ -182,20 +179,12 @@ namespace Juice.Notifications.Correlations
             c.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
             var running = EscalationState.Running.ToString();
-            await db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.escalations e
-                SET claimed_by = NULL, lease_until = NULL, version = e.version + 1, updated_at = {now}
-                WHERE e.tenant_id = {c.TenantId} AND e.correlation_id = {c.Id} AND e.state = {running}
-                """, ct);
+            await db.Sql().CorrelationEscalationsFenceAsync(db, c.TenantId, c.Id, running, now, ct);
             if (!resume)
             {
                 return 0;
             }
-            return await db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.escalations e
-                SET next_at = {now}, held_at = NULL, claimed_by = NULL, lease_until = NULL, version = e.version + 1, updated_at = {now}
-                WHERE e.tenant_id = {c.TenantId} AND e.correlation_id = {c.Id} AND e.state = {running} AND e.held_at IS NOT NULL
-                """, ct);
+            return await db.Sql().CorrelationEscalationsResumeAsync(db, c.TenantId, c.Id, running, now, ct);
         }
 
         /// <summary>
@@ -319,13 +308,7 @@ namespace Juice.Notifications.Correlations
                     var running = EscalationState.Running.ToString();
                     var stopped = EscalationState.Stopped.ToString();
                     const string acknowledged = "acknowledged";
-                    await db.Database.ExecuteSqlAsync($"""
-                        UPDATE notifications.escalations e
-                        SET state = {stopped}, stop_reason = {acknowledged}, next_at = NULL, held_at = NULL, claimed_by = NULL, lease_until = NULL, version = e.version + 1, updated_at = {now}
-                        FROM notifications.escalation_policies p
-                        WHERE e.tenant_id = {tenantId} AND e.correlation_id = {correlation.Id} AND e.state = {running}
-                          AND p.tenant_id = e.tenant_id AND p.id = e.policy_id AND p.stop_on_acknowledge
-                        """, ct);
+                    await db.Sql().CorrelationEscalationsStopOnAcknowledgeAsync(db, tenantId, correlation.Id, running, stopped, acknowledged, now, ct);
                 }
                 if (result == Change.Stops)
                 {
@@ -368,42 +351,16 @@ namespace Juice.Notifications.Correlations
             var deliveryPending = DeliveryStatus.Pending.ToString();
             var (resolved, closed) = (CorrelationState.Resolved.ToString(), CorrelationState.Cancelled.ToString());
             const string reason = "The correlation was resolved or cancelled before it was sent.";
-            var recipients = await db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.notification_recipients x
-                SET outcome = {recipientCancelled}, next_at = NULL, claimed_by = NULL, lease_until = NULL, version = x.version + 1
-                FROM notifications.notifications n
-                JOIN notifications.requests r ON r.tenant_id = n.tenant_id AND r.id = n.request_id
-                WHERE x.tenant_id = {tenantId} AND n.tenant_id = x.tenant_id AND n.id = x.notification_id AND r.correlation_id = {correlationId}
-                  AND (x.outcome = ANY({stillPlanned}) OR x.next_at IS NOT NULL) -- RecipientPlanning: more could still be planned for them
-                """, ct);
-            var notifications = await db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.notifications n
-                SET state = {cancelled}, next_at = NULL, claimed_by = NULL, lease_until = NULL, version = n.version + 1, step_entered_at = NULL, updated_at = {now}
-                FROM notifications.requests r
-                WHERE n.tenant_id = {tenantId} AND r.tenant_id = n.tenant_id AND r.id = n.request_id AND r.correlation_id = {correlationId}
-                  AND n.state IN ({planning}, {running})
-                """, ct);
-            var deliveries = await db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.deliveries d
-                SET status = {deliveryCancelled}, next_at = NULL, completed_at = {now}, last_error = {reason}, version = d.version + 1, failure_check_due = TRUE, tenant_held = FALSE
-                WHERE d.tenant_id = {tenantId} AND d.status IN ({deliveryPending}, {retrying}) AND (d.lease_until IS NULL OR d.lease_until <= {now})
-                  AND EXISTS (SELECT 1 FROM notifications.delivery_items i JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
-                              WHERE i.tenant_id = d.tenant_id AND i.delivery_id = d.id AND r.correlation_id = {correlationId})
-                  -- A digest carrying another request with no correlation, or one still open, goes out: only what is wholly closed is cancelled.
-                  AND NOT EXISTS (SELECT 1 FROM notifications.delivery_items i JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
-                                  LEFT JOIN notifications.correlations c ON c.tenant_id = r.tenant_id AND c.id = r.correlation_id
-                                  WHERE i.tenant_id = d.tenant_id AND i.delivery_id = d.id AND r.correlation_id IS DISTINCT FROM {correlationId}
-                                    AND (r.correlation_id IS NULL OR c.state NOT IN ({resolved}, {closed})))
-                """, ct);
+            var sql = db.Sql();
+            var recipients = await sql.CorrelationStopRecipientsAsync(db, tenantId, correlationId, recipientCancelled, stillPlanned, ct);
+            var notifications = await sql.CorrelationStopNotificationsAsync(db, tenantId, correlationId, cancelled, planning, running, now, ct);
+            var deliveries = await sql.CorrelationStopDeliveriesAsync(db, tenantId, correlationId, deliveryCancelled, deliveryPending, retrying, resolved, closed,
+                reason, now, ct);
             // Its escalations end here: nobody more is added.
             var (escalating, ended) = (EscalationState.Running.ToString(), EscalationState.Stopped.ToString());
             var stopReason = await db.Correlations.AsNoTracking().Where(c => c.TenantId == tenantId && c.Id == correlationId).Select(c => c.State).SingleAsync(ct)
                 == CorrelationState.Resolved ? "resolved" : "cancelled";
-            await db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.escalations e
-                SET state = {ended}, stop_reason = {stopReason}, next_at = NULL, held_at = NULL, claimed_by = NULL, lease_until = NULL, version = e.version + 1, updated_at = {now}
-                WHERE e.tenant_id = {tenantId} AND e.correlation_id = {correlationId} AND e.state = {escalating}
-                """, ct);
+            await sql.CorrelationStopEscalationsAsync(db, tenantId, correlationId, escalating, ended, stopReason, now, ct);
             return (notifications, recipients, deliveries);
         }
 

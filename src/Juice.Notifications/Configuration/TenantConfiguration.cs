@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Juice.MediatR;
 using Juice.Messaging;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Intake;
 using Juice.Notifications.Planning;
 using Microsoft.EntityFrameworkCore;
@@ -263,18 +264,7 @@ namespace Juice.Notifications.Configuration
         /// the delete through its foreign key, as it should. Rows already gone are no conflict.
         /// </summary>
         internal static Task<int> ReleaseStaleRowsAsync(NotificationsDbContext db, Guid tenantId, Guid[] targetIds, CancellationToken ct)
-            => targetIds.Length == 0 ? Task.FromResult(0) : db.Database.ExecuteSqlAsync($"""
-                WITH consulted AS (
-                    SELECT r.id, r.targets FROM notifications.routes r
-                    WHERE r.tenant_id = {tenantId}
-                      AND r.id IN (SELECT route_id FROM notifications.route_targets WHERE tenant_id = {tenantId} AND target_id = ANY({targetIds}))
-                    FOR SHARE)
-                DELETE FROM notifications.route_targets rt
-                USING consulted r, notifications.integration_targets t
-                WHERE rt.tenant_id = {tenantId} AND rt.target_id = ANY({targetIds}) AND r.id = rt.route_id
-                  AND t.tenant_id = rt.tenant_id AND t.id = rt.target_id
-                  AND NOT (t.key = ANY(r.targets))
-                """, ct);
+            => targetIds.Length == 0 ? Task.FromResult(0) : db.Sql().RouteTargetsReleaseStaleAsync(db, tenantId, targetIds, ct);
 
         /// <summary>
         /// Links a new target to the routes that already name its key. A route can only be saved naming targets that exist, so these are routes

@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 
 namespace Juice.Notifications.Inbox
@@ -153,7 +154,7 @@ namespace Juice.Notifications.Inbox
                 bool got;
                 try
                 {
-                    got = await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({name}, 0)) AS \"Value\"").SingleAsync(ct);
+                    got = await db.Sql().Locks.TryLockSessionAsync(db, name, ct);
                 }
                 catch
                 {
@@ -184,7 +185,7 @@ namespace Juice.Notifications.Inbox
             {
                 try
                 {
-                    await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock(hashtextextended({name}, 0))", CancellationToken.None);
+                    await db.Sql().Locks.ReleaseSessionAsync(db, name);
                 }
                 catch
                 {
@@ -202,7 +203,7 @@ namespace Juice.Notifications.Inbox
         {
             try
             {
-                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock_all()", CancellationToken.None);
+                await db.Sql().Locks.ReleaseAllSessionAsync(db);
             }
             catch
             {
@@ -276,11 +277,8 @@ namespace Juice.Notifications.Inbox
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var id = Guid.CreateVersion7();
-            var written = await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.interactions (tenant_id, id, inbox_item_id, delivery_id, correlation_id, subscriber_id, kind, action_id, at)
-                VALUES ({tenantId}, {id}, {item.Id}, {item.DeliveryId}, {item.CorrelationId}, {item.SubscriberId}, {kind}, {actionId}, {now})
-                ON CONFLICT (tenant_id, inbox_item_id, kind, action_id) DO NOTHING
-                """, ct);
+            var written = await db.Sql().InboxInteractionInsertAsync(db, tenantId, id, item.Id, item.DeliveryId, item.CorrelationId, item.SubscriberId, kind,
+                actionId, now, ct);
             if (written > 0 && events is { Enabled: true })
             {
                 var request = await (from i in db.DeliveryItems
@@ -328,12 +326,7 @@ namespace Juice.Notifications.Inbox
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 await DisplayGroupCatalog.LockAsync(db, tenantId, shared: true, ct);
                 var selfIds = self.ToArray();
-                changed = await db.Database.ExecuteSqlAsync($"""
-                    UPDATE notifications.inbox_items AS i
-                    SET group_key = CASE WHEN i.archived_at IS NULL THEN i.group_key ELSE notifications.inbox_group(i.tenant_id, i.type_key) END,
-                        archived_at = NULL
-                    WHERE i.tenant_id = {tenantId} AND i.subscriber_id = ANY({selfIds}) AND i.id = {itemId}
-                    """, ct);
+                changed = await db.Sql().InboxItemRestoreAsync(db, tenantId, selfIds, itemId, ct);
                 await transaction.CommitAsync(ct);
             }
             return changed == 0 ? Missing() : await ViewAsync(tenantId, itemId, ct);

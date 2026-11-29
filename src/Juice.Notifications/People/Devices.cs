@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -115,25 +116,11 @@ namespace Juice.Notifications.People
             var token64 = crypto.Protect(stored!, ContactCrypto.DeviceContext(tenantId, platform!, appId!));
             var keyId = crypto.KeyId;
             // One statement: two registrations of one token at once end as one row, with whoever wrote last.
-            var row = (await db.Database.SqlQuery<RegisteredRow>($"""
-                INSERT INTO notifications.device_registrations AS d (tenant_id, id, subscriber_id, platform, app_id, token, token_hash, key_id, locale, created_at, last_seen_at)
-                VALUES ({tenantId}, {Guid.CreateVersion7()}, {subscriberId}, {platform}, {appId}, {token64}, {hash}, {keyId}, {locale}, {now}, {now})
-                ON CONFLICT (tenant_id, platform, app_id, token_hash) DO UPDATE
-                    SET subscriber_id = excluded.subscriber_id, token = excluded.token, key_id = excluded.key_id,
-                        locale = COALESCE(excluded.locale, d.locale), -- a refresh without one keeps the one it had
-                        last_seen_at = excluded.last_seen_at
-                RETURNING d.id, d.created_at, d.locale
-                """).ToListAsync(ct)).Single();
-            await db.Database.ExecuteSqlAsync($"""
-                DELETE FROM notifications.device_registrations
-                WHERE tenant_id = {tenantId} AND id IN (
-                    SELECT id FROM notifications.device_registrations WHERE tenant_id = {tenantId} AND subscriber_id = {subscriberId}
-                    ORDER BY last_seen_at DESC, id DESC OFFSET {DeviceRules.MaxPerPerson})
-                """, ct);
+            var row = (await db.Sql().DeviceRegisterAsync(db, tenantId, Guid.CreateVersion7(), subscriberId, platform!, appId!, token64, hash, keyId, locale, now, ct))
+                .Single();
+            await db.Sql().DevicePruneAsync(db, tenantId, subscriberId, DeviceRules.MaxPerPerson, ct);
             return Outcome<DeviceView>.Ok(new DeviceView(row.Id, platform!, appId!, row.Locale, row.CreatedAt, now));
         }
-
-        private sealed record RegisteredRow(Guid Id, DateTimeOffset CreatedAt, string? Locale);
 
         private static FieldError? WebPushProblem(WebPushSubscription s)
         {
@@ -205,10 +192,7 @@ namespace Juice.Notifications.People
             int devices = 0, removed;
             do
             {
-                removed = await db.Database.ExecuteSqlAsync($"""
-                    DELETE FROM notifications.device_registrations
-                    WHERE (tenant_id, id) IN (SELECT tenant_id, id FROM notifications.device_registrations WHERE last_seen_at < {unseen} LIMIT {Batch})
-                    """, ct);
+                removed = await db.Sql().DeviceSweepAsync(db, unseen, Batch, ct);
                 devices += removed;
             }
             while (removed == Batch);

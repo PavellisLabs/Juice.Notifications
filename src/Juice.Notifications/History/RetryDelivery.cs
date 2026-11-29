@@ -1,6 +1,7 @@
 using Juice.MediatR;
 using Juice.Messaging;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 
 namespace Juice.Notifications.History
@@ -85,24 +86,15 @@ namespace Juice.Notifications.History
         public static async Task<bool> LockAsync(NotificationsDbContext db, Guid tenantId, Guid[] deliveryIds, CancellationToken ct)
         {
             var ids = deliveryIds.Order().ToArray();
-            var locked = await db.Database.SqlQuery<Guid>($"""
-                SELECT id AS "Value" FROM notifications.deliveries WHERE tenant_id = {tenantId} AND id = ANY({ids}) ORDER BY id FOR UPDATE
-                """).ToListAsync(ct);
+            var sql = db.Sql();
+            var locked = await sql.RetryLockDeliveriesAsync(db, tenantId, ids, ct);
             if (locked.Count == 0)
             {
                 return false;
             }
             var lockedIds = locked.ToArray();
-            await db.Database.SqlQuery<Guid>($"""
-                SELECT r.id AS "Value" FROM notifications.notification_recipients r
-                WHERE r.tenant_id = {tenantId} AND r.id IN (SELECT i.recipient_id FROM notifications.delivery_items i WHERE i.tenant_id = {tenantId} AND i.delivery_id = ANY({lockedIds}))
-                ORDER BY r.id FOR UPDATE
-                """).ToListAsync(ct);
-            await db.Database.SqlQuery<Guid>($"""
-                SELECT q.id AS "Value" FROM notifications.requests q
-                WHERE q.tenant_id = {tenantId} AND q.id IN (SELECT i.request_id FROM notifications.delivery_items i WHERE i.tenant_id = {tenantId} AND i.delivery_id = ANY({lockedIds}))
-                ORDER BY q.id FOR SHARE
-                """).ToListAsync(ct);
+            await sql.RetryLockRecipientsAsync(db, tenantId, lockedIds, ct);
+            await sql.RetryLockRequestsAsync(db, tenantId, lockedIds, ct);
             return true;
         }
 
