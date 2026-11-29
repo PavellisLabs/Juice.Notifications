@@ -101,6 +101,33 @@ namespace Juice.Notifications.IntegrationTests
                     PostgresNotificationsDatabase.Instance, SqlServerNotificationsDatabase.Instance);
         }
 
+        /// <summary>A host's own context on the database of this run (the embedded tests' <c>HostDbContext</c>).</summary>
+        public static DbContextOptionsBuilder<T> UseHostDatabase<T>(DbContextOptionsBuilder<T> options, string connectionString) where T : DbContext
+        {
+            if (IsSqlServer)
+            {
+                options.UseSqlServer(connectionString);
+            }
+            else
+            {
+                options.UseNpgsql(connectionString);
+            }
+            return options;
+        }
+
+        /// <summary>Ditto, for <c>AddDbContext</c>.</summary>
+        public static void UseHostDatabase(DbContextOptionsBuilder options, string connectionString)
+        {
+            if (IsSqlServer)
+            {
+                options.UseSqlServer(connectionString);
+            }
+            else
+            {
+                options.UseNpgsql(connectionString);
+            }
+        }
+
         /// <summary>Skips the calling test on SQL Server: it is PostgreSQL by nature (a PostgreSQL migration upgrade, Npgsql, <c>pg_*</c> views, <c>xmin</c>).</summary>
         public static void RequirePostgres(string reason, [System.Runtime.CompilerServices.CallerFilePath] string file = "", [System.Runtime.CompilerServices.CallerMemberName] string test = "")
         {
