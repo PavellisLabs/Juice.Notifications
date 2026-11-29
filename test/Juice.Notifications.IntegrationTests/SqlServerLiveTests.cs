@@ -174,9 +174,13 @@ namespace Juice.Notifications.IntegrationTests
             Assert.True(Intake.RequestRules.IsKey("ops"));
             Assert.False(Intake.RequestRules.IsKey("ops "));
             Assert.False(Intake.RequestRules.IsKey(" ops"));
-            // A person's id is another matter (1-200 characters, spaces allowed): there the database's own rule shows. One subscriber, as one row of
-            // the unique identity, where PostgreSQL has two. Recorded here as the known difference of owner decision 2.
-            Assert.True(Intake.RequestRules.IsRecipientId("ann "));
+            // A person's id is refused with surrounding space too (owner decision, 29 Nov): the API's answer is the same 400 on both databases
+            // (PeopleApiTests). Below that rule the database's own comparison shows: one subscriber, one row of the unique identity, where
+            // PostgreSQL would have two. So no such id gets this far.
+            Assert.False(Intake.RequestRules.IsRecipientId("ann "));
+            Assert.False(Intake.RequestRules.IsRecipientId(" ann"));
+            Assert.False(Intake.RequestRules.IsRecipientId("ann "));
+            Assert.True(Intake.RequestRules.IsRecipientId("ann smith"));
             await using var db = _database.Context();
             await _sql.SubscribersUpsertAsync(db, A, Seed.Now, [Guid.CreateVersion7()], ["local"], ["ann"], ["Ann"], [null], [null], Ct);
             await _sql.SubscribersUpsertAsync(db, A, Seed.Now, [Guid.CreateVersion7()], ["local"], ["ann "], ["Ann again"], [null], [null], Ct);

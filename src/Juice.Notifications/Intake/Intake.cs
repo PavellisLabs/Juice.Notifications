@@ -83,9 +83,14 @@ namespace Juice.Notifications.Intake
 
         public const int MaxRecipientIdLength = 200;
 
-        /// <summary>A person's id or key, as a request names it or a source gives it: 1–200 characters, no control characters.</summary>
+        /// <summary>
+        /// A person's id or key, as a request names it or a source gives it: 1–200 characters, no control characters, no leading or trailing space.
+        /// Not for the look of it: SQL Server compares <c>ann</c> and <c>ann </c> as equal and PostgreSQL does not, so an id with surrounding space
+        /// would be one person on one and two on the other. Refused on both.
+        /// </summary>
         public static bool IsRecipientId([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value)
-            => !string.IsNullOrEmpty(value) && value.Length <= MaxRecipientIdLength && !value.Any(char.IsControl) && IsWellFormed(value);
+            => !string.IsNullOrEmpty(value) && value.Length <= MaxRecipientIdLength && value.Trim().Length == value.Length && !value.Any(char.IsControl)
+                && IsWellFormed(value);
 
         /// <summary>
         /// No half of a surrogate pair on its own: such text has no UTF-8 form, so PostgreSQL can't store it and the save holding it would fail
@@ -117,7 +122,7 @@ namespace Juice.Notifications.Intake
             var (field, value) = kind == RecipientKinds.Topic ? ("key", r.Key) : ("id", r.Id);
             if (!IsRecipientId(value))
             {
-                invalid.Add(new FieldError($"{at}/{field}", $"A {kind} recipient names its {field}: 1–{MaxRecipientIdLength} characters, no control characters."));
+                invalid.Add(new FieldError($"{at}/{field}", $"A {kind} recipient names its {field}: 1–{MaxRecipientIdLength} characters, no control characters or surrounding spaces."));
                 return null;
             }
             if (r.Resolver is { } named)

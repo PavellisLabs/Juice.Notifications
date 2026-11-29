@@ -25,7 +25,7 @@ namespace Juice.Notifications.Planning
             => person.Source is null || !Configuration.ConfigurationRules.Key().IsMatch(person.Source)
                 ? "its source is 1–63 lowercase letters, digits or hyphens, starting with a letter"
                 : !Intake.RequestRules.IsRecipientId(person.ExternalId)
-                    ? $"its external id is 1–{Intake.RequestRules.MaxRecipientIdLength} characters, no control characters or lone surrogates"
+                    ? $"its external id is 1–{Intake.RequestRules.MaxRecipientIdLength} characters, no control characters, surrounding spaces or lone surrogates"
                     : null;
 
         /// <summary>

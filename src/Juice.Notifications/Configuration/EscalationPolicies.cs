@@ -156,7 +156,7 @@ namespace Juice.Notifications.Configuration
             var id = Text("id");
             if (!RequestRules.IsRecipientId(id))
             {
-                errors.Add(new FieldError(at + "/id", $"An id is 1–{RequestRules.MaxRecipientIdLength} characters, no control characters."));
+                errors.Add(new FieldError(at + "/id", $"An id is 1–{RequestRules.MaxRecipientIdLength} characters, no control characters or surrounding spaces."));
                 return null;
             }
             return new RecipientSpec(kind, Id: id, Resolver: resolver);
