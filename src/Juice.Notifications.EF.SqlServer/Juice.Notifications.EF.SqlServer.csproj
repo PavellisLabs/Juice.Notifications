@@ -11,4 +11,10 @@
     <ProjectReference Include="..\Juice.Notifications.EF\Juice.Notifications.EF.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- SqlServerSql.Observer: the tests see every command before it runs. -->
+    <InternalsVisibleTo Include="Juice.Notifications.Tests" />
+    <InternalsVisibleTo Include="Juice.Notifications.IntegrationTests" />
+  </ItemGroup>
+
 </Project>

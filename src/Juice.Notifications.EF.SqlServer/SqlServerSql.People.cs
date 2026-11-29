@@ -106,28 +106,17 @@ namespace Juice.Notifications.Data.SqlServer
                 DELETE FROM batch;
                 """, [Time("unseen", unseen), Int("batch", batch)], ct);
 
-        public async Task<int> SubscriberRolesRecordAsync(NotificationsDbContext db, Guid tenantId, Guid subscriberId, string[] roles, DateTimeOffset now, CancellationToken ct)
-        {
-            // One unit, so no one sees the roles half changed: the caller's transaction, or one of its own.
-            await using var own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
-            await ExecuteAsync(db, $"""
-                DELETE FROM notifications.subscriber_roles
-                WHERE tenant_id = @tenant AND subscriber_id = @subscriber AND [role] NOT IN ({StringSet("@roles")});
-                """, [Id("tenant", tenantId), Id("subscriber", subscriberId), Strings("roles", roles)], ct);
-            // In the order the caller gives (key order), so two sign-ins of the same person take their rows in the same order.
-            var written = await ExecuteAsync(db, $"""
-                MERGE notifications.subscriber_roles WITH (HOLDLOCK) AS r
-                USING (SELECT @tenant AS tenant_id, @subscriber AS subscriber_id, j.value {Cs} AS [role] FROM OPENJSON(@roles) AS j) AS s
-                ON r.tenant_id = s.tenant_id AND r.subscriber_id = s.subscriber_id AND r.[role] = s.[role]
+        public Task<int> SubscriberRolesRecordAsync(NotificationsDbContext db, Guid tenantId, Guid subscriberId, string[] roles, DateTimeOffset now, CancellationToken ct)
+            // One statement, so no one sees the roles half changed: the person's rows are the target, and a row the list no longer names goes (an empty
+            // list still removes every role). The list's order is the order the upserts go in, so two sign-ins of one person can't deadlock.
+            => ExecuteAsync(db, $"""
+                WITH mine AS (SELECT * FROM notifications.subscriber_roles WHERE tenant_id = @tenant AND subscriber_id = @subscriber)
+                MERGE mine AS r
+                USING (SELECT j.value {Cs} AS [role] FROM OPENJSON(@roles) AS j) AS s ON r.[role] = s.[role]
                 WHEN MATCHED THEN UPDATE SET seen_at = @now
-                WHEN NOT MATCHED THEN INSERT (tenant_id, subscriber_id, [role], seen_at) VALUES (s.tenant_id, s.subscriber_id, s.[role], @now);
+                WHEN NOT MATCHED BY TARGET THEN INSERT (tenant_id, subscriber_id, [role], seen_at) VALUES (@tenant, @subscriber, s.[role], @now)
+                WHEN NOT MATCHED BY SOURCE THEN DELETE;
                 """, [Id("tenant", tenantId), Id("subscriber", subscriberId), Strings("roles", roles), Time("now", now)], ct);
-            if (own is not null)
-            {
-                await own.CommitAsync(ct);
-            }
-            return written;
-        }
 
         // ---------------------------------------------------------------- planning
 

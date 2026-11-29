@@ -35,6 +35,7 @@ namespace Juice.Notifications.Data.SqlServer
         private static async Task<int> ExecuteAsync(DbContext db, string sql, SqlParameter[] parameters, CancellationToken ct)
         {
             var connection = (SqlConnection)db.Database.GetDbConnection();
+            await using var command = Command(db, connection, sql, parameters);
             var opened = connection.State != ConnectionState.Open;
             if (opened)
             {
@@ -42,7 +43,6 @@ namespace Juice.Notifications.Data.SqlServer
             }
             try
             {
-                await using var command = Command(db, connection, sql, parameters);
                 return await command.ExecuteNonQueryAsync(ct);
             }
             finally
@@ -57,6 +57,7 @@ namespace Juice.Notifications.Data.SqlServer
         private static int Execute(DbContext db, string sql, SqlParameter[] parameters)
         {
             var connection = (SqlConnection)db.Database.GetDbConnection();
+            using var command = Command(db, connection, sql, parameters);
             var opened = connection.State != ConnectionState.Open;
             if (opened)
             {
@@ -64,7 +65,6 @@ namespace Juice.Notifications.Data.SqlServer
             }
             try
             {
-                using var command = Command(db, connection, sql, parameters);
                 return command.ExecuteNonQuery();
             }
             finally
@@ -79,6 +79,7 @@ namespace Juice.Notifications.Data.SqlServer
         private static async Task<List<T>> QueryAsync<T>(DbContext db, string sql, SqlParameter[] parameters, Func<SqlDataReader, T> read, CancellationToken ct)
         {
             var connection = (SqlConnection)db.Database.GetDbConnection();
+            await using var command = Command(db, connection, sql, parameters);
             var opened = connection.State != ConnectionState.Open;
             if (opened)
             {
@@ -86,7 +87,6 @@ namespace Juice.Notifications.Data.SqlServer
             }
             try
             {
-                await using var command = Command(db, connection, sql, parameters);
                 var rows = new List<T>();
                 await using var reader = await command.ExecuteReaderAsync(ct);
                 while (await reader.ReadAsync(ct))
