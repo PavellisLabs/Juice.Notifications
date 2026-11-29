@@ -99,7 +99,7 @@ namespace Juice.Notifications.IntegrationTests
 
             var stage = new StageOptions { Batch = 10, Lease = TimeSpan.FromSeconds(30) };
             var services = new ServiceCollection().AddLogging();
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton(TimeProvider.System);
             services.AddPostgresClaimStore();
             services.Configure<Providers.DeliveryOptions>(o => o.DryRun = hostDry);

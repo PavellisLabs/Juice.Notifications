@@ -145,7 +145,7 @@ namespace Juice.Notifications.IntegrationTests
         private StageRunner<NotificationRecipient, TStage> Runner<TStage>(Func<IServiceProvider, TStage> stage) where TStage : class, IStage<NotificationRecipient>
         {
             var services = new ServiceCollection().AddLogging();
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddSingleton(_passes);
             services.AddPostgresClaimStore();
@@ -544,7 +544,7 @@ namespace Juice.Notifications.IntegrationTests
             var provider = new ScriptedProvider(Channels.Webhook, "fake");
             var options = new StageOptions { Batch = 10, Lease = TimeSpan.FromSeconds(60) };
             var services = new ServiceCollection().AddLogging();
-            services.AddDbContext<NotificationsDbContext>(o => NotificationsDbContext.Configure(o, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(o => LocalStack.Database.Configure(o, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddPostgresClaimStore();
             services.Configure<Providers.DeliveryOptions>(o => (o.MaxAttempts, o.RetryBase, o.RetryMax) = (50, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30)));

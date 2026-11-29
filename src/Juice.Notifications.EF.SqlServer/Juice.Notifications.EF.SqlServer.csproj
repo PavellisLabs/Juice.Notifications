@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Juice.Notifications.EF\Juice.Notifications.EF.csproj" />
+    <ProjectReference Include="..\Juice.Notifications.Embedded\Juice.Notifications.Embedded.csproj" />
   </ItemGroup>
 
   <ItemGroup>

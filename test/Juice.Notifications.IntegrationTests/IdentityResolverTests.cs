@@ -225,7 +225,7 @@ namespace Juice.Notifications.IntegrationTests
 
             var settings = LocalStack.DirectorySettings("keycloak", _keycloak.Url);
             var services = new ServiceCollection().AddLogging(l => l.AddProvider(new ErrorLogProvider()));
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddPostgresClaimStore();
             services.AddPlanning(Options, runWorkers: false);

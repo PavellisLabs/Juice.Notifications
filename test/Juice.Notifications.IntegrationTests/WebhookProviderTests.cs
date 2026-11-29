@@ -29,7 +29,7 @@ namespace Juice.Notifications.IntegrationTests
             {
             }
             var services = new ServiceCollection();
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, Database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, Database.ConnectionString));
             Services = services.BuildServiceProvider();
         }
 

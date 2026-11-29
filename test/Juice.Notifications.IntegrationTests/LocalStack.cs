@@ -1,7 +1,12 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
+using Juice.Notifications.Data.PostgreSQL;
+using Juice.Notifications.Data.SqlServer;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace Juice.Notifications.IntegrationTests
@@ -80,19 +85,61 @@ namespace Juice.Notifications.IntegrationTests
             }
         }
 
+        /// <summary>The environment variable that picks the database the tests run on: <c>PostgreSQL</c> (the default) or <c>SqlServer</c>.</summary>
+        public const string ProviderVariable = "JUICE_NOTIFICATIONS_TEST_PROVIDER";
+
+        /// <summary>The database this run is on.</summary>
+        public static INotificationsDatabase Database { get; } = SelectDatabase();
+
+        public static bool IsSqlServer => Database.Name == SqlServerNotificationsDatabase.Instance.Name;
+
+        private static INotificationsDatabase SelectDatabase()
+        {
+            var name = Environment.GetEnvironmentVariable(ProviderVariable);
+            return string.IsNullOrWhiteSpace(name) ? PostgresNotificationsDatabase.Instance
+                : NotificationsDatabaseChoice.Resolve(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Database:Provider"] = name }).Build(),
+                    PostgresNotificationsDatabase.Instance, SqlServerNotificationsDatabase.Instance);
+        }
+
+        /// <summary>Skips the calling test on SQL Server: it is PostgreSQL by nature (a PostgreSQL migration upgrade, Npgsql, <c>pg_*</c> views, <c>xmin</c>).</summary>
+        public static void RequirePostgres(string reason)
+        {
+            RequireAvailable();
+            if (IsSqlServer)
+            {
+                Assert.Skip("PostgreSQL only: " + reason);
+            }
+        }
+
+        /// <summary>Skips the calling test on PostgreSQL: it is about SQL Server.</summary>
+        public static void RequireSqlServer()
+        {
+            RequireAvailable();
+            if (!IsSqlServer)
+            {
+                Assert.Skip("SQL Server only (" + ProviderVariable + "=SqlServer).");
+            }
+        }
+
         private static readonly Lazy<bool> Up = new(() =>
         {
-            if (!Env.Value.ContainsKey("POSTGRES_PASSWORD"))
-            {
-                return false;
-            }
             try
             {
+                if (IsSqlServer)
+                {
+                    using var sql = new SqlConnection(ServerConnectionString("master"));
+                    sql.Open();
+                    return true;
+                }
+                if (!Env.Value.ContainsKey("POSTGRES_PASSWORD"))
+                {
+                    return false;
+                }
                 using var connection = new NpgsqlConnection(ServerConnectionString("notifications"));
                 connection.Open();
                 return true;
             }
-            catch (NpgsqlException)
+            catch (Exception ex) when (ex is NpgsqlException or SqlException or KeyNotFoundException)
             {
                 return false;
             }
@@ -138,10 +185,15 @@ namespace Juice.Notifications.IntegrationTests
             }
         }
 
-        public static string Secret(string name) => Env.Value[name];
+        /// <summary>A secret of the stack: the process's environment first (a run that has no <c>.env</c> entry for it), then <c>.env</c>.</summary>
+        public static string Secret(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } fromEnvironment ? fromEnvironment : Env.Value[name];
+
+        public const int SqlServerPort = 1435;
 
         public static string ServerConnectionString(string database)
-            => $"Host=127.0.0.1;Port=5434;Database={database};Username=notifications;Password={Env.Value["POSTGRES_PASSWORD"]};Maximum Pool Size={MaxPoolSize};Minimum Pool Size=0;Connection Idle Lifetime=10";
+            => IsSqlServer
+                ? $"Server=127.0.0.1,{SqlServerPort};Database={database};User Id=sa;Password={Secret("SQLSERVER_SA_PASSWORD")};TrustServerCertificate=True;Max Pool Size={MaxPoolSize};Min Pool Size=0;Connect Timeout=15"
+                : $"Host=127.0.0.1;Port=5434;Database={database};Username=notifications;Password={Env.Value["POSTGRES_PASSWORD"]};Maximum Pool Size={MaxPoolSize};Minimum Pool Size=0;Connection Idle Lifetime=10";
 
         /// <summary>
         /// Every test host and scratch database has its own pool, and a full run builds hundreds of them against a server that allows 300
@@ -264,6 +316,16 @@ namespace Juice.Notifications.IntegrationTests
             {
                 return;
             }
+            if (LocalStack.IsSqlServer)
+            {
+                // The pipeline needs row versioning (owner decision 4): the database is made with it, as a host's must be.
+                await using var server = new SqlConnection(LocalStack.ServerConnectionString("master"));
+                await server.OpenAsync();
+                await using var create = new SqlCommand($"CREATE DATABASE [{Name}]; ALTER DATABASE [{Name}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;", server);
+                await create.ExecuteNonQueryAsync();
+                _created = true;
+                return;
+            }
             await using var connection = new NpgsqlConnection(LocalStack.ServerConnectionString("notifications"));
             await connection.OpenAsync();
             await using var command = new NpgsqlCommand($"CREATE DATABASE \"{Name}\"", connection);
@@ -282,7 +344,7 @@ namespace Juice.Notifications.IntegrationTests
         public NotificationsDbContext Context()
         {
             var options = new DbContextOptionsBuilder<NotificationsDbContext>();
-            NotificationsDbContext.Configure(options, ConnectionString);
+            LocalStack.Database.Configure(options, ConnectionString);
             return new NotificationsDbContext(options.Options);
         }
 
@@ -290,6 +352,18 @@ namespace Juice.Notifications.IntegrationTests
         {
             if (!_created)
             {
+                return;
+            }
+            if (LocalStack.IsSqlServer)
+            {
+                using (var own = new SqlConnection(ConnectionString))
+                {
+                    SqlConnection.ClearPool(own);
+                }
+                await using var server = new SqlConnection(LocalStack.ServerConnectionString("master"));
+                await server.OpenAsync();
+                await using var drop = new SqlCommand($"IF DB_ID(N'{Name}') IS NOT NULL BEGIN ALTER DATABASE [{Name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{Name}]; END", server);
+                await drop.ExecuteNonQueryAsync();
                 return;
             }
             // Pooled connections to the scratch database would hold it open; FORCE ends them, clearing its pool stops them coming back.
