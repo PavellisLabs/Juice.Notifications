@@ -21,8 +21,10 @@ namespace Juice.Notifications.Data.SqlServer
     /// Ids go in as <see cref="SqlServerIds.Param"/> (a <c>byte[]</c>) or, in a JSON array, as <see cref="SqlServerIds.Hex"/>. Times go in as UTC.
     /// Strings that OPENJSON or an array produce are given the columns' collation, or comparing them with a column is a collation conflict.
     /// </summary>
-    public sealed partial class SqlServerSql : INotificationsSql
+    public sealed partial class SqlServerSql : IProviderBoundSql
     {
+        public string EfProviderName => "Microsoft.EntityFrameworkCore.SqlServer";
+
         private const string Cs = "COLLATE " + SqlServerModel.Collation;
 
         public IDbLocks Locks { get; } = new SqlServerLocks();

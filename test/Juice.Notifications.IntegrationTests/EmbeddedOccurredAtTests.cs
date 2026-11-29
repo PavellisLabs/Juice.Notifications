@@ -29,7 +29,7 @@ namespace Juice.Notifications.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await _database.InitializeAsync();
-            if (!LocalStack.Available)
+            if (!LocalStack.UsableHere())
             {
                 return;
             }
