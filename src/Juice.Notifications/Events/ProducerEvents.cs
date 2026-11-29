@@ -2,6 +2,7 @@ using System.Text.Json;
 using Juice.Messaging;
 using Juice.Messaging.Outbox;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -168,9 +169,7 @@ namespace Juice.Notifications.Events
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             var outbox = scope.ServiceProvider.GetRequiredService<IOutboxService<NotificationsDbContext>>();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var rows = await db.ProducerEvents.FromSqlRaw(
-                    $"SELECT * FROM notifications.producer_events ORDER BY created_at, id LIMIT {Batch} FOR UPDATE SKIP LOCKED")
-                .AsNoTracking().ToListAsync(ct);
+            var rows = await db.Sql().ProducerEventsLockBatchAsync(db, Batch, ct);
             if (rows.Count == 0)
             {
                 return 0;

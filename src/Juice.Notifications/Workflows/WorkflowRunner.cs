@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Planning;
 using Juice.Notifications.Stages;
 using Microsoft.EntityFrameworkCore;
@@ -198,7 +199,7 @@ namespace Juice.Notifications.Workflows
             var typeKey = request.TypeKey;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var lockKey = $"{tenant}:{typeKey}:{key}";
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({ThrottleLockSpace}, hashtext({lockKey}))", ct);
+            await db.Sql().Locks.LockAsync(db, LockSpace.Throttle, lockKey, shared: false, ct);
             if (await db.ThrottleEntries.AnyAsync(e => e.TenantId == tenant && e.NotificationId == row.Id && e.Step == step, ct))
             {
                 await transaction.CommitAsync(ct);
@@ -212,10 +213,7 @@ namespace Juice.Notifications.Workflows
                 await transaction.CommitAsync(ct);
                 return windowStart + throttle.Window;
             }
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.throttle_entries (tenant_id, notification_id, step, type_key, key, window_start)
-                VALUES ({tenant}, {row.Id}, {step}, {typeKey}, {key}, {windowStart})
-                """, ct);
+            await db.Sql().WorkflowThrottleEntryInsertAsync(db, tenant, row.Id, step, typeKey, key, windowStart, ct);
             await transaction.CommitAsync(ct);
             return null;
         }
@@ -330,17 +328,14 @@ namespace Juice.Notifications.Workflows
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 // One lock for both flags: the key's digests change one at a time, as before.
                 var lockKey = DigestLock(row.TenantId, request.TypeKey, digest.By, key);
-                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({DigestLockSpace}, hashtext({lockKey}))", ct);
+                await db.Sql().Locks.LockAsync(db, LockSpace.Digest, lockKey, shared: false, ct);
                 var digestId = await db.Digests.Where(d => d.TenantId == row.TenantId && d.TypeKey == request.TypeKey && d.By == digest.By && d.Key == key
                     && d.DryRun == dry && d.State == DigestState.Open).Select(d => (Guid?)d.Id).SingleOrDefaultAsync(ct);
                 if (digestId is null)
                 {
                     digestId = Guid.CreateVersion7();
                     var closes = now + digest.Window;
-                    await db.Database.ExecuteSqlAsync($"""
-                        INSERT INTO notifications.digests (tenant_id, id, type_key, "by", key, state, opens_at, closes_at, members, version, next_at, step_failures, dry_run)
-                        VALUES ({row.TenantId}, {digestId}, {request.TypeKey}, {digest.By}, {key}, {open}, {now}, {closes}, 0, 0, {closes}, 0, {dry})
-                        """, ct);
+                    await db.Sql().WorkflowDigestInsertAsync(db, row.TenantId, digestId.Value, request.TypeKey, digest.By, key, open, now, closes, dry, ct);
                 }
                 await db.Recipients.Where(r => r.TenantId == row.TenantId && ids.Contains(r.Id) && r.DigestId == null)
                     .ExecuteUpdateAsync(s => s.SetProperty(r => r.DigestId, digestId), ct);

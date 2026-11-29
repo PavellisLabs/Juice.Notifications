@@ -1,6 +1,7 @@
 using Juice.Domain.Events;
 using Juice.MediatR;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Types;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -81,16 +82,10 @@ namespace Juice.Notifications.Embedded
             var now = clock.UtcNow();
             var clientId = ClientId(options.ApplicationKey);
             var name = options.ApplicationName.Trim();
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.applications (id, key, name, client_id, broker_user, enabled, created_at, updated_at)
-                VALUES ({Guid.CreateVersion7()}, {options.ApplicationKey}, {name}, {clientId}, NULL, TRUE, {now}, {now})
-                ON CONFLICT DO NOTHING
-                """, cancellationToken);
+            var sql = db.Sql();
+            await sql.ApplicationEnsureAsync(db, Guid.CreateVersion7(), options.ApplicationKey, name, clientId, now, cancellationToken);
             // Its name as the host now gives it (the key and client id never change).
-            await db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.applications SET name = {name}, updated_at = {now}
-                WHERE key = {options.ApplicationKey} AND client_id = {clientId} AND name <> {name}
-                """, cancellationToken);
+            await sql.ApplicationRenameAsync(db, options.ApplicationKey, clientId, name, now, cancellationToken);
             var app = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Key == options.ApplicationKey, cancellationToken);
             if (app is null || app.ClientId != clientId)
             {
@@ -98,11 +93,7 @@ namespace Juice.Notifications.Embedded
                     ? $"The application '{options.ApplicationKey}' couldn't be provisioned: another application uses the client id {clientId}."
                     : $"An application named '{options.ApplicationKey}' (client {app.ClientId}) exists that this host didn't make.");
             }
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.application_tenants (application_id, tenant_id, linked_at)
-                VALUES ({app.Id}, {options.TenantId}, {now})
-                ON CONFLICT DO NOTHING
-                """, cancellationToken);
+            await sql.EmbeddedApplicationTenantLinkAsync(db, app.Id, options.TenantId, now, cancellationToken);
             // The inbox's resolver (M54): its row follows the host's option (a host that turned the inbox off disables it, so a request that names a
             // role is skipped with a warning, not refused after it was accepted); the service's own row, which nobody else changes.
             await Planning.SignedInRecipientResolver.EnsureRowAsync(db, options.TenantId, options.Inbox is not null, now, cancellationToken);

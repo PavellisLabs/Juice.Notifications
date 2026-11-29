@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Juice.MediatR;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Intake;
 using Juice.Notifications.Types;
 using Microsoft.EntityFrameworkCore;
@@ -210,13 +211,7 @@ namespace Juice.Notifications.People
             // The person's hourly allowance, taken in one statement so two requests at once can't both take the last one. It commits now (a
             // handler runs before its transaction opens); ContactVerifier gives it back if nothing is sent.
             var hourAgo = now - TimeSpan.FromHours(1);
-            var counted = await db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.subscribers
-                SET verification_window_start = CASE WHEN verification_window_start IS NULL OR verification_window_start <= {hourAgo} THEN {now} ELSE verification_window_start END,
-                    verifications_in_window = CASE WHEN verification_window_start IS NULL OR verification_window_start <= {hourAgo} THEN 1 ELSE verifications_in_window + 1 END
-                WHERE tenant_id = {tenant} AND id = {r.SubscriberId}
-                  AND (verification_window_start IS NULL OR verification_window_start <= {hourAgo} OR verifications_in_window < {ContactRules.SendsPerHour})
-                """, ct);
+            var counted = await db.Sql().VerificationAllowanceTakeAsync(db, tenant, r.SubscriberId, now, hourAgo, ContactRules.SendsPerHour, ct);
             if (counted == 0)
             {
                 return Outcome<IssuedCode>.TooManyRequests($"You have asked for {ContactRules.SendsPerHour} codes in the last hour; try again later.");
@@ -229,13 +224,7 @@ namespace Juice.Notifications.People
             int made;
             try
             {
-                made = await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO notifications.contact_verifications AS v (tenant_id, contact_point_id, code_hash, sent_at, expires_at, tries)
-                    VALUES ({tenant}, {point.Id}, {hash}, {now}, {expires}, 0)
-                    ON CONFLICT (tenant_id, contact_point_id) DO UPDATE SET code_hash = excluded.code_hash, sent_at = excluded.sent_at,
-                        expires_at = excluded.expires_at, tries = 0
-                    WHERE v.sent_at <= {now - ContactRules.ResendAfter}
-                    """, ct);
+                made = await db.Sql().VerificationCodeUpsertAsync(db, tenant, point.Id, hash, now, expires, now - ContactRules.ResendAfter, ct);
             }
             catch (Exception ex) when (DbConflicts.Classify(ex) is { Kind: ConflictKind.ForeignKey })
             {
@@ -379,10 +368,7 @@ namespace Juice.Notifications.People
         {
             var app = await db.Applications.AsNoTracking().Where(a => a.Key == ServiceTypes.ApplicationKey).Select(a => new { a.Id, a.Enabled }).SingleAsync(ct);
             // The service's application sends for every tenant: linked on first use, not by a platform admin.
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.application_tenants (application_id, tenant_id, linked_at) VALUES ({app.Id}, {tenantId}, {code.SentAt})
-                ON CONFLICT DO NOTHING
-                """, ct);
+            await db.Sql().ApplicationTenantLinkAsync(db, app.Id, tenantId, code.SentAt, ct);
             var submission = new NotificationSubmission(ServiceTypes.VerifyType, null,
                 $"verify:{code.ContactPointId}:{code.SentAt.UtcTicks}", null, [new RecipientSpec(RecipientKinds.ContactPoint, Id: code.ContactPointId.ToString())],
                 new ActorSpec("system", "contact-verification"), null, null,
@@ -401,11 +387,7 @@ namespace Juice.Notifications.People
 
         /// <summary>Returns one send to the person's hourly allowance, if the hour that counted it is still current.</summary>
         internal static Task GiveBackAllowanceAsync(NotificationsDbContext db, Guid tenantId, Guid subscriberId, DateTimeOffset now)
-            => db.Database.ExecuteSqlAsync($"""
-                UPDATE notifications.subscribers SET verifications_in_window = verifications_in_window - 1
-                WHERE tenant_id = {tenantId} AND id = {subscriberId} AND verifications_in_window > 0
-                  AND verification_window_start > {now - TimeSpan.FromHours(1)}
-                """, CancellationToken.None);
+            => db.Sql().VerificationAllowanceGiveBackAsync(db, tenantId, subscriberId, now - TimeSpan.FromHours(1), CancellationToken.None);
     }
 
     /// <summary>
@@ -422,11 +404,8 @@ namespace Juice.Notifications.People
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             var now = clock.UtcNow();
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.applications (id, key, name, client_id, broker_user, enabled, created_at, updated_at)
-                VALUES ({Guid.CreateVersion7()}, {ServiceTypes.ApplicationKey}, {"Juice Notifications"}, {ServiceTypes.ClientId}, NULL, TRUE, {now}, {now})
-                ON CONFLICT DO NOTHING
-                """, cancellationToken);
+            await db.Sql().ApplicationEnsureAsync(db, Guid.CreateVersion7(), ServiceTypes.ApplicationKey, "Juice Notifications", ServiceTypes.ClientId, now,
+                cancellationToken);
             var app = await db.Applications.AsNoTracking().SingleOrDefaultAsync(a => a.Key == ServiceTypes.ApplicationKey, cancellationToken);
             if (app is null || app.ClientId != ServiceTypes.ClientId)
             {

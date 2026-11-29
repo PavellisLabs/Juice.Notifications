@@ -70,12 +70,25 @@ namespace Juice.Notifications.Api
         /// The notification service: its database (<c>ConnectionStrings:Notifications</c>), the mediator with the transaction behavior and the outbox,
         /// authentication, problem details and health checks. Applies migrations at start when <c>Database:Migrate</c> is true.
         /// </summary>
-        public static IServiceCollection AddJuiceNotifications(this IServiceCollection services, IConfiguration configuration)
+        public static IServiceCollection AddJuiceNotifications(this IServiceCollection services, IConfiguration configuration,
+            Data.Dialect.INotificationsDatabase? database = null)
         {
             var connectionString = configuration.GetConnectionString("Notifications")
                 ?? throw new InvalidOperationException("ConnectionStrings:Notifications is required.");
-            // The pipeline (Juice.Notifications.Hosting), with people; then the service's own parts.
-            services.AddNotificationsPipeline(configuration, (_, options) => NotificationsDbContext.Configure(options, connectionString));
+            // The pipeline (Juice.Notifications.Hosting), with people; then the service's own parts. Without a database: PostgreSQL, whose claim
+            // store and statements the host adds (AddPostgresClaimStore). With one, it configures the context and registers its own.
+            services.AddNotificationsPipeline(configuration, (_, options) =>
+            {
+                if (database is null)
+                {
+                    NotificationsDbContext.Configure(options, connectionString);
+                }
+                else
+                {
+                    database.Configure(options, connectionString);
+                }
+            });
+            database?.AddServices(services);
             // A send that is under way finishes and is recorded on shutdown (the dispatcher doesn't cancel sends): up to about 27 s for SMTP, plus
             // recording and saving. The container's stop grace period must be longer still (deploy/local: stop_grace_period).
             services.Configure<HostOptions>(host => host.ShutdownTimeout = host.ShutdownTimeout < TimeSpan.FromSeconds(45) ? TimeSpan.FromSeconds(45) : host.ShutdownTimeout);

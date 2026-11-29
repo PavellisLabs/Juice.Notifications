@@ -19,8 +19,9 @@ namespace Juice.Notifications.Inbox
         /// <summary>
         /// null: accepted (the inbox then records it). An <see cref="IResult"/>: refused, returned to the caller unchanged, and nothing is recorded.
         /// Runs and commits before the inbox records the interaction, so a retry after a failed record reaches it again: it must refuse or no-op
-        /// idempotently. The inbox holds a session advisory lock on the item while this runs: don't take session advisory locks through the
-        /// inbox's <c>NotificationsDbContext</c> (the inbox releases every one of its connection's locks when it lets go of it).
+        /// idempotently. The inbox holds a database session lock on the item while this runs (<c>IDbLocks</c>: a PostgreSQL session advisory lock, a
+        /// SQL Server session application lock): don't take session locks through the inbox's <c>NotificationsDbContext</c> (the inbox releases every one
+        /// of its connection's locks when it lets go of it).
         /// </summary>
         Task<IResult?> DecideAsync(InboxInteraction interaction, HttpContext http, CancellationToken ct);
     }

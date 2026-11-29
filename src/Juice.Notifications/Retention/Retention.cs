@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -168,9 +169,7 @@ namespace Juice.Notifications.Retention
                     // The request locked, then its deliveries looked at again: a retry or replay holds the request (shared) until it commits, so
                     // one that put a delivery back after the read above is seen pending here, and one after this commits sees it redacted
                     // (History.DeliveryRules.Redacted) and leaves its inbox delivery failed.
-                    await db.Database.SqlQuery<Guid>($"""
-                        SELECT id AS "Value" FROM notifications.requests WHERE tenant_id = {request.TenantId} AND id = {request.Id} FOR UPDATE
-                        """).ToListAsync(ct);
+                    await db.Sql().RetentionLockRequestAsync(db, request.TenantId, request.Id, ct);
                     if (await db.DeliveryItems.AnyAsync(i => i.TenantId == request.TenantId && i.RequestId == request.Id
                             && db.Deliveries.Any(d => d.TenantId == i.TenantId && d.Id == i.DeliveryId
                                 && InFlight.Contains(d.Status)), ct))

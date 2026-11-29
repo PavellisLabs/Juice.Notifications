@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Juice.EF.Extensions;
 using Juice.MediatR;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -215,7 +216,7 @@ namespace Juice.Notifications.Configuration
                 try
                 {
                     await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                    await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('juice-notifications:provisioning'))", ct);
+                    await db.Sql().Locks.LockAsync(db, Data.Dialect.LockSpace.Provisioning, "juice-notifications:provisioning", shared: false, ct);
                     var problems = new List<string>();
                     changes = await ApplyAsync(db, handlers, tenantId, definition, clock.UtcNow(), problems, ct, logger);
                     if (problems.Count > 0)

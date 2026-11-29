@@ -3,6 +3,7 @@ using Juice.MediatR;
 using Juice.Messaging;
 using Juice.Notifications.Configuration;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Planning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -392,15 +393,7 @@ namespace Juice.Notifications.People
             {
                 // One statement, so no one sees the roles half changed; the upserts go in key order, so two sign-ins of the same person can't deadlock.
                 // A data-modifying CTE runs whether or not the main statement reads it: an empty set still deletes every role.
-                await db.Database.ExecuteSqlAsync($"""
-                    WITH gone AS (
-                        DELETE FROM notifications.subscriber_roles
-                        WHERE tenant_id = {tenantId} AND subscriber_id = {subscriberId} AND NOT (role = ANY({array}::text[]))
-                    )
-                    INSERT INTO notifications.subscriber_roles (tenant_id, subscriber_id, role, seen_at)
-                    SELECT {tenantId}, {subscriberId}, r.role, {now} FROM unnest({array}::text[]) WITH ORDINALITY AS r(role, n) ORDER BY r.n
-                    ON CONFLICT (tenant_id, subscriber_id, role) DO UPDATE SET seen_at = excluded.seen_at
-                    """, ct);
+                await db.Sql().SubscriberRolesRecordAsync(db, tenantId, subscriberId, array, now, ct);
             }
             catch (Exception ex) when (DbConflicts.Classify(ex) is { Kind: ConflictKind.ForeignKey, Constraint: Constraints.SubscriberRoleSubscriber })
             {

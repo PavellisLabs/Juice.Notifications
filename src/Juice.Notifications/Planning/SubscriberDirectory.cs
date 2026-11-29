@@ -1,4 +1,5 @@
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -101,18 +102,7 @@ namespace Juice.Notifications.Planning
             var names = rest.Select(p => p.Name).ToArray();
             var locales = rest.Select(p => p.Locale).ToArray();
             var zones = rest.Select(p => p.TimeZone).ToArray();
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.subscribers AS s (tenant_id, id, source, external_id, name, locale, time_zone, created_at, version)
-                SELECT {tenantId}, u.id, u.source, u.external_id, u.name, u.locale, u.time_zone, {now}, 0
-                FROM unnest({ids}::uuid[], {sources}::text[], {external}::text[], {names}::text[], {locales}::text[], {zones}::text[])
-                    AS u(id, source, external_id, name, locale, time_zone)
-                ON CONFLICT (tenant_id, source, external_id) DO UPDATE
-                    SET name = COALESCE(excluded.name, s.name), locale = COALESCE(excluded.locale, s.locale),
-                        time_zone = COALESCE(excluded.time_zone, s.time_zone)
-                    WHERE (excluded.name IS NOT NULL AND excluded.name IS DISTINCT FROM s.name)
-                       OR (excluded.locale IS NOT NULL AND excluded.locale IS DISTINCT FROM s.locale)
-                       OR (excluded.time_zone IS NOT NULL AND excluded.time_zone IS DISTINCT FROM s.time_zone)
-                """, ct);
+            await db.Sql().SubscribersUpsertAsync(db, tenantId, now, ids, sources, external, names, locales, zones, ct);
 
             var restIds = external.Distinct(StringComparer.Ordinal).ToArray();
             var restSources = sources.Distinct(StringComparer.Ordinal).ToArray();
@@ -197,27 +187,8 @@ namespace Juice.Notifications.Planning
             var keyId = crypto.KeyId;
             var ok = nameof(ContactHealth.Ok);
             // In the order of the unique key, so two plans storing the same people lock rows in the same order.
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.contact_points AS c (tenant_id, id, subscriber_id, channel, address, address_hash, key_id, masked, verified_at, verified_by, health, created_at)
-                SELECT {tenantId}, u.id, u.subscriber_id, u.channel, u.address, u.address_hash, {keyId}, u.masked,
-                    CASE WHEN u.verified THEN {now} END, CASE WHEN u.verified THEN u.source END, {ok}, {now}
-                FROM (
-                    -- Each new address ranked among the person's new ones only: those they have already count once, in count(*) below.
-                    SELECT k.*, row_number() OVER (PARTITION BY k.subscriber_id, k.known ORDER BY k.channel, k.address_hash) AS n
-                    FROM (
-                        SELECT u.*, EXISTS (SELECT 1 FROM notifications.contact_points e WHERE e.tenant_id = {tenantId} AND e.subscriber_id = u.subscriber_id
-                            AND e.channel = u.channel AND e.address_hash = u.address_hash) AS known
-                        FROM unnest({ids}::uuid[], {subscribers}::uuid[], {channelKeys}::text[], {addresses}::text[], {hashes}::text[], {verified}::boolean[], {sources}::text[], {masks}::text[])
-                            AS u(id, subscriber_id, channel, address, address_hash, verified, source, masked)) AS k) AS u
-                -- One the person has already is updated; a new one only while the person stays within the limit in all, counting the new ones
-                -- before it in this statement, so a source can't grow a person's list plan after plan.
-                WHERE u.known
-                   OR (SELECT count(*) FROM notifications.contact_points e WHERE e.tenant_id = {tenantId} AND e.subscriber_id = u.subscriber_id) + u.n
-                        <= {People.ContactRules.MaxPerPerson}
-                ON CONFLICT (tenant_id, subscriber_id, channel, address_hash) DO UPDATE
-                    SET verified_at = excluded.verified_at, verified_by = excluded.verified_by
-                    WHERE c.verified_at IS NULL AND excluded.verified_at IS NOT NULL
-                """, ct);
+            await db.Sql().ContactPointsStoreAsync(db, tenantId, keyId, now, ok, ids, subscribers, channelKeys, addresses, hashes, verified, sources, masks,
+                People.ContactRules.MaxPerPerson, ct);
         }
     }
 }

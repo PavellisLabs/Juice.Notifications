@@ -1,4 +1,5 @@
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Intake;
 using Microsoft.EntityFrameworkCore;
 
@@ -96,22 +97,10 @@ namespace Juice.Notifications.Planning
             {
                 // The inbox is off: a row this host made while it was on is disabled (a pending request that names a role is then skipped with a
                 // warning); a host that never turned it on gets no row, and a row of that key that isn't ours is left alone, as before the inbox.
-                await db.Database.ExecuteSqlAsync($"""
-                    UPDATE notifications.recipient_resolvers
-                    SET enabled = FALSE, definition_hash = {hash}, updated_at = {now}
-                    WHERE tenant_id = {tenantId} AND key = {ResolverKey} AND kind = {ResolverKey} AND managed_by = {ManagedBy.Service} AND enabled
-                    """, ct);
+                await db.Sql().ResolverDisableAsync(db, tenantId, ResolverKey, ManagedBy.Service, hash, now, ct);
                 return;
             }
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO notifications.recipient_resolvers AS c (tenant_id, id, key, kind, handles, settings, secret_ref, enabled, managed_by, definition_hash, updated_at)
-                VALUES ({tenantId}, {Guid.CreateVersion7()}, {ResolverKey}, {ResolverKey}, {handles}, {settings}::jsonb, NULL, {enabled}, {ManagedBy.Service}, {hash}, {now})
-                ON CONFLICT (tenant_id, key) DO UPDATE
-                    SET enabled = excluded.enabled, handles = excluded.handles, managed_by = excluded.managed_by, definition_hash = excluded.definition_hash,
-                        updated_at = excluded.updated_at
-                    WHERE c.kind = excluded.kind
-                      AND (c.enabled, c.handles, c.managed_by, c.definition_hash) IS DISTINCT FROM (excluded.enabled, excluded.handles, excluded.managed_by, excluded.definition_hash)
-                """, ct);
+            await db.Sql().ResolverEnsureAsync(db, tenantId, Guid.CreateVersion7(), ResolverKey, handles, settings, enabled, ManagedBy.Service, hash, now, ct);
             var row = await db.Resolvers.AsNoTracking().SingleAsync(c => c.TenantId == tenantId && c.Key == ResolverKey, ct);
             if (row.Kind != ResolverKey || row.ManagedBy != ManagedBy.Service)
             {

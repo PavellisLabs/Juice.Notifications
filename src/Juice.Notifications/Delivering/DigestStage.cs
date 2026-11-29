@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Planning;
 using Juice.Notifications.Rendering;
 using Juice.Notifications.Stages;
@@ -33,10 +34,11 @@ namespace Juice.Notifications.Delivering
         /// </summary>
         private static void Close(NotificationsDbContext db, Digest row, DateTimeOffset now)
         {
-            var (lockStatement, close) = Closing(row, now);
+            var (lockKey, closed, open) = Closing(row);
+            var sql = db.Sql();
             using var transaction = db.Database.BeginTransaction();
-            db.Database.ExecuteSql(lockStatement);
-            var updated = db.Database.ExecuteSql(close);
+            sql.Locks.Lock(db, LockSpace.Digest, lockKey);
+            var updated = sql.DigestClose(db, row.TenantId, row.Id, row.Version, closed, open, now);
             transaction.Commit();
             Closed(row, now, updated);
         }
@@ -44,10 +46,11 @@ namespace Juice.Notifications.Delivering
         /// <inheritdoc cref="Close"/>
         private static async Task CloseAsync(NotificationsDbContext db, Digest row, DateTimeOffset now, CancellationToken ct)
         {
-            var (lockStatement, close) = Closing(row, now);
+            var (lockKey, closed, open) = Closing(row);
+            var sql = db.Sql();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            await db.Database.ExecuteSqlAsync(lockStatement, ct);
-            var updated = await db.Database.ExecuteSqlAsync(close, ct);
+            await sql.Locks.LockAsync(db, LockSpace.Digest, lockKey, shared: false, ct);
+            var updated = await sql.DigestCloseAsync(db, row.TenantId, row.Id, row.Version, closed, open, now, ct);
             await transaction.CommitAsync(ct);
             Closed(row, now, updated);
         }
@@ -67,13 +70,8 @@ namespace Juice.Notifications.Delivering
             (row.State, row.ClosedAt) = (DigestState.Closed, now);
         }
 
-        private static (FormattableString Lock, FormattableString Close) Closing(Digest row, DateTimeOffset now)
-        {
-            var lockKey = WorkflowRunner.DigestLock(row.TenantId, row.TypeKey, row.By, row.Key);
-            var (closed, open) = (DigestState.Closed.ToString(), DigestState.Open.ToString());
-            return ($"SELECT pg_advisory_xact_lock({WorkflowRunner.DigestLockSpace}, hashtext({lockKey}))",
-                $"UPDATE notifications.digests SET state = {closed}, closed_at = {now} WHERE tenant_id = {row.TenantId} AND id = {row.Id} AND state = {open} AND version = {row.Version}");
-        }
+        private static (string LockKey, string Closed, string Open) Closing(Digest row)
+            => (WorkflowRunner.DigestLock(row.TenantId, row.TypeKey, row.By, row.Key), DigestState.Closed.ToString(), DigestState.Open.ToString());
 
         public void GiveUp(StageContext context, Digest row, string error)
         {

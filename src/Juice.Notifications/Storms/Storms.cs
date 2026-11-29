@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Juice.MediatR;
 using Juice.Notifications.Data;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Intake;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,11 +70,7 @@ namespace Juice.Notifications.Storms
             foreach (var (route, n) in routes)
             {
                 // Not composed (no SingleAsync): an INSERT … RETURNING can't sit in the subquery EF would wrap it in.
-                var count = (await db.Database.SqlQuery<int>($"""
-                    INSERT INTO notifications.route_minutes AS m (tenant_id, route_key, minute, count) VALUES ({tenantId}, {route}, {minute}, {n})
-                    ON CONFLICT (tenant_id, route_key, minute) DO UPDATE SET count = m.count + EXCLUDED.count
-                    RETURNING count AS "Value"
-                    """).ToListAsync(ct)).Single();
+                var count = await db.Sql().StormMinuteCountAsync(db, tenantId, route, minute, n, ct);
                 if (count == n)
                 {
                     // A new minute for the route: the hour-old ones go (the counts only matter for minutes).
@@ -109,11 +106,7 @@ namespace Juice.Notifications.Storms
                     continue;
                 }
                 var id = Guid.CreateVersion7();
-                var started = await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO notifications.storms (tenant_id, id, route_key, started_at, last_high_at, peak, digested)
-                    VALUES ({tenantId}, {id}, {route}, {now}, {now}, {count}, {n})
-                    ON CONFLICT (tenant_id, route_key) WHERE ended_at IS NULL DO NOTHING
-                    """, ct);
+                var started = await db.Sql().StormStartAsync(db, tenantId, id, route, now, count, n, ct);
                 storming.Add(route);
                 if (started > 0)
                 {
@@ -136,10 +129,7 @@ namespace Juice.Notifications.Storms
                 var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
                 var app = await db.Applications.AsNoTracking().Where(a => a.Key == People.ServiceTypes.ApplicationKey).Select(a => new { a.Id, a.Enabled }).SingleAsync();
                 var now = DateTimeOffset.UtcNow;
-                await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO notifications.application_tenants (application_id, tenant_id, linked_at) VALUES ({app.Id}, {tenantId}, {now})
-                    ON CONFLICT DO NOTHING
-                    """);
+                await db.Sql().ApplicationTenantLinkAsync(db, app.Id, tenantId, now, CancellationToken.None);
                 var submission = new NotificationSubmission(People.ServiceTypes.StormType, null, $"storm:{route}:{now.UtcTicks}", null,
                     [new RecipientSpec(RecipientKinds.Role, Id: options.Value.NotifyRole)], new ActorSpec("system", "storm-protection"), null, null,
                     JsonSerializer.SerializeToElement(new { route, threshold, count }), null, null);
