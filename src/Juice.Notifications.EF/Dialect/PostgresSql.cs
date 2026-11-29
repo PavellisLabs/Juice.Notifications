@@ -11,8 +11,10 @@ namespace Juice.Notifications.Data.PostgreSQL
     /// The pipeline's PostgreSQL statements, moved here from their call sites unchanged: the same text, the same order of parameters. The
     /// golden tests hold them to the text of release 0.
     /// </summary>
-    public sealed class PostgresSql : INotificationsSql
+    public sealed class PostgresSql : IProviderBoundSql
     {
+        public string EfProviderName => "Npgsql.EntityFrameworkCore.PostgreSQL";
+
         public static PostgresSql Instance { get; } = new();
 
         private readonly PostgresLocks _locks = new();
