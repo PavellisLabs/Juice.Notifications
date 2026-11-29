@@ -70,7 +70,8 @@ namespace Juice.Notifications.Data.SqlServer
 
         public async Task RetentionLockRequestAsync(NotificationsDbContext db, Guid tenantId, Guid requestId, CancellationToken ct)
             => await QueryAsync(db, """
-                SELECT id FROM notifications.requests WITH (UPDLOCK, ROWLOCK) WHERE tenant_id = @tenant AND id = @id;
+                -- FOR UPDATE is exclusive: it waits for a shared lock (a retry's, RetryLockRequestsAsync), which UPDLOCK would not.
+                SELECT id FROM notifications.requests WITH (XLOCK, ROWLOCK) WHERE tenant_id = @tenant AND id = @id;
                 """, [Id("tenant", tenantId), Id("id", requestId)], r => 0, ct);
     }
 }

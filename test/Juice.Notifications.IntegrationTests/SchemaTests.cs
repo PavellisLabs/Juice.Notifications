@@ -89,12 +89,21 @@ namespace Juice.Notifications.IntegrationTests
             };
             db.Add(correlation);
             var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
-            var refused = Assert.IsType<PostgresException>(error.InnerException);
-            Assert.Equal((PostgresErrorCodes.CheckViolation, "ck_correlations_hold"), (refused.SqlState, refused.ConstraintName));
+            if (LocalStack.IsSqlServer)
+            {
+                var sql = Assert.IsType<Microsoft.Data.SqlClient.SqlException>(error.InnerException);
+                Assert.Equal(547, sql.Number);
+                Assert.Contains("ck_correlations_hold", sql.Message);
+            }
+            else
+            {
+                var refused = Assert.IsType<PostgresException>(error.InnerException);
+                Assert.Equal((PostgresErrorCodes.CheckViolation, "ck_correlations_hold"), (refused.SqlState, refused.ConstraintName));
+            }
 
             correlation.HoldReason = "silence:7";
             await db.SaveChangesAsync(ct);
-            var dry = await db.Database.SqlQuery<bool>($"SELECT dry_run AS \"Value\" FROM notifications.deliveries WHERE id = {fixture.A.Delivery}").SingleAsync(ct);
+            var dry = await db.Deliveries.AsNoTracking().Where(d => d.Id == fixture.A.Delivery).Select(d => d.DryRun).SingleAsync(ct);
             Assert.False(dry);
         }
 
@@ -196,7 +205,18 @@ namespace Juice.Notifications.IntegrationTests
             await using var db = fixture.Database.Context();
             db.Add(row);
             var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
-            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, Assert.IsType<PostgresException>(error.InnerException).SqlState);
+            if (LocalStack.IsSqlServer)
+            {
+                var sql = Assert.IsType<Microsoft.Data.SqlClient.SqlException>(error.InnerException);
+                Assert.Equal(547, sql.Number);
+                Assert.Contains("FOREIGN KEY", sql.Message);
+                // However the server words it, the pipeline reads it as a reference refused.
+                Assert.Equal(ConflictKind.ForeignKey, DbConflicts.Classify(error)?.Kind);
+            }
+            else
+            {
+                Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, Assert.IsType<PostgresException>(error.InnerException).SqlState);
+            }
         }
     }
 }

@@ -32,7 +32,9 @@ namespace Juice.Notifications.Data.SqlServer
         public string Name => "SqlServer";
 
         public void Configure(DbContextOptionsBuilder options, string connectionString, string? migrationsAssembly = null)
-            => Apply(options.UseSqlServer(connectionString, sql => Sql(sql, migrationsAssembly)));
+            // MARS: the pipeline reads a result while it writes on the same connection (a stage's save under a streamed query), as it does on Npgsql.
+            => Apply(options.UseSqlServer(new SqlConnectionStringBuilder(connectionString) { MultipleActiveResultSets = true }.ConnectionString,
+                sql => Sql(sql, migrationsAssembly)));
 
         public void Configure(DbContextOptionsBuilder options, DbConnection hostConnection, string? migrationsAssembly = null)
         {
@@ -58,11 +60,14 @@ namespace Juice.Notifications.Data.SqlServer
             // Its own history table, in its own schema (as PostgreSQL's): a host's migrations and these never meet.
             sql.MigrationsHistoryTable("__ef_migrations_history", NotificationsDbContext.Schema);
             sql.MigrationsAssembly(migrationsAssembly ?? MigrationsAssembly);
+            // SQL Server 2022 (owner decision 3): Math.Max and Math.Min are GREATEST and LEAST, IS DISTINCT FROM is there.
+            sql.UseCompatibilityLevel(160);
         }
 
         private static void Apply(DbContextOptionsBuilder options)
         {
             options.UseSnakeCaseNamingConvention();
+            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new SqlServerCollateExtension());
             ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new NotificationsModelExtension(Instance.Name, SqlServerModel.Adapt));
         }
     }

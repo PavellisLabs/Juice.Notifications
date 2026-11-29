@@ -172,7 +172,7 @@ namespace Juice.Notifications.IntegrationTests
         [Fact]
         public async Task PostgresDialect_EveryStatement_TextEqualsRelease0()
         {
-            LocalStack.RequireAvailable();
+            LocalStack.RequirePostgres("the golden text is PostgreSQL's");
             var methods = typeof(INotificationsSql).GetMethods().Where(m => !m.IsSpecialName).ToList();
             Assert.Equal(Statements.Keys.Order(StringComparer.Ordinal), methods.Select(m => m.Name).Order(StringComparer.Ordinal));
             var sql = _services!.GetRequiredService<INotificationsSql>();
@@ -251,7 +251,7 @@ namespace Juice.Notifications.IntegrationTests
         [Fact]
         public async Task PostgresDialect_Locks_KeepTodaysSpacesAndForms()
         {
-            LocalStack.RequireAvailable();
+            LocalStack.RequirePostgres("the lock forms are PostgreSQL's");
             await using var scope = _services!.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             var locks = scope.ServiceProvider.GetRequiredService<INotificationsSql>().Locks;
