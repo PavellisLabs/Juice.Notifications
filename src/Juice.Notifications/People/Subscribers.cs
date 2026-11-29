@@ -40,7 +40,7 @@ namespace Juice.Notifications.People
             }
             if (!Intake.RequestRules.IsRecipientId(r.ExternalId))
             {
-                errors.Add(new FieldError("/externalId", $"An external id is 1–{Intake.RequestRules.MaxRecipientIdLength} characters, no control characters."));
+                errors.Add(new FieldError("/externalId", $"An external id is 1–{Intake.RequestRules.MaxRecipientIdLength} characters, no control characters or surrounding spaces."));
             }
             if (errors.Count > 0)
             {

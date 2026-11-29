@@ -58,6 +58,44 @@ namespace Juice.Notifications.IntegrationTests
             Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
         }
 
+        /// <summary>Where a stalled storm stands: its digests, their claims, the notifications and recipients, and (SQL Server) what the server is waiting on.</summary>
+        private async Task<string> DiagnoseAsync(string type)
+        {
+            var text = new System.Text.StringBuilder();
+            await using var db = App.Database.Context();
+            var now = DateTimeOffset.UtcNow;
+            foreach (var d in await db.Digests.AsNoTracking().Where(d => d.TypeKey == type).ToListAsync(Ct))
+            {
+                var members = await db.Recipients.CountAsync(r => r.DigestId == d.Id, Ct);
+                text.AppendLine($"digest {d.Id} state={d.State} members={d.Members} joined={members} next_at={d.NextAt:O} (due {(d.NextAt is { } n ? (now - n).TotalSeconds : double.NaN):F1}s ago) closes={d.ClosesAt:O} claimed_by={d.ClaimedBy} lease={d.LeaseUntil:O} failures={d.StepFailures} version={d.Version}");
+            }
+            var notifications = await db.Notifications.AsNoTracking().Where(n => db.Requests.Any(q => q.Id == n.RequestId && q.TypeKey == type)).GroupBy(n => n.State)
+                .Select(g => new { g.Key, Count = g.Count(), Due = g.Count(n => n.NextAt != null), Leased = g.Count(n => n.LeaseUntil > now), Failing = g.Count(n => n.StepFailures > 0) }).ToListAsync(Ct);
+            text.AppendLine("notifications: " + string.Join("; ", notifications.Select(x => $"{x.Key} n={x.Count} next_at={x.Due} leased={x.Leased} failing={x.Failing}")));
+            var recipients = await db.Recipients.AsNoTracking().Where(r => db.Notifications.Any(n => n.Id == r.NotificationId && db.Requests.Any(q => q.Id == n.RequestId && q.TypeKey == type)))
+                .GroupBy(r => r.Outcome).Select(g => new { g.Key, Count = g.Count(), InDigest = g.Count(r => r.DigestId != null), Due = g.Count(r => r.NextAt != null) }).ToListAsync(Ct);
+            text.AppendLine("recipients: " + string.Join("; ", recipients.Select(x => $"{x.Key} n={x.Count} in_digest={x.InDigest} next_at={x.Due}")));
+            if (LocalStack.IsSqlServer)
+            {
+                var due = await db.Notifications.AsNoTracking().Where(n => n.State == NotificationState.Running && db.Requests.Any(q => q.Id == n.RequestId && q.TypeKey == type))
+                    .Select(n => new { n.NextAt, n.WorkflowStep, n.StepFailures, n.ClaimedBy, n.LeaseUntil }).Take(5).ToListAsync(Ct);
+                text.AppendLine("running notifications (first 5): " + string.Join("; ", due.Select(n => $"next_at={n.NextAt:O} step={n.WorkflowStep} failures={n.StepFailures} claimed_by={n.ClaimedBy} lease={n.LeaseUntil:O}")) + $" now={now:O}");
+                // This database only: its locks (the table's own, by name) and the sessions on it.
+                var sql = await db.Database.SqlQueryRaw<string>("""
+                    SELECT CONCAT('locks ', resource_type, ' ', request_mode, ' ', request_status, ' ', ISNULL(OBJECT_NAME(CASE WHEN resource_type = 'OBJECT' THEN resource_associated_entity_id END), ''), ' session=', request_session_id, ' n=', COUNT(*)) AS Value
+                    FROM sys.dm_tran_locks WHERE resource_database_id = DB_ID() AND resource_type IN ('OBJECT','PAGE','HOBT') OR (resource_database_id = DB_ID() AND request_status = 'WAIT')
+                    GROUP BY resource_type, request_mode, request_status, request_session_id, CASE WHEN resource_type = 'OBJECT' THEN resource_associated_entity_id END
+                    UNION ALL
+                    SELECT CONCAT('req ', r.session_id, ' ', r.status, ' wait=', r.wait_type, ' ', r.wait_time, 'ms blocked_by=', r.blocking_session_id, ' ', LEFT(REPLACE(t.text, CHAR(10), ' '), 120))
+                    FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.database_id = DB_ID() AND r.session_id <> @@SPID
+                    UNION ALL
+                    SELECT CONCAT('sessions on this database with an open transaction: ', COUNT(*)) FROM sys.dm_tran_session_transactions st JOIN sys.dm_tran_database_transactions dt ON dt.transaction_id = st.transaction_id WHERE dt.database_id = DB_ID()
+                    """).ToListAsync(Ct);
+                text.AppendLine(string.Join('\n', sql.Take(40)));
+            }
+            return text.ToString();
+        }
+
         /// <summary>A type sent passthrough to the webhook channel, and an integration of <paramref name="kind"/> with a target per route.</summary>
         private async Task<string> SetUpAsync(string kind, params string[] routes)
         {
@@ -115,6 +153,7 @@ namespace Juice.Notifications.IntegrationTests
             Dictionary<Guid, (int Deliveries, int Requests, int Carried)> byTarget = [];
             string? gaveUp = null;
             var lastPending = int.MaxValue;
+            var lastPlanned = 0;
             while (true)
             {
                 await using var db = App.Database.Context();
@@ -127,10 +166,15 @@ namespace Juice.Notifications.IntegrationTests
                                          join request in db.Requests on new { item.TenantId, Id = item.RequestId } equals new { request.TenantId, request.Id }
                                          where request.TypeKey == type && delivery.Status == DeliveryStatus.Accepted
                                          select item.RequestId).CountAsync(Ct);
-                if (carriedNow > seen.Carried || acceptedNow > seen.Accepted)
+                // The planning that comes before is progress too: a notification is carried only after its workflow ran (and, past the threshold,
+                // after its digest closed), and a slow machine plans about a notification a second. The first 200 are carried at once, the other
+                // 1,800 wait for their digests, so the carried count alone sits still for as long as planning takes (a stall is no planning either).
+                var plannedNow = await db.Notifications.CountAsync(n => n.State == NotificationState.Planned && db.Requests.Any(q => q.Id == n.RequestId && q.TypeKey == type), Ct);
+                if (carriedNow > seen.Carried || acceptedNow > seen.Accepted || plannedNow > lastPlanned)
                 {
                     lastProgress = clock.Elapsed;
                 }
+                lastPlanned = plannedNow;
                 seen = (carriedNow, acceptedNow);
                 // Every item of both routes is in and accepted: only now the heavier check (nothing still pending).
                 if (carriedNow == 2000 && acceptedNow == 2000)
@@ -151,7 +195,7 @@ namespace Juice.Notifications.IntegrationTests
                 if (clock.Elapsed - lastProgress > noProgress || clock.Elapsed > hardCap)
                 {
                     gaveUp = $"The storm stalled after {clock.Elapsed.TotalSeconds:F0} s ({(clock.Elapsed - lastProgress).TotalSeconds:F0} s without progress): "
-                        + $"{seen.Carried} of 2000 items carried, {seen.Accepted} accepted.";
+                        + $"{seen.Carried} of 2000 items carried, {seen.Accepted} accepted.\n" + await DiagnoseAsync(type);
                     break;
                 }
                 await Task.Delay(500, Ct);

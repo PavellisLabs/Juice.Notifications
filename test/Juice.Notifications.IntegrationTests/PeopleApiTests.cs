@@ -117,6 +117,12 @@ namespace Juice.Notifications.IntegrationTests
                 await ProblemAsync(producer.PostAsJsonAsync($"{Tenant}/notifications", Send(group), Ct)));
             Assert.Equal((HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest, "/recipients/0/id"),
                 await ProblemAsync(producer.PostAsJsonAsync($"{Tenant}/notifications", Send(new RecipientBody("group")), Ct)));
+            // Keys_TrailingSpace parity: an id with a space before or after is the same 400 on both databases (SQL Server would compare "squad " as "squad").
+            foreach (var spaced in new[] { "squad ", " squad", " squad" })
+            {
+                Assert.Equal((HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest, "/recipients/0/id"),
+                    await ProblemAsync(producer.PostAsJsonAsync($"{Tenant}/notifications", Send(new RecipientBody("group", Id: spaced)), Ct)));
+            }
 
             await OkAsync<ResolverResponse>(admin.PutAsJsonAsync($"{Tenant}/resolvers/squads", new PutResolverBody("fake", ["group"], null, null, null), Ct));
             people.People.Groups["squad"] = [new ResolvedPerson("fake", "ann", "Ann"), new ResolvedPerson("fake", "ben", "Ben")];
@@ -166,6 +172,11 @@ namespace Juice.Notifications.IntegrationTests
                 await ProblemAsync(admin.PostAsJsonAsync($"{Tenant}/subscribers/{eve.Id}/aliases", new LinkAliasBody("oidc", "sub-dana"), Ct)));
             Assert.Equal((HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest, "/externalId"),
                 await ProblemAsync(admin.PostAsJsonAsync(aliases, new LinkAliasBody("local", "dana"), Ct)));
+            foreach (var spaced in new[] { "sub-dana ", " sub-dana" })
+            {
+                Assert.Equal((HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest, "/externalId"),
+                    await ProblemAsync(admin.PostAsJsonAsync(aliases, new LinkAliasBody("oidc", spaced), Ct)));
+            }
             Assert.Equal((HttpStatusCode.Conflict, ErrorCodes.SubscriberMerged, ""),
                 await ProblemAsync(admin.PostAsJsonAsync($"{Tenant}/subscribers/{danaElsewhere.Id}/aliases", new LinkAliasBody("local", "x"), Ct)));
             // Linking dana into eve would leave sub-dana pointing at one that points elsewhere.
