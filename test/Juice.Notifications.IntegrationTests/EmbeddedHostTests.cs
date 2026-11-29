@@ -968,6 +968,10 @@ namespace Juice.Notifications.IntegrationTests
             public static Action<NotificationsEmbeddedOptions> Configure(string connectionString, string applicationName = "The host") => o =>
             {
                 o.ConnectionString = connectionString;
+                if (LocalStack.IsSqlServer)
+                {
+                    Juice.Notifications.Data.SqlServer.EmbeddedSqlServer.UseSqlServer(o);
+                }
                 o.TenantId = Tenant;
                 o.ApplicationKey = "host";
                 o.ApplicationName = applicationName;
@@ -1023,7 +1027,7 @@ namespace Juice.Notifications.IntegrationTests
                     settings["Notifications:Provisioning:Path"] = path;
                 }
                 builder.Configuration.AddInMemoryCollection(settings);
-                builder.Services.AddDbContext<HostDbContext>(o => o.UseNpgsql(connectionString));
+                builder.Services.AddDbContext<HostDbContext>(o => LocalStack.UseHostDatabase(o, connectionString));
                 builder.Services.AddSingleton<Committed>();
                 builder.Services.AddScoped<HostTransaction>();
                 builder.Services.AddScoped<INotificationTransaction>(sp => sp.GetRequiredService<HostTransaction>());
@@ -1036,7 +1040,7 @@ namespace Juice.Notifications.IntegrationTests
                 return new EmbeddedHost(host, connectionString);
             }
 
-            public HostDbContext HostContext() => new(new DbContextOptionsBuilder<HostDbContext>().UseNpgsql(_connectionString).Options);
+            public HostDbContext HostContext() => new(LocalStack.UseHostDatabase(new DbContextOptionsBuilder<HostDbContext>(), _connectionString).Options);
 
             /// <summary>
             /// <paramref name="work"/> in one host transaction, committed when it returns true (or a non-boolean result) and rolled back when it

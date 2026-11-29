@@ -167,6 +167,141 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         [Fact]
+        public async Task Keys_TrailingSpace_SameAnswerAsPostgres()
+        {
+            LocalStack.RequireSqlServer();
+            // SQL Server compares 'ops' and 'ops ' as equal, PostgreSQL does not. The keys people name things by (printable, no spaces) never reach it:
+            Assert.True(Intake.RequestRules.IsKey("ops"));
+            Assert.False(Intake.RequestRules.IsKey("ops "));
+            Assert.False(Intake.RequestRules.IsKey(" ops"));
+            // A person's id is another matter (1-200 characters, spaces allowed): there the database's own rule shows. One subscriber, as one row of
+            // the unique identity, where PostgreSQL has two. Recorded here as the known difference of owner decision 2.
+            Assert.True(Intake.RequestRules.IsRecipientId("ann "));
+            await using var db = _database.Context();
+            await _sql.SubscribersUpsertAsync(db, A, Seed.Now, [Guid.CreateVersion7()], ["local"], ["ann"], ["Ann"], [null], [null], Ct);
+            await _sql.SubscribersUpsertAsync(db, A, Seed.Now, [Guid.CreateVersion7()], ["local"], ["ann "], ["Ann again"], [null], [null], Ct);
+            Assert.Equal(1, await ScalarAsync<int>("SELECT COUNT(*) FROM notifications.subscribers WHERE tenant_id = @t AND external_id LIKE 'ann%'", Parameter(A)));
+        }
+
+        [Fact]
+        public async Task Text_NulAndLoneSurrogate_RefusedAsOnPostgres_SupplementaryRoundTrips()
+        {
+            LocalStack.RequireSqlServer();
+            // Refused before the database, whichever it is: SQL Server would store a NUL, so the validation is the only guard.
+            Assert.False(Intake.RequestRules.IsRecipientId("a\0b"));
+            Assert.False(Intake.RequestRules.IsRecipientId("half\ud83d"));
+            Assert.False(Intake.RequestRules.IsWellFormed("\ude00 alone"));
+            Assert.True(Intake.RequestRules.IsWellFormed("😀 pair"));
+            // A supplementary character (an emoji, outside the BMP) is stored and read back whole, and is one character to the collation.
+            var key = "sup-" + Guid.NewGuid().ToString("N")[..6];
+            const string name = "face 😀 and 𝔸";
+            await using (var db = _database.Context())
+            {
+                db.Add(new Application { Key = key, Name = name, ClientId = key + "-c", CreatedAt = Seed.Now, UpdatedAt = Seed.Now });
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var read = _database.Context();
+            Assert.Equal(name, (await read.Applications.AsNoTracking().SingleAsync(a => a.Key == key, Ct)).Name);
+            Assert.Equal(1, await read.Applications.CountAsync(a => a.Name == name, Ct));
+        }
+
+        [Fact]
+        public async Task ProviderCallback_LatestDelivery_SameAsPostgres()
+        {
+            LocalStack.RequireSqlServer();
+            var message = "msg-" + Guid.NewGuid().ToString("N");
+            var start = DateTimeOffset.UtcNow;
+            var ids = Enumerable.Range(0, 5).Select(i => Guid.CreateVersion7(start.AddMilliseconds(i * 10))).ToList();
+            await using (var db = _database.Context())
+            {
+                // Written in a scrambled order: "latest" is by id (time), not by when the row was inserted.
+                foreach (var id in ids.OrderBy(_ => Random.Shared.Next()))
+                {
+                    db.Add(new Delivery
+                    {
+                        Id = id, TenantId = A, Channel = Channels.Webhook, IntegrationId = _integrationA, DestinationKey = "cb", DestinationSnapshot = "s", Locale = "en",
+                        RendererVersion = "t", Content = "{}", CreatedAt = Seed.Now, ProviderMessageId = message,
+                    });
+                }
+                await db.SaveChangesAsync(Ct);
+            }
+            await using var read = _database.Context();
+            // As ProviderCallbacks reads it.
+            var latest = await read.Deliveries.Where(d => d.TenantId == A && d.ProviderMessageId == message && d.IntegrationId == _integrationA)
+                .OrderByDescending(d => d.Id).FirstOrDefaultAsync(Ct);
+            Assert.Equal(ids[^1], latest!.Id);
+        }
+
+        private async Task<(Guid Correlation, Guid Held, Guid Free)> SeedEscalationsAsync(Guid tenant)
+        {
+            await using var db = _database.Context();
+            var correlation = new Correlation { TenantId = tenant, ApplicationId = _app, Key = "esc-" + Guid.NewGuid().ToString("N")[..6], CreatedAt = Seed.Now, LastRequestAt = Seed.Now, UpdatedAt = Seed.Now };
+            var request = Seed.Request(tenant, _app, _type, Guid.NewGuid().ToString("N"));
+            var notification = Seed.Notification(tenant, request.Id);
+            db.AddRange(correlation, request, notification);
+            await db.SaveChangesAsync(Ct);
+            Escalation Make(DateTimeOffset? heldAt) => new()
+            {
+                TenantId = tenant, NotificationId = notification.Id, CorrelationId = correlation.Id, PolicyId = Guid.CreateVersion7(), State = EscalationState.Running,
+                NextAt = heldAt is null ? Seed.Now : null, HeldAt = heldAt, ClaimedBy = "w", LeaseUntil = Seed.Now.AddMinutes(5), CreatedAt = Seed.Now, UpdatedAt = Seed.Now,
+            };
+            var held = Make(Seed.Now);
+            // One escalation per notification: the free one has a notification of its own.
+            await using var more = _database.Context();
+            var otherRequest = Seed.Request(tenant, _app, _type, Guid.NewGuid().ToString("N"));
+            var otherNotification = Seed.Notification(tenant, otherRequest.Id);
+            more.AddRange(otherRequest, otherNotification);
+            await more.SaveChangesAsync(Ct);
+            var freeEscalation = new Escalation
+            {
+                TenantId = tenant, NotificationId = otherNotification.Id, CorrelationId = correlation.Id, PolicyId = Guid.CreateVersion7(), State = EscalationState.Running,
+                NextAt = Seed.Now, ClaimedBy = "w", LeaseUntil = Seed.Now.AddMinutes(5), CreatedAt = Seed.Now, UpdatedAt = Seed.Now,
+            };
+            more.AddRange(held, freeEscalation);
+            await more.SaveChangesAsync(Ct);
+            return (correlation.Id, held.Id, freeEscalation.Id);
+        }
+
+        [Fact]
+        public async Task HoldRelease_SameRowsAsPostgres()
+        {
+            LocalStack.RequireSqlServer();
+            var (correlation, held, free) = await SeedEscalationsAsync(A);
+            var (otherCorrelation, otherHeld, _) = await SeedEscalationsAsync(B);
+            var running = EscalationState.Running.ToString();
+            await using var db = _database.Context();
+            // A hold's save fences every running escalation: claims cleared, versions moved on, both rows, this correlation's only.
+            Assert.Equal(2, await _sql.CorrelationEscalationsFenceAsync(db, A, correlation, running, Seed.Now.AddHours(1), Ct));
+            // A release makes the parked one due now, and only that one.
+            Assert.Equal(1, await _sql.CorrelationEscalationsResumeAsync(db, A, correlation, running, Seed.Now.AddHours(2), Ct));
+            await using var read = _database.Context();
+            var rows = await read.Escalations.AsNoTracking().Where(e => e.TenantId == A && e.CorrelationId == correlation).ToDictionaryAsync(e => e.Id, Ct);
+            Assert.Equal((Seed.Now.AddHours(2), null, null, 2), (rows[held].NextAt, rows[held].HeldAt, rows[held].ClaimedBy, rows[held].Version));
+            Assert.Equal((Seed.Now, null, 1), (rows[free].NextAt, rows[free].ClaimedBy, rows[free].Version));
+            // The other tenant's correlation was never named: untouched, claim and hold kept.
+            var theirs = await read.Escalations.AsNoTracking().SingleAsync(e => e.TenantId == B && e.Id == otherHeld, Ct);
+            Assert.Equal(("w", 0), (theirs.ClaimedBy, theirs.Version));
+            Assert.NotNull(theirs.HeldAt);
+            Assert.Equal(0, await _sql.CorrelationEscalationsFenceAsync(db, A, otherCorrelation, running, Seed.Now, Ct)); // a tenant's name for another's id
+        }
+
+        [Fact]
+        public async Task EscalationFence_StaleWriteLoses()
+        {
+            LocalStack.RequireSqlServer();
+            var (correlation, _, free) = await SeedEscalationsAsync(A);
+            await using var worker = _database.Context();
+            var stale = await worker.Escalations.SingleAsync(e => e.TenantId == A && e.Id == free, Ct);
+            await using (var fence = _database.Context())
+            {
+                await _sql.CorrelationEscalationsFenceAsync(fence, A, correlation, EscalationState.Running.ToString(), Seed.Now, Ct);
+            }
+            // The worker that read the row before the fence saves its step: the version it holds is gone, so it affects nothing.
+            stale.NextStep = 3;
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => worker.SaveChangesAsync(Ct));
+        }
+
+        [Fact]
         public async Task JsonColumns_StoredAsSent()
         {
             LocalStack.RequireSqlServer();
