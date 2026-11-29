@@ -74,7 +74,7 @@ namespace Juice.Notifications.IntegrationTests
             if (!_planners.TryGetValue(dryRun, out var provider))
             {
                 var services = new ServiceCollection().AddLogging(l => l.AddProvider(new ErrorLogProvider()));
-                services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+                services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
                 services.AddSingleton<TimeProvider>(_clock);
                 services.AddPostgresClaimStore();
                 services.Configure<DeliveryOptions>(o => o.DryRun = dryRun);
@@ -91,7 +91,7 @@ namespace Juice.Notifications.IntegrationTests
             if (!_dispatchers.TryGetValue(dryRun, out var provider))
             {
                 var services = new ServiceCollection().AddLogging();
-                services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+                services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
                 services.AddSingleton<TimeProvider>(_clock);
                 services.AddPostgresClaimStore();
                 services.Configure<DeliveryOptions>(o => (o.DryRun, o.RetryBase) = (dryRun, TimeSpan.FromSeconds(1)));

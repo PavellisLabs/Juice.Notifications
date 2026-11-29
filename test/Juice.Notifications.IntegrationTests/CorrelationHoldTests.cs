@@ -85,7 +85,7 @@ namespace Juice.Notifications.IntegrationTests
             _staff.Groups["boss"] = [new ResolvedPerson(FakePeopleResolver.Source, "bob")];
 
             var services = new ServiceCollection().AddLogging(l => l.AddProvider(new ErrorLogProvider()));
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddSingleton<IStageFaults>(_faults);
             services.AddPostgresClaimStore();

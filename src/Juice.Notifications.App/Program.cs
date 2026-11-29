@@ -1,6 +1,8 @@
 using Juice.Notifications;
 using Juice.Notifications.Api;
+using Juice.Notifications.Data.Dialect;
 using Juice.Notifications.Data.PostgreSQL;
+using Juice.Notifications.Data.SqlServer;
 using Juice.Notifications.Messaging;
 using Juice.Notifications.Providers.Chat;
 using Juice.Notifications.Providers.Email;
@@ -13,7 +15,9 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddJuiceNotifications(builder.Configuration).AddPostgresClaimStore();
+// The database: Database:Provider (PostgreSQL by default, or SqlServer; design D17). Each registers its own claim store and statements.
+var database = NotificationsDatabaseChoice.Resolve(builder.Configuration, PostgresNotificationsDatabase.Instance, SqlServerNotificationsDatabase.Instance);
+builder.Services.AddJuiceNotifications(builder.Configuration, database);
 // NotificationRequested over RabbitMQ (phase-1-plan I5), when Intake:RabbitMQ:Enabled is true.
 builder.Services.AddNotificationsRabbitMQIntake(builder.Configuration);
 // Email through SES and SendGrid (phase-4-plan I39, M26), with their callbacks.

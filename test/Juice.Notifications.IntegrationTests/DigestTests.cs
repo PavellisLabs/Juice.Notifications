@@ -48,7 +48,7 @@ namespace Juice.Notifications.IntegrationTests
             _seed = (app.Id, type);
 
             var services = new ServiceCollection().AddLogging(l => l.AddProvider(new ErrorLogProvider()));
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddPostgresClaimStore();
             services.AddPlanning(Options, runWorkers: false);
@@ -174,7 +174,7 @@ namespace Juice.Notifications.IntegrationTests
         private ServiceProvider DryServices()
         {
             var services = new ServiceCollection().AddLogging(l => l.AddProvider(new ErrorLogProvider()));
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddPostgresClaimStore();
             services.Configure<Providers.DeliveryOptions>(o => o.DryRun = true);

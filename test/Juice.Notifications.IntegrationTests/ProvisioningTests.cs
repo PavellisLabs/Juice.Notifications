@@ -43,7 +43,7 @@ namespace Juice.Notifications.IntegrationTests
                 {
                     ArmedDuplicate = null;
                     var options = new DbContextOptionsBuilder<NotificationsDbContext>();
-                    NotificationsDbContext.Configure(options, eventData.Context.Database.GetConnectionString()!);
+                    LocalStack.Database.Configure(options, eventData.Context.Database.GetConnectionString()!);
                     await using var other = new NotificationsDbContext(options.Options);
                     other.Routes.Add(new Route { TenantId = Tenant, Key = duplicate, Match = "{}", ManagedBy = ManagedBy.Api, DefinitionHash = "d", UpdatedAt = DateTimeOffset.UtcNow });
                     await other.SaveChangesAsync(cancellationToken);

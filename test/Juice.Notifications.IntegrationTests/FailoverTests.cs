@@ -51,7 +51,7 @@ namespace Juice.Notifications.IntegrationTests
             _seed = (app.Id, type.Id, a.Id, b.Id, hookA.Id, hookB.Id);
 
             var services = new ServiceCollection().AddLogging();
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddPostgresClaimStore();
             services.Configure<DeliveryOptions>(o =>

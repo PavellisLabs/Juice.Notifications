@@ -70,7 +70,7 @@ namespace Juice.Notifications.IntegrationTests
         {
             var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
             Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext<NotificationsDbContext>(services,
-                options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+                options => LocalStack.Database.Configure(options, _database.ConnectionString));
             var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
             return new Delivering.FailureEvents(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
                     .GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(provider),
@@ -171,7 +171,7 @@ namespace Juice.Notifications.IntegrationTests
         private ServiceProvider PlannerServices()
         {
             var services = new ServiceCollection().AddLogging();
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton(TimeProvider.System);
             services.AddPostgresClaimStore();
             services.AddDeliveryPlanning(PlannerOptions, runWorkers: false);

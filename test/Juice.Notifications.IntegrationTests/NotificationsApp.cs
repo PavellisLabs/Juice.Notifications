@@ -49,6 +49,7 @@ namespace Juice.Notifications.IntegrationTests
             {
                 host.UseSetting("ConnectionStrings:Notifications", Database.ConnectionString);
                 host.UseSetting("Database:Migrate", "true");
+                host.UseSetting("Database:Provider", LocalStack.Database.Name);
                 host.UseSetting("Auth:Authority", LocalStack.KeycloakRealm);
                 host.UseSetting("Auth:RequireHttpsMetadata", "false");
                 // Retries within a test's patience; the stages poll quickly.

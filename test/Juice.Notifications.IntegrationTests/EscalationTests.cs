@@ -71,7 +71,7 @@ namespace Juice.Notifications.IntegrationTests
             _staff.Groups["lead"] = [new ResolvedPerson(FakePeopleResolver.Source, "ann"), new ResolvedPerson(FakePeopleResolver.Source, "lee")];
 
             var services = new ServiceCollection().AddLogging(l => l.AddProvider(new ErrorLogProvider()));
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddPostgresClaimStore();
             services.AddPlanning(Options, runWorkers: false);
@@ -489,7 +489,7 @@ namespace Juice.Notifications.IntegrationTests
             // A container of its own: the directory down with no wait, one person per name, events on.
             var flaky = new FlakyResolver { Down = true };
             var services = new ServiceCollection().AddLogging(l => l.AddProvider(new ErrorLogProvider()));
-            services.AddDbContext<NotificationsDbContext>(options => NotificationsDbContext.Configure(options, _database.ConnectionString));
+            services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddPostgresClaimStore();
             services.AddPlanning(Options, runWorkers: false);
