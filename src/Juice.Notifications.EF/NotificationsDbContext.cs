@@ -5,6 +5,7 @@ using Juice.Messaging.Outbox;
 using Juice.Messaging.Outbox.EF;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Juice.Notifications.Data
@@ -709,6 +710,9 @@ namespace Juice.Notifications.Data
                 e.HasOne<Delivery>().WithMany().HasForeignKey(x => new { x.TenantId, x.DeliveryId }).OnDelete(DeleteBehavior.Cascade);
                 e.HasOne<Integration>().WithMany().HasForeignKey(x => new { x.TenantId, x.IntegrationId }).OnDelete(DeleteBehavior.Restrict);
             });
+
+            // A provider other than PostgreSQL adapts the model last (design D17); PostgreSQL adds no extension, so its model is as it was.
+            this.GetService<IDbContextOptions>().FindExtension<Dialect.NotificationsModelExtension>()?.Adapt(model);
         }
 
         private static void TenantKey<T>(EntityTypeBuilder<T> e) where T : class, ITenantOwned

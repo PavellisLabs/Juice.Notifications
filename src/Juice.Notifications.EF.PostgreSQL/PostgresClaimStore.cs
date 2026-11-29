@@ -146,7 +146,7 @@ namespace Juice.Notifications.Data.PostgreSQL
         /// <summary>Claims on PostgreSQL.</summary>
         public static IServiceCollection AddPostgresClaimStore(this IServiceCollection services)
         {
-            services.TryAddScoped<IClaimStore, PostgresClaimStore>();
+            PostgresNotificationsDatabase.Instance.AddServices(services);
             return services;
         }
     }
