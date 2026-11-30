@@ -216,10 +216,11 @@ namespace Juice.Notifications.IntegrationTests
                 catch (IOException)
                 {
                 }
-                // And a floor under it, the same on both databases: planning that crawls still "progresses", so every 60 s must plan at least 120 (2 a
-                // second). PostgreSQL's healthy curve (storm-samples.csv): 101 planned in the first 10 s, a plateau there of 20 to 30 s while the storm
-                // opens, then 8 to 15 a second to 1,000 (567 in the first 60 s). A crawl of 1 a second (60 in 60 s) or a stop fails; the plateau does not.
-                if (plannedNow < 1000 && clock.Elapsed - windowStart >= TimeSpan.FromSeconds(60))
+                // And a floor under it, the same on both databases: planning that crawls still "progresses", so every 90 s must plan at least 120. The
+                // curve (storm-samples.csv, PostgreSQL and SQL Server alike): 101 planned in the first 10 s (the threshold: 100 a minute per route), then a
+                // plateau there until the minute turns (25 to 60 s, depending on where in the minute the test began), then 8 to 15 a second to 1,000. A
+                // window holds the longest plateau and still plans 300 or more; a crawl of 1 a second (90 in 90 s) or a stop fails.
+                if (plannedNow < 1000 && clock.Elapsed - windowStart >= TimeSpan.FromSeconds(90))
                 {
                     if (plannedNow - plannedAtWindowStart < 120)
                     {
