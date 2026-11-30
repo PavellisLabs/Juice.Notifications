@@ -29,6 +29,29 @@ namespace Juice.Notifications.IntegrationTests
         private ServiceProvider? _services;
         private (Guid App, NotificationType Type) _seed;
         private NotificationType? _delayed;
+        private readonly CapturedLogs _logs = new();
+
+        /// <summary>What the workflow runner logged: level and message.</summary>
+        private sealed class CapturedLogs : ILoggerProvider
+        {
+            public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
+
+            public ILogger CreateLogger(string categoryName) => new Logger(categoryName.EndsWith(nameof(WorkflowRunner), StringComparison.Ordinal) ? Entries : null);
+
+            public void Dispose()
+            {
+            }
+
+            private sealed class Logger(System.Collections.Concurrent.ConcurrentQueue<(LogLevel, string)>? entries) : ILogger
+            {
+                public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+                public bool IsEnabled(LogLevel logLevel) => entries is not null;
+
+                public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                    => entries?.Enqueue((logLevel, formatter(state, exception)));
+            }
+        }
 
         public async ValueTask InitializeAsync()
         {
@@ -70,7 +93,7 @@ namespace Juice.Notifications.IntegrationTests
             // The lead is ann (already reached: not added twice) and lee (new).
             _staff.Groups["lead"] = [new ResolvedPerson(FakePeopleResolver.Source, "ann"), new ResolvedPerson(FakePeopleResolver.Source, "lee")];
 
-            var services = new ServiceCollection().AddLogging(l => l.AddProvider(new ErrorLogProvider()));
+            var services = new ServiceCollection().AddLogging(l => l.SetMinimumLevel(LogLevel.Debug).AddProvider(new ErrorLogProvider()).AddProvider(_logs));
             services.AddDbContext<NotificationsDbContext>(options => LocalStack.Database.Configure(options, _database.ConnectionString));
             services.AddSingleton<TimeProvider>(_clock);
             services.AddPostgresClaimStore();
@@ -105,7 +128,7 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         /// <summary>A notification to the crew on a new correlation, escalating by the policy named; its id and correlation key.</summary>
-        private async Task<(Guid Notification, string Key)> NotificationAsync(string policy, DateTimeOffset? occurredAt = null, bool delayed = false,
+        private async Task<(Guid Notification, string Key)> NotificationAsync(string? policy, DateTimeOffset? occurredAt = null, bool delayed = false,
             DateTimeOffset? acceptedAt = null)
         {
             await using var db = _database.Context();
@@ -118,7 +141,7 @@ namespace Juice.Notifications.IntegrationTests
             db.Entry(request).Property(r => r.TypeKey).CurrentValue = type.Key;
             db.Entry(request).Property(r => r.CorrelationKey).CurrentValue = key;
             db.Entry(request).Property(r => r.CorrelationId).CurrentValue = correlation.Id;
-            db.Entry(request).Property(r => r.Labels).CurrentValue = new Dictionary<string, string> { ["policy"] = policy };
+            db.Entry(request).Property(r => r.Labels).CurrentValue = policy is null ? [] : new Dictionary<string, string> { ["policy"] = policy };
             db.Entry(request).Property(r => r.Recipients).CurrentValue = """[{"kind":"group","id":"crew","resolver":"staff"}]""";
             db.Entry(request).Property(r => r.OccurredAt).CurrentValue = occurredAt;
             db.Entry(request).Property(r => r.AcceptedAt).CurrentValue = acceptedAt ?? now;
@@ -184,6 +207,28 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal(2, (await PeopleAsync(stops)).Count);
             await using var db = _database.Context();
             Assert.Equal(NotificationState.Planned, (await db.Notifications.AsNoTracking().SingleAsync(n => n.Id == keeps, Ct)).State);
+        }
+
+        /// <summary>
+        /// M57 N4: a request without the label the escalate step reads (a core-only host has no escalation, yet its types may still declare the step)
+        /// is a Debug line, not a warning per notification; a label that names a policy the tenant doesn't have is still a warning (a real mistake).
+        /// </summary>
+        [Fact]
+        public async Task Escalate_MissingLabel_LogsDebug_NotWarning()
+        {
+            LocalStack.RequireAvailable();
+            var (without, _) = await NotificationAsync(null);
+            await DrainAsync<Notification, PlannerStage>("planner");
+            Assert.DoesNotContain(_logs.Entries, e => e.Level >= LogLevel.Information && e.Message.Contains("escalates by policy"));
+            Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Debug && e.Message.Contains("label policy, which the request doesn't have"));
+            await using (var db = _database.Context())
+            {
+                Assert.False(await db.Escalations.AnyAsync(e => e.NotificationId == without, Ct));
+            }
+
+            var (unknown, _) = await NotificationAsync("no-such-policy");
+            await DrainAsync<Notification, PlannerStage>("planner");
+            Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("no-such-policy"));
         }
 
         /// <summary>A step parked by a hold (p5-d3) is no claim for any worker, however late: the claim store skips a row with nothing due.</summary>

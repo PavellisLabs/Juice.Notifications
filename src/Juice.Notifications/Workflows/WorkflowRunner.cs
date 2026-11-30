@@ -232,12 +232,19 @@ namespace Juice.Notifications.Workflows
                 return;
             }
             var key = escalate.Policy ?? request.Labels.GetValueOrDefault(escalate.PolicyFromLabel!);
-            var policy = key is null ? null
-                : await db.EscalationPolicies.AsNoTracking().SingleOrDefaultAsync(p => p.TenantId == row.TenantId && p.Key == key, ct);
+            if (key is null)
+            {
+                // No label is not a mistake of this request: a host without escalation (a core-only embedded host) gets every one of its requests
+                // here, and a warning each would drown the log. Debug only: a label that names a missing policy still warns, below.
+                logger.LogDebug("Notification {Id} in tenant {Tenant} has no escalation policy: its escalate step reads label {Label}, which the request doesn't have; it doesn't escalate",
+                    row.Id, row.TenantId, escalate.PolicyFromLabel);
+                return;
+            }
+            var policy = await db.EscalationPolicies.AsNoTracking().SingleOrDefaultAsync(p => p.TenantId == row.TenantId && p.Key == key, ct);
             if (policy is null)
             {
                 logger.LogWarning("Notification {Id} in tenant {Tenant} escalates by policy {Policy}, which the tenant doesn't have; it doesn't escalate",
-                    row.Id, row.TenantId, key ?? $"(label {escalate.PolicyFromLabel} missing)");
+                    row.Id, row.TenantId, key);
                 return;
             }
             if (await db.Escalations.AnyAsync(e => e.TenantId == row.TenantId && e.NotificationId == row.Id, ct)
