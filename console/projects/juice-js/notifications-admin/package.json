@@ -5,16 +5,16 @@
   "author": "jack@creatorflow.io",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/creatorflow-io/Juice.Notifications/issues"
+    "url": "https://github.com/PavellisLabs/Juice.Notifications/issues"
   },
-  "homepage": "https://github.com/creatorflow-io/Juice.Notifications#readme",
+  "homepage": "https://github.com/PavellisLabs/Juice.Notifications#readme",
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/creatorflow-io/Juice.Notifications.git",
+    "url": "git+https://github.com/PavellisLabs/Juice.Notifications.git",
     "directory": "console/projects/juice-js/notifications-admin"
   },
   "peerDependencies": {
