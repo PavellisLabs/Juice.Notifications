@@ -146,10 +146,12 @@ namespace Juice.Notifications.Data.SqlServer
         public Task<int> SubscribersUpsertAsync(NotificationsDbContext db, Guid tenantId, DateTimeOffset now, Guid[] ids, string[] sources, string[] externalIds,
             string?[] names, string?[] locales, string?[] timeZones, CancellationToken ct)
         {
+            // In one order whoever calls (source, then id, by code point), so two plans upserting overlapping people take their key locks in the same
+            // order and wait for each other instead of deadlocking: PostgreSQL's statement gets that from its insert order, this one from the sort.
             var rows = JsonSerializer.Serialize(ids.Select((_, i) => new
             {
                 id = SqlServerIds.Hex(ids[i]), source = sources[i], external_id = externalIds[i], name = names[i], locale = locales[i], time_zone = timeZones[i],
-            }));
+            }).OrderBy(r => r.source, StringComparer.Ordinal).ThenBy(r => r.external_id, StringComparer.Ordinal));
             return ExecuteAsync(db, $"""
                 MERGE notifications.subscribers WITH (HOLDLOCK) AS s
                 USING (
