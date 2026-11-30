@@ -1,8 +1,11 @@
 import { KEY_PATTERN } from '../../projects/juice-js/notifications-admin/src/lib/shared/forms';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import {
-  Access, AccessService, NOTIFICATIONS_ADMIN_OPTIONS, NOTIFICATIONS_ADMIN_PAGES, notificationsAdminMenus, pageGuard, readAccess, tenantRights,
+  Access, AccessService, NOTIFICATIONS_ADMIN_OPTIONS, NOTIFICATIONS_ADMIN_PAGES, NOTIFICATIONS_ADMIN_SIGNED_IN, notificationsAdminMenus, pageGuard,
+  readAccess, resetOfferedPages, tenantRights,
 } from '@juice-js/notifications-admin';
 import { Observable, firstValueFrom, isObservable, of } from 'rxjs';
 
@@ -57,6 +60,62 @@ describe('notifications admin, per hosting mode', () => {
     expect(router.serializeUrl(refused as UrlTree)).toBe('/notifications/no-access?reason=page&returnUrl=%2Fnotifications%2Ftenants%2Ft1%2Fsubscribers');
     expect(await run('routes')).toBe(true);
     expect(await run(undefined)).toBe(true);
+  });
+
+  describe('a host that narrowed its pages (M57)', () => {
+    const withoutEscalation = NOTIFICATIONS_ADMIN_PAGES.embedded.filter(p => p !== 'escalation-policies');
+
+    it('reads the pages the answer lists, and falls back to the mode\'s built-in list only when it has none', () => {
+      const narrowed = readAccess({ mode: 'embedded', pages: withoutEscalation, tenants: [] });
+      expect(narrowed.pages).toEqual(withoutEscalation);
+      expect(readAccess({ mode: 'embedded', tenants: [] }).pages).toEqual(NOTIFICATIONS_ADMIN_PAGES.embedded);
+      expect(readAccess({ mode: 'service', tenants: [] }).pages).toEqual(NOTIFICATIONS_ADMIN_PAGES.service);
+    });
+
+    it('sends the left-out page to no-access with the page reason and lets the others through', async () => {
+      const narrowed = readAccess({ mode: 'embedded', pages: withoutEscalation, tenants: [] });
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NOTIFICATIONS_ADMIN_OPTIONS, useValue: { apiBase: '', basePath: '/notifications' } },
+          { provide: AccessService, useValue: { load: () => of(narrowed) } },
+        ],
+      });
+      const run = async (page: string) => {
+        const route = { data: { page } } as unknown as ActivatedRouteSnapshot;
+        const result = TestBed.runInInjectionContext(() => pageGuard(route, { url: `/notifications/tenants/t1/${page}` } as RouterStateSnapshot));
+        return isObservable(result) ? await firstValueFrom(result as Observable<boolean | UrlTree>) : result;
+      };
+      expect(await run('escalation-policies')).toBeInstanceOf(UrlTree);
+      expect(await run('routes')).toBe(true);
+    });
+
+    it('shows each menu item only while the last access read offers its page, and every item before a read', () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(), provideHttpClientTesting(),
+          { provide: NOTIFICATIONS_ADMIN_OPTIONS, useValue: { apiBase: '', basePath: '/' } },
+          { provide: NOTIFICATIONS_ADMIN_SIGNED_IN, useValue: of('u1') },
+        ],
+      });
+      resetOfferedPages();
+      const shown = () => {
+        const visible = (m: ReturnType<typeof notificationsAdminMenus>[number]): boolean => (m.canDisplay as (() => boolean)[]).every(c => c());
+        return notificationsAdminMenus('/').filter(visible).flatMap(m => (m.children?.length ? m.children.filter(visible) : [m]).map(c => c.id));
+      };
+      expect(shown()).toContain('escalation-policies');
+
+      const service = TestBed.inject(AccessService);
+      service.load().subscribe();
+      TestBed.inject(HttpTestingController).expectOne('/api/v1/access')
+        .flush({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: withoutEscalation });
+
+      expect(shown()).not.toContain('escalation-policies');
+      expect(shown()).toContain('allowlist');
+      // A group with none of its pages left goes: the people group is gone for an embedded host.
+      expect(shown()).not.toContain('subscribers');
+      resetOfferedPages();
+    });
   });
 
   it('reads the rights of the tenant the page shows, every right under allTenants, and none before the access is read', () => {

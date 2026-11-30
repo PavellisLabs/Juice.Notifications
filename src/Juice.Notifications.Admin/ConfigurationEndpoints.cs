@@ -13,19 +13,18 @@ namespace Juice.Notifications.Api
     internal static class ConfigurationEndpoints
     {
         /// <param name="tenant">The admin's tenant group (<c>{prefix}/api/v1/tenants/{tenantId}</c>), which checks the caller's rights.</param>
-        /// <param name="resolvers">Whether the mode has the resolvers page (the service's people).</param>
-        public static void MapConfigurationEndpoints(this IEndpointRouteBuilder tenant, bool resolvers)
+        /// <param name="has">Whether the deployment has a page (<see cref="AdminPages"/>): a page it lacks has no routes (404).</param>
+        public static void MapConfigurationEndpoints(this IEndpointRouteBuilder tenant, Func<string, bool> has)
         {
-            var configuration = tenant.MapGroup("").WithTags("Tenant configuration");
-            var integrations = configuration.MapGroup("").WithMetadata(new AdminPageMetadata(AdminPages.Integrations));
-            var routes = configuration.MapGroup("").WithMetadata(new AdminPageMetadata(AdminPages.Routes));
-            var types = configuration.MapGroup("").WithMetadata(new AdminPageMetadata(AdminPages.Types));
-            var settings = configuration.MapGroup("").WithMetadata(new AdminPageMetadata(AdminPages.Settings));
-            var storms = configuration.MapGroup("").WithMetadata(new AdminPageMetadata(AdminPages.Storms));
-            var allowlist = configuration.MapGroup("").WithMetadata(new AdminPageMetadata(AdminPages.Allowlist));
-            var policies = configuration.MapGroup("").WithMetadata(new AdminPageMetadata(AdminPages.EscalationPolicies));
+            var integrations = tenant.PageGroup(has, AdminPages.Integrations).WithTags("Tenant configuration");
+            var routes = tenant.PageGroup(has, AdminPages.Routes).WithTags("Tenant configuration");
+            var types = tenant.PageGroup(has, AdminPages.Types).WithTags("Tenant configuration");
+            var settings = tenant.PageGroup(has, AdminPages.Settings).WithTags("Tenant configuration");
+            var storms = tenant.PageGroup(has, AdminPages.Storms).WithTags("Tenant configuration");
+            var allowlist = tenant.PageGroup(has, AdminPages.Allowlist).WithTags("Tenant configuration");
+            var policies = tenant.PageGroup(has, AdminPages.EscalationPolicies).WithTags("Tenant configuration");
             // Not mapped where the mode has no people (embedded): their routes answer 404.
-            var people = resolvers ? configuration.MapGroup("").WithMetadata(new AdminPageMetadata(AdminPages.Resolvers)) : null;
+            var people = has(AdminPages.Resolvers) ? tenant.PageGroup(has, AdminPages.Resolvers).WithTags("Tenant configuration") : null;
 
             // What this deployment can send through (phase-4c-plan M38): each channel's provider kinds, whether one signs (must name a secret)
             // and whether it is told where its callbacks go. The inbox is the service's own, so it isn't listed.

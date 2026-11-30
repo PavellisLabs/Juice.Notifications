@@ -77,7 +77,8 @@ namespace Juice.Notifications.IntegrationTests
             public ValueTask<AdminTenants> TenantsAsync(ClaimsPrincipal user, CancellationToken ct = default) => ValueTask.FromResult(new AdminTenants(true, []));
         }
 
-        private static IServiceCollection Embedded(IServiceCollection services, string connectionString, bool runStages = false)
+        private static IServiceCollection Embedded(IServiceCollection services, string connectionString, bool runStages = false,
+            Action<NotificationsEmbeddedOptions>? configure = null)
             => services.AddJuiceNotificationsEmbedded(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Database:Migrate"] = "true",
@@ -92,6 +93,7 @@ namespace Juice.Notifications.IntegrationTests
                 EmbeddedHost.Configure(connectionString)(o);
                 o.TenantId = Tenant;
                 o.ApplicationKey = "adminhost";
+                configure?.Invoke(o);
                 o.Types.Clear();
                 o.Types.Add(new Types.TypeDeclaration("adminhost.thing", "A thing", "things", null, null, null, null,
                     JsonSerializer.SerializeToElement(new { type = "object" }), CorrelationRules.Optional, null, null,
@@ -102,7 +104,7 @@ namespace Juice.Notifications.IntegrationTests
         /// A minimal host: its own authentication and PascalCase JSON, the embedded pipeline, the admin mapped under the prefix; and, for a request
         /// with <c>X-Host-Transaction: rollback</c>, a transaction of the host's own open around it and rolled back after (a unit-of-work host).
         /// </summary>
-        private async Task<WebApplication> HostAsync(bool everywhere = false, bool runStages = false)
+        private async Task<WebApplication> HostAsync(bool everywhere = false, bool runStages = false, Action<NotificationsEmbeddedOptions>? configure = null)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
@@ -117,7 +119,7 @@ namespace Juice.Notifications.IntegrationTests
             builder.Services.AddSingleton<EmbeddedHost.Committed>();
             builder.Services.AddScoped<HostTransaction>();
             builder.Services.AddScoped<INotificationTransaction>(sp => sp.GetRequiredService<HostTransaction>());
-            Embedded(builder.Services, _database.ConnectionString, runStages);
+            Embedded(builder.Services, _database.ConnectionString, runStages, configure);
             builder.Services.AddJuiceNotificationsAdmin();
             if (everywhere)
             {
@@ -415,6 +417,60 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal((HttpStatusCode.Forbidden, ErrorCodes.TenantForbidden),
                 await ProblemAsync(admin.PutAsJsonAsync($"{other}/allowlist", new PutAllowlistBody("10.0.0.0/8", null), Ct)));
             await OkAsync(admin.GetAsync($"{Api}/routes", Ct));
+        }
+
+        /// <summary>M57: with no option set the host has every embedded page, as ever: the routes' pages and the access answer equal the set.</summary>
+        [Fact]
+        public async Task Embedded_DefaultPages_Unchanged()
+        {
+            LocalStack.RequireAvailable();
+            await using var app = await HostAsync();
+            using var admin = Client(app, "Admin");
+            var access = (await (await OkAsync(admin.GetAsync($"{Prefix}/api/v1/access", Ct))).Content.ReadFromJsonAsync<AccessResponse>(Ct))!;
+            Assert.Equal(AdminPages.Embedded, access.Pages);
+            Assert.Equal(AdminPages.Embedded.OrderBy(p => p), MappedPages(app).OrderBy(p => p));
+        }
+
+        /// <summary>The pages that have a route under the tenant's path.</summary>
+        private static IReadOnlyList<string> MappedPages(WebApplication app)
+            => [.. app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+                .Where(e => (e.RoutePattern.RawText ?? "").Contains("{tenantId", StringComparison.Ordinal))
+                .Select(e => e.Metadata.GetMetadata<AdminPageMetadata>()?.Page ?? "none").Distinct()];
+
+        /// <summary>
+        /// M57: a host without the escalation page maps none of its routes (a read, a change and a delete all answer 404), the access answer lists
+        /// the rest in menu order, and the other pages still answer; a page's detail routes go with it (notifications by id, correlations by key).
+        /// </summary>
+        [Fact]
+        public async Task Embedded_PagesWithoutEscalation_EscalationEndpoints404_AccessListsTheRest()
+        {
+            LocalStack.RequireAvailable();
+            await using var app = await HostAsync(configure: o =>
+            {
+                o.AdminPages.Remove(AdminPages.EscalationPolicies);
+                o.AdminPages.Remove(AdminPages.Notifications);
+                o.AdminPages.Remove(AdminPages.Correlations);
+            });
+            using var admin = Client(app, "Admin");
+            var access = (await (await OkAsync(admin.GetAsync($"{Prefix}/api/v1/access", Ct))).Content.ReadFromJsonAsync<AccessResponse>(Ct))!;
+            Assert.Equal(AdminPages.Embedded.Where(p => p is not (AdminPages.EscalationPolicies or AdminPages.Notifications or AdminPages.Correlations)), access.Pages);
+            Assert.DoesNotContain(AdminPages.EscalationPolicies, MappedPages(app));
+
+            var id = Guid.CreateVersion7();
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{Api}/escalation-policies", Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync($"{Api}/escalation-policies/p1", new { }, Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"{Api}/escalation-policies/p1", Ct)).StatusCode);
+            // Detail routes belong to their page: no other group serves them.
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{Api}/notifications", Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{Api}/notifications/{id}", Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{Api}/notifications/{id}/recipients", Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{Api}/correlations", Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"{Api}/correlations/k/resolve?application=adminhost", new { }, Ct)).StatusCode);
+            // The pages left still answer.
+            await OkAsync(admin.GetAsync($"{Api}/routes", Ct));
+            await OkAsync(admin.GetAsync($"{Api}/overview", Ct));
+            await OkAsync(admin.GetAsync($"{Api}/deliveries", Ct));
+            Assert.All(MappedPages(app), p => Assert.Contains(p, access.Pages));
         }
 
         /// <summary>Only the embedded pages are mapped, only under the prefix: the service's other routes don't exist here.</summary>

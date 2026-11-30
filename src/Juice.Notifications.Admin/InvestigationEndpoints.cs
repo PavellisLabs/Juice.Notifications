@@ -15,15 +15,15 @@ namespace Juice.Notifications.Api
         /// <summary>How long an overview is kept per tenant: its counts are a glance, not a ledger.</summary>
         internal static readonly TimeSpan OverviewFor = TimeSpan.FromSeconds(30);
 
-        public static void MapInvestigationEndpoints(this IEndpointRouteBuilder tenant)
+        public static void MapInvestigationEndpoints(this IEndpointRouteBuilder tenant, Func<string, bool> has)
         {
-            var investigation = tenant.MapGroup("").WithTags("Investigation");
-            investigation.MapGet("/notifications", NotificationsAsync).WithMetadata(new AdminPageMetadata(AdminPages.Notifications));
+            var notifications = tenant.PageGroup(has, AdminPages.Notifications).WithTags("Investigation");
+            notifications.MapGet("/notifications", NotificationsAsync);
             // A notification by id: the admin's detail page, and a producer reading its own (the service's hook; phase-1-plan, design §5.2).
-            investigation.MapGet("/notifications/{id:guid}", NotificationAsync).WithMetadata(new AdminPageMetadata(AdminPages.Notifications)).ProducerToo();
-            investigation.MapGet("/notifications/{id:guid}/recipients", RecipientsAsync).WithMetadata(new AdminPageMetadata(AdminPages.Notifications));
-            investigation.MapGet("/correlations", CorrelationsAsync).WithMetadata(new AdminPageMetadata(AdminPages.Correlations));
-            investigation.MapGet("/overview", OverviewAsync).WithMetadata(new AdminPageMetadata(AdminPages.Overview));
+            notifications.MapGet("/notifications/{id:guid}", NotificationAsync).ProducerToo();
+            notifications.MapGet("/notifications/{id:guid}/recipients", RecipientsAsync);
+            tenant.PageGroup(has, AdminPages.Correlations).WithTags("Investigation").MapGet("/correlations", CorrelationsAsync);
+            tenant.PageGroup(has, AdminPages.Overview).WithTags("Investigation").MapGet("/overview", OverviewAsync);
         }
 
         private static async Task<IResult> NotificationsAsync(Guid tenantId, string? type, string? application, string? correlation, string? state,
