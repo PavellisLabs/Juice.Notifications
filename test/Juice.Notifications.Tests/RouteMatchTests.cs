@@ -64,6 +64,17 @@ namespace Juice.Notifications.Tests
         }
 
         [Fact]
+        public void A_match_is_the_stored_one_whatever_jsonb_did_to_its_text()
+        {
+            // PostgreSQL's jsonb returns spaces after separators, keys by length then name, and numbers as it spells them.
+            var declared = JsonElement.Parse("""{"type":"a.*","labels":{"env":"prod ","zone":"x"},"minPriority":"high"}""");
+            Assert.True(RouteMatch.SameMatch(declared, """{"type": "a.*", "labels": {"env": "prod ", "zone": "x"}, "minPriority": "high"}"""));
+            Assert.True(RouteMatch.SameMatch(declared, """{"labels": {"zone": "x", "env": "prod "}, "type": "a.*", "minPriority": "high"}"""));
+            Assert.False(RouteMatch.SameMatch(declared, """{"type": "a.*", "labels": {"env": "prod", "zone": "x"}, "minPriority": "high"}"""));
+            Assert.False(RouteMatch.SameMatch(declared, "not json"));
+        }
+
+        [Fact]
         public void A_stored_spaced_literal_still_matches_its_own_value()
         {
             var (stored, errors) = RouteMatch.Parse(JsonElement.Parse("""{ "labels": { "env": "prod " } }"""));

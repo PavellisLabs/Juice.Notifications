@@ -170,6 +170,22 @@ namespace Juice.Notifications.Planning
         }
 
         /// <summary>
+        /// Whether a match is the one already stored, as documents: jsonb reads a match back with its own spacing, key order and number spelling,
+        /// so the text isn't compared but the canonical forms of both.
+        /// </summary>
+        public static bool SameMatch(JsonElement match, string stored)
+        {
+            try
+            {
+                return CanonicalJson.WriteNormalized(match) == CanonicalJson.WriteNormalized(JsonElement.Parse(stored));
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
         /// A literal matcher (<c>value</c>, <c>=value</c>, <c>!=value</c>) whose value has surrounding whitespace: no request can carry one, so it
         /// is a mistake, and it is refused as the value is. Regular expressions and <c>in(...)</c> lists (items are trimmed) are not literals.
         /// </summary>

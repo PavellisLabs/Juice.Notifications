@@ -648,7 +648,7 @@ namespace Juice.Notifications.Configuration
             {
                 // A write refuses a literal with surrounding whitespace; only provisioning putting back the match a row already has is let through
                 // (a row from before the rule keeps loading). An admin's PUT, even of the same definition, is refused.
-                var unchangedByConfig = r.ManagedBy is not null && existing is not null && CanonicalJson.Write(m2) == existing.Match;
+                var unchangedByConfig = r.ManagedBy is not null && existing is not null && RouteMatch.SameMatch(m2, existing.Match);
                 var (parsed, matchErrors) = RouteMatch.Parse(m2, refuseSpacedLiterals: !unchangedByConfig);
                 errors.AddRange(matchErrors);
                 match = parsed is null ? null : CanonicalJson.Write(m2);
