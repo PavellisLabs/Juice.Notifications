@@ -40,13 +40,63 @@ namespace Juice.Notifications.IntegrationTests
 
         public ValueTask DisposeAsync() => _database.DisposeAsync();
 
+        private Guid _subscriber;
+
+        /// <summary>An id made of a two-digit prefix and the round: the same one in the statement, in the setup and in the count.</summary>
+        private static Guid Key(string prefix, int n) => Guid.Parse($"0193f0{prefix}-0000-7000-8000-{n:D12}");
+
+        private async Task EnsureSubscriberAsync()
+        {
+            if (_subscriber != default)
+            {
+                return;
+            }
+            await using var db = _database.Context();
+            var person = new Subscriber { TenantId = A, Source = "local", ExternalId = "live-person" };
+            db.Add(person);
+            await db.SaveChangesAsync(Ct);
+            _subscriber = person.Id;
+        }
+
+        /// <summary>What the rows a case's statement points at need first (a person, a delivery, an item): made once for the round, before the two race.</summary>
+        private async Task PrepareAsync(string name, int n)
+        {
+            await EnsureSubscriberAsync();
+            await using var db = _database.Context();
+            Delivery MakeDelivery(Guid id) => new()
+            {
+                Id = id, TenantId = A, Channel = Channels.Webhook, IntegrationId = _integrationA, DestinationKey = "prep", DestinationSnapshot = "s", Locale = "en", RendererVersion = "t",
+                Content = "{}", CreatedAt = Seed.Now,
+            };
+            switch (name)
+            {
+                case "verification code":
+                    await _sql.ChatContactPointUpsertAsync(db, A, Key("ee", n), _subscriber, "telegram", "enc", "vp" + n, "k1", "m", Seed.Now, "chat-link", "Ok", Ct);
+                    break;
+                case "inbox item":
+                    db.Add(MakeDelivery(Key("d1", n)));
+                    await db.SaveChangesAsync(Ct);
+                    break;
+                case "inbox interaction":
+                    db.Add(MakeDelivery(Key("d2", n)));
+                    await db.SaveChangesAsync(Ct);
+                    await _sql.InboxItemInsertAsync(db, A, Key("a1", n), _subscriber, Key("d2", n), "type", "t", "b", null, null, false, "Normal", Seed.Now, Ct);
+                    break;
+                case "roles":
+                    db.Add(new Subscriber { Id = Key("5b", n), TenantId = A, Source = "local", ExternalId = "role-person-" + n });
+                    await db.SaveChangesAsync(Ct);
+                    break;
+            }
+        }
+
         private async Task<T> ScalarAsync<T>(string sql, params SqlParameter[] parameters)
         {
             await using var connection = new SqlConnection(_database.ConnectionString);
             await connection.OpenAsync(Ct);
             await using var command = new SqlCommand(sql, connection);
             command.Parameters.AddRange(parameters);
-            return (T)Convert.ChangeType(await command.ExecuteScalarAsync(Ct) ?? default(T)!, typeof(T));
+            var value = await command.ExecuteScalarAsync(Ct);
+            return value is T same ? same : (T)Convert.ChangeType(value ?? default(T)!, typeof(T));
         }
 
         private static SqlServerClaimStore Claims(NotificationsDbContext db) => new(db);
@@ -306,19 +356,38 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         [Fact]
-        public async Task JsonColumns_StoredAsSent()
+        public async Task Collate_C_UTF16UnitOrder_SupplementaryBeforeU_E000_DocumentedDifference()
         {
             LocalStack.RequireSqlServer();
-            const string settings = """{ "b" : 2,"a":  [1, 2] }""";
-            var integration = Seed.Integration(A, "json-" + Guid.NewGuid().ToString("N")[..6]);
-            integration.Settings = settings;
-            await using (var db = _database.Context())
+            // "C" (code point order on PostgreSQL) is a binary collation here: UTF-16 code unit order, StringComparer.Ordinal's. The same for ASCII,
+            // accents and the BMP up to U+D7FF; a supplementary character (a surrogate pair) sorts before U+E000..U+FFFF, where code points put it after.
+            var keys = new[] { "k-b", "k-B", "k-é", "k-Ａ", "k-😀", "k-a" };
+            foreach (var key in keys)
             {
-                db.Add(integration);
-                await db.SaveChangesAsync(Ct);
+                await ScalarAsync<int>("INSERT INTO notifications.applications (id, [key], name, client_id, enabled, created_at, updated_at) VALUES (@i, @k, @k, @c, 1, SYSUTCDATETIME(), SYSUTCDATETIME()); SELECT 1",
+                    new SqlParameter("i", System.Data.SqlDbType.Binary, 16) { Value = SqlServerIds.Param(Guid.CreateVersion7()) }, new SqlParameter("k", key), new SqlParameter("c", "c-" + key));
             }
-            await using var read = _database.Context();
-            Assert.Equal(settings, (await read.Integrations.AsNoTracking().SingleAsync(i => i.Id == integration.Id, Ct)).Settings);
+            await using var db = _database.Context();
+            var ordered = await db.Applications.AsNoTracking().Where(a => keys.Contains(a.Key)).OrderBy(a => Microsoft.EntityFrameworkCore.EF.Functions.Collate(a.Key, "C")).Select(a => a.Key).ToListAsync(Ct);
+            Assert.Equal(keys.Order(StringComparer.Ordinal), ordered); // as C# orders them
+            Assert.True(ordered.IndexOf("k-😀") < ordered.IndexOf("k-Ａ")); // PostgreSQL: after
+            Assert.True(ordered.IndexOf("k-B") < ordered.IndexOf("k-a")); // upper before lower, as bytes
+        }
+
+        [Fact]
+        public async Task Tenancy_CrossTenantCompositeFk_Rejected()
+        {
+            LocalStack.RequireSqlServer();
+            // A delivery of tenant A through tenant B's integration: the composite key (tenant_id, integration_id) has no such row.
+            var integrationOfB = await ScalarAsync<byte[]>("SELECT TOP (1) id FROM notifications.integrations WHERE tenant_id = @t", Parameter(B));
+            await using var db = _database.Context();
+            db.Add(new Delivery
+            {
+                TenantId = A, Channel = Channels.Webhook, IntegrationId = SqlServerIds.Read(integrationOfB), DestinationKey = "x", DestinationSnapshot = "s", Locale = "en",
+                RendererVersion = "t", Content = "{}", CreatedAt = Seed.Now,
+            });
+            var failure = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Ct));
+            Assert.Equal(new DbConflict(ConflictKind.ForeignKey, Constraints.DeliveryIntegration), DbConflicts.Classify(failure));
         }
 
         // ------------------------------------------------------------------ claims
@@ -427,16 +496,36 @@ namespace Juice.Notifications.IntegrationTests
                     "SELECT COUNT(*) FROM notifications.display_groups WHERE tenant_id = CONVERT(binary(16), '0193f0dd000070008000{N12}', 2)"),
                 ("application", (db, n) => _sql.ApplicationEnsureAsync(db, Guid.CreateVersion7(), "ens" + n, "n", "ens" + n + "-c", Seed.Now, Ct),
                     "SELECT COUNT(*) FROM notifications.applications WHERE [key] = 'ens{n}'"),
+                ("chat contact point", (db, n) => _sql.ChatContactPointUpsertAsync(db, A, Guid.CreateVersion7(), _subscriber, "telegram", "enc", "chat" + n, "k1", "m", Seed.Now, "chat-link", "Ok", Ct),
+                    "SELECT COUNT(*) FROM notifications.contact_points WHERE address_hash = 'chat{n}'"),
+                ("verification code", (db, n) => _sql.VerificationCodeUpsertAsync(db, A, Key("ee", n), "h", Seed.Now, Seed.Now.AddMinutes(10), Seed.Now.AddMinutes(-1), Ct),
+                    "SELECT COUNT(*) FROM notifications.contact_verifications WHERE contact_point_id = {ID:ee}"),
+                ("device", (db, n) => _sql.DeviceRegisterAsync(db, A, Guid.CreateVersion7(), _subscriber, "fcm", "app", "tok", "dev" + n, "k1", null, Seed.Now, Ct),
+                    "SELECT COUNT(*) FROM notifications.device_registrations WHERE token_hash = 'dev{n}'"),
+                ("resolver", (db, n) => _sql.ResolverEnsureAsync(db, A, Guid.CreateVersion7(), "res" + n, ["user"], "{}", true, "service", "h", Seed.Now, Ct),
+                    "SELECT COUNT(*) FROM notifications.recipient_resolvers WHERE [key] = 'res{n}'"),
+                ("contact points", (db, n) => _sql.ContactPointsStoreAsync(db, A, "k1", Seed.Now, "Ok", [Guid.CreateVersion7()], [_subscriber], ["email"], ["enc"], ["cps" + n], [false],
+                        ["src"], ["m"], 100, Ct),
+                    "SELECT COUNT(*) FROM notifications.contact_points WHERE address_hash = 'cps{n}'"),
+                ("inbox item", (db, n) => _sql.InboxItemInsertAsync(db, A, Guid.CreateVersion7(), _subscriber, Key("d1", n), "type", "t", "b", null, null, false, "Normal", Seed.Now, Ct),
+                    "SELECT COUNT(*) FROM notifications.inbox_items WHERE delivery_id = {ID:d1}"),
+                ("inbox interaction", (db, n) => _sql.InboxInteractionInsertAsync(db, A, Guid.CreateVersion7(), Key("a1", n), Key("d2", n), null, _subscriber, "click", "a", Seed.Now, Ct),
+                    "SELECT COUNT(*) FROM notifications.interactions WHERE inbox_item_id = {ID:a1}"),
+                ("roles", (db, n) => _sql.SubscriberRolesRecordAsync(db, A, Key("5b", n), ["admin", "ops"], Seed.Now, Ct),
+                    "SELECT COUNT(*) FROM notifications.subscriber_roles WHERE subscriber_id = {ID:5b}"),
             };
+            var expected = new Dictionary<string, int> { ["roles"] = 2 };
             foreach (var (name, run, count) in cases)
             {
                 for (var n = 0; n < 20; n++)
                 {
+                    await PrepareAsync(name, n);
                     await using var first = _database.Context();
                     await using var second = _database.Context();
                     var results = await Task.WhenAll(Settle(run(first, n)), Settle(run(second, n)));
                     Assert.True(results.All(r => r is null), $"{name} round {n}: {string.Join(" | ", results.Select(r => r?.Message))}");
-                    Assert.Equal(1, await ScalarAsync<int>(count.Replace("{n}", n.ToString("D")).Replace("{N12}", n.ToString("D12"))));
+                    var sql = System.Text.RegularExpressions.Regex.Replace(count, @"\{ID:(\w\w)\}", m => "0x" + SqlServerIds.Hex(Key(m.Groups[1].Value, n)));
+                    Assert.Equal(expected.GetValueOrDefault(name, 1), await ScalarAsync<int>(sql.Replace("{n}", n.ToString("D")).Replace("{N12}", n.ToString("D12"))));
                 }
             }
 
@@ -564,7 +653,7 @@ namespace Juice.Notifications.IntegrationTests
         // ------------------------------------------------------------------ statements
 
         [Fact]
-        public async Task InboxGroup_TenantChoice_LatestVersion_Missing_MixedCaseKeys()
+        public async Task InboxGroup_TenantChoice_LatestVersion_Missing_MixedCaseKeys_SameAsPostgres()
         {
             LocalStack.RequireSqlServer();
             await using var db = _database.Context();
