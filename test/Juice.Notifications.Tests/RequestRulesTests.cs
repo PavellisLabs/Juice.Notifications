@@ -180,6 +180,22 @@ namespace Juice.Notifications.Tests
             Assert.Empty(Labels(new() { ["a"] = "" }));
         }
 
+        [Theory]
+        [InlineData("x ")]
+        [InlineData(" x")]
+        [InlineData("x ")]
+        [InlineData(" x")]
+        [InlineData("x\t")]
+        [InlineData(" ")]
+        public void A_label_value_with_surrounding_whitespace_is_refused_naming_the_label(string value)
+        {
+            // SQL Server compares 'x' and 'x ' as equal and PostgreSQL does not; a throttle or digest key built from the value would split on one.
+            var error = Assert.Single(Labels(new() { ["env"] = value }));
+            Assert.Equal("/labels/env", error.Pointer);
+            Assert.Empty(Labels(new() { ["env"] = "a b" }));
+            Assert.Empty(Labels(new() { ["env"] = "" }));
+        }
+
         private static List<FieldError> Links(Dictionary<string, string> links)
         {
             List<FieldError> invalid = [];

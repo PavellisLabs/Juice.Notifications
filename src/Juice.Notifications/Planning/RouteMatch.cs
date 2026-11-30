@@ -111,6 +111,10 @@ namespace Juice.Notifications.Planning
                             {
                                 errors.Add(new FieldError(at, $"A label matcher is a string of up to {MaxPatternLength} characters: value, =value, !=value, =~regex or in(a,b)."));
                             }
+                            else if (HasSpacedLiteral(label.Value.GetString()!))
+                            {
+                                errors.Add(new FieldError(at, Intake.RequestRules.SurroundingSpaceMessage));
+                            }
                             else if (Matcher(label.Value.GetString()!) is { } test)
                             {
                                 labels.Add((label.Name, test));
@@ -160,6 +164,20 @@ namespace Juice.Notifications.Planning
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// A literal matcher (<c>value</c>, <c>=value</c>, <c>!=value</c>) whose value has surrounding whitespace: no request can carry one, so it
+        /// is a mistake, and it is refused as the value is. Regular expressions and <c>in(...)</c> lists (items are trimmed) are not literals.
+        /// </summary>
+        private static bool HasSpacedLiteral(string matcher)
+        {
+            if (matcher.StartsWith("=~", StringComparison.Ordinal) || matcher.StartsWith("in(", StringComparison.Ordinal) && matcher.EndsWith(')'))
+            {
+                return false;
+            }
+            var literal = matcher.StartsWith("!=", StringComparison.Ordinal) ? matcher[2..] : matcher.StartsWith('=') ? matcher[1..] : matcher;
+            return Intake.RequestRules.HasSurroundingSpace(literal);
         }
 
         /// <summary>A label value test, or null when a regular expression doesn't compile on the non-backtracking engine.</summary>

@@ -12,7 +12,7 @@ namespace Juice.Notifications.Tests.SqlServer
             var keys = new[]
             {
                 "", "Ops", "OPS", "ops", new string('k', 4000), new string('é', 4000), "line\r\nbreak\0nul\u0007bell", "<script>alert('x')</script>", "'; DROP TABLE x;--",
-                "😀 supplementary", "tenant:type:key", new string(' ', 10),
+                "😀 supplementary", "tenant:type:key", " lead", " nbsp",
             };
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var space in Enum.GetValues<LockSpace>())
@@ -27,6 +27,17 @@ namespace Juice.Notifications.Tests.SqlServer
             }
             Assert.Equal(SqlServerLocks.Resource("session", "item"), SqlServerLocks.Resource("session", "item"));
             Assert.NotEqual(SqlServerLocks.Resource("catalog", "k"), SqlServerLocks.Resource("throttle", "k"));
+        }
+
+        [Fact]
+        public void SqlServerLocks_Resource_TrailingSpacesIgnored_AsTheServerComparesKeys()
+        {
+            // SQL Server's = ignores trailing spaces (and only spaces): a lock named by 'k ' must be the lock of 'k', or the count under it isn't guarded.
+            Assert.Equal(SqlServerLocks.Resource("throttle", "k"), SqlServerLocks.Resource("throttle", "k "));
+            Assert.Equal(SqlServerLocks.Resource("throttle", ""), SqlServerLocks.Resource("throttle", "   "));
+            Assert.NotEqual(SqlServerLocks.Resource("throttle", "k"), SqlServerLocks.Resource("throttle", " k"));
+            Assert.NotEqual(SqlServerLocks.Resource("throttle", "k"), SqlServerLocks.Resource("throttle", "k "));
+            Assert.NotEqual(SqlServerLocks.Resource("throttle", "k"), SqlServerLocks.Resource("throttle", "k\t"));
         }
 
         [Theory]

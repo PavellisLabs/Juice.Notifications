@@ -124,6 +124,14 @@ namespace Juice.Notifications.IntegrationTests
                     await ProblemAsync(producer.PostAsJsonAsync($"{Tenant}/notifications", Send(new RecipientBody("group", Id: spaced)), Ct)));
             }
 
+            // The same for a label value (owner decision, 30 Nov): a throttle, digest or correlation key built from it would split on one database.
+            foreach (var spaced in new[] { "prod ", " prod", "prod " })
+            {
+                var labelled = Send() with { Labels = new Dictionary<string, string> { ["env"] = spaced } };
+                Assert.Equal((HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest, "/labels/env"),
+                    await ProblemAsync(producer.PostAsJsonAsync($"{Tenant}/notifications", labelled, Ct)));
+            }
+
             await OkAsync<ResolverResponse>(admin.PutAsJsonAsync($"{Tenant}/resolvers/squads", new PutResolverBody("fake", ["group"], null, null, null), Ct));
             people.People.Groups["squad"] = [new ResolvedPerson("fake", "ann", "Ann"), new ResolvedPerson("fake", "ben", "Ben")];
             var accepted = await OkAsync<AcceptedResponse>(producer.PostAsJsonAsync($"{Tenant}/notifications", Send(group), Ct));

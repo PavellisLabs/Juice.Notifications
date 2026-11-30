@@ -25,9 +25,13 @@ namespace Juice.Notifications.Data.SqlServer
         // The names a connection holds as session locks, kept so a connection going back to the pool can be cleaned: there is no "release all".
         private static readonly ConditionalWeakTable<DbConnection, Dictionary<string, int>> Held = [];
 
-        /// <summary><c>jn:{space}:{hex(SHA-256(UTF-8 key))}</c>: under 255 characters for any key, including an empty one.</summary>
+        /// <summary>
+        /// <c>jn:{space}:{hex(SHA-256(UTF-8 key))}</c>: under 255 characters for any key, including an empty one. The key is taken as the server
+        /// compares one (<c>RTRIM</c>: trailing spaces, and only spaces, don't count), so the lock of <c>k </c> is the lock of <c>k</c> and a
+        /// count of rows by the key (<c>e.Key == key</c>) is always guarded by the lock a writer of an equal key holds.
+        /// </summary>
         public static string Resource(string space, string key)
-            => $"jn:{space.ToLowerInvariant()}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))}";
+            => $"jn:{space.ToLowerInvariant()}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key.TrimEnd(' '))))}";
 
         public async Task LockAsync(DbContext db, LockSpace space, string key, bool shared, CancellationToken ct)
         {
