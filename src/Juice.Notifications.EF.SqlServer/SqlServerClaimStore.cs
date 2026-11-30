@@ -57,8 +57,11 @@ namespace Juice.Notifications.Data.SqlServer
         /// A span as whole milliseconds in a bigint: <c>DATEADD</c> takes an int (24.8 days of milliseconds), so a statement adds the seconds and then
         /// the milliseconds that are left (<see cref="Add"/>), and a long span is not cut short.
         /// </summary>
-        private static SqlParameter Milliseconds(string name, TimeSpan value)
-            => new(name, SqlDbType.BigInt) { Value = (long)Math.Clamp(value.TotalMilliseconds, 0, TimeSpan.FromDays(365 * 100).TotalMilliseconds) };
+        internal static SqlParameter Milliseconds(string name, TimeSpan value)
+            => new(name, SqlDbType.BigInt) { Value = (long)Math.Clamp(value.TotalMilliseconds, 0, MaxMilliseconds) };
+
+        /// <summary>The most a statement adds: <see cref="int.MaxValue"/> seconds (68 years), what <c>DATEADD(SECOND, …)</c> takes; a longer span (up to <c>TimeSpan.MaxValue</c>) is this.</summary>
+        internal const long MaxMilliseconds = int.MaxValue * 1000L;
 
         /// <summary><c>DATEADD</c> of a bigint count of milliseconds: whole seconds first, then the rest.</summary>
         private static string Add(string milliseconds, string from)

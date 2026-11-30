@@ -33,8 +33,21 @@ namespace Juice.Notifications.Data.SqlServer
         {
             RequireTransaction(db);
             var resource = Resource(space.ToString(), key);
-            var result = (await db.Database.SqlQueryRaw<int>(Procedure, Args(resource, shared ? "Shared" : "Exclusive", "Transaction", -1)).ToListAsync(ct)).Single();
+            var result = await RunAsync(db, Args(resource, shared ? "Shared" : "Exclusive", "Transaction", -1), ct);
             Check(result, resource);
+        }
+
+        /// <summary>The procedure, with a cancel of the caller's token that reaches it (a lock being waited for) as a cancellation, not SqlClient's SqlException.</summary>
+        private static async Task<int> RunAsync(DbContext db, object[] args, CancellationToken ct)
+        {
+            try
+            {
+                return (await db.Database.SqlQueryRaw<int>(Procedure, args).ToListAsync(ct)).Single();
+            }
+            catch (Exception ex) when (ct.IsCancellationRequested && (ex is SqlException || ex.InnerException is SqlException))
+            {
+                throw new OperationCanceledException(ex.Message, ex, ct);
+            }
         }
 
         public void Lock(DbContext db, LockSpace space, string key)
@@ -51,7 +64,7 @@ namespace Juice.Notifications.Data.SqlServer
             // Counted before the call: whether the server granted it before a failure reached us is not known, and the caller then releases
             // everything this connection holds (ReleaseAllSessionAsync) before it goes back to the pool.
             Track(db, resource, +1);
-            var result = (await db.Database.SqlQueryRaw<int>(Procedure, Args(resource, "Exclusive", "Session", 0)).ToListAsync(ct)).Single();
+            var result = await RunAsync(db, Args(resource, "Exclusive", "Session", 0), ct);
             if (result >= 0)
             {
                 return true;
