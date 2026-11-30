@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Juice.Notifications.Data.Dialect;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace Juice.Notifications.Data.SqlServer
     /// <see cref="Constraints"/> the message contains, so the answer doesn't depend on the server's language: SQL Server's messages name it
     /// inside a sentence, and there is no separate field.
     /// </summary>
-    public sealed class SqlServerErrorClassifier : IDbErrorClassifier
+    public sealed partial class SqlServerErrorClassifier :IDbErrorClassifier
     {
         private static readonly string[] ConstraintNames = typeof(Constraints).GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
             .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()!)
@@ -20,7 +21,7 @@ namespace Juice.Notifications.Data.SqlServer
         /// <summary>Errors that say the connection (not the work) failed: a network error, a server going away, an Azure SQL failover.</summary>
         private static readonly HashSet<int> ConnectionNumbers =
         [
-            -1, 2, 20, 40, 53, 64, 121, 233, 258, 1231, 4060, 10053, 10054, 10060, 10928, 10929, 11001, 40143, 40197, 40501, 40613, 49918, 49919, 49920,
+            -1, 2, 20, 40, 53, 64, 121, 233, 258, 1231, 4060, 10053, 10054, 10060, 10061, 10928, 10929, 11001, 40143, 40197, 40501, 40613, 49918, 49919, 49920,
         ];
 
         public DbConflict? Classify(Exception ex)
@@ -58,14 +59,34 @@ namespace Juice.Notifications.Data.SqlServer
         {
             for (var e = ex; e is not null; e = e.InnerException)
             {
+                // No connection free in the pool: SqlClient's own InvalidOperationException, as Npgsql's "pool has been exhausted".
+                if (e is InvalidOperationException && e.Message.Contains(PoolExhausted, StringComparison.Ordinal))
+                {
+                    return true;
+                }
                 if (e is SqlException sql)
                 {
-                    // The server answered with an error about the work: a deadlock, a timeout of the command, a constraint.
-                    return sql.Errors.Cast<SqlError>().Any(error => ConnectionNumbers.Contains(error.Number));
+                    // The server answered with an error about the work (a deadlock, a constraint) is not a connection failure; nor is a command's
+                    // timeout (-2 on a running statement). A timeout while opening (-2 too) is.
+                    return sql.Errors.Cast<SqlError>().Any(error => ConnectionNumbers.Contains(error.Number)) || IsConnectTimeout(sql);
                 }
             }
             return false;
         }
+
+        private const string PoolExhausted = "prior to obtaining a connection from the pool";
+
+        /// <summary>
+        /// A timeout (-2) raised while opening a connection, as against one on a running statement: by SqlClient's message ("Connection Timeout
+        /// Expired", not "Execution Timeout Expired") or, as the message is localized, by the open in the stack the exception was raised through.
+        /// </summary>
+        private static bool IsConnectTimeout(SqlException sql)
+            => sql.Errors.Cast<SqlError>().Any(error => error.Number == -2)
+                && (sql.Errors.Cast<SqlError>().Any(error => error.Message.StartsWith("Connection Timeout Expired", StringComparison.OrdinalIgnoreCase))
+                    || sql.StackTrace is { } stack && OpenFrame().IsMatch(stack) && !stack.Contains("SqlCommand.", StringComparison.Ordinal));
+
+        [GeneratedRegex(@"SqlConnection\.(Try)?Open|SqlInternalConnection|TdsParser\.Connect")]
+        private static partial Regex OpenFrame();
 
         /// <summary>The longest constraint name of the model the message contains, or null (the kind alone is the answer).</summary>
         internal static string? Longest(string message)
