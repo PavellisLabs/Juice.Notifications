@@ -29,6 +29,26 @@ namespace Juice.Notifications.Tests.SqlServer
             Assert.NotEqual(SqlServerLocks.Resource("catalog", "k"), SqlServerLocks.Resource("throttle", "k"));
         }
 
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1500)]
+        [InlineData(40 * 24 * 3600 * 1000L)] // 40 days: past an int of milliseconds
+        public void SqlServerClaims_Spans_AreMillisecondsInABigint(long milliseconds)
+            => Assert.Equal(milliseconds, SqlServerClaimStore.Milliseconds("x", TimeSpan.FromMilliseconds(milliseconds)).Value);
+
+        [Fact]
+        public void SqlServerClaims_AnyLeaseOrBackoff_UpToTimeSpanMaxValue_FitsDateAddSeconds()
+        {
+            // DATEADD(SECOND, n, …) takes an int: a span of 68 to 100 years, or TimeSpan.MaxValue, must not overflow (error 8115) on every claim.
+            foreach (var span in new[] { TimeSpan.FromDays(365 * 70), TimeSpan.FromDays(365 * 100), TimeSpan.MaxValue, TimeSpan.FromSeconds(-5) })
+            {
+                var milliseconds = (long)SqlServerClaimStore.Milliseconds("x", span).Value;
+                Assert.InRange(milliseconds / 1000, 0, int.MaxValue);
+                Assert.Equal(milliseconds % 1000, (int)(milliseconds % 1000));
+            }
+            Assert.Equal(SqlServerClaimStore.MaxMilliseconds, (long)SqlServerClaimStore.Milliseconds("x", TimeSpan.MaxValue).Value);
+        }
+
         [Fact]
         public void SqlServerLocks_Resource_IsTheDocumentedForm()
         {

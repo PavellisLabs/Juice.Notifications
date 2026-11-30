@@ -370,6 +370,17 @@ namespace Juice.Notifications.IntegrationTests
             // error for it ("Operation cancelled by user", a SqlException) would stop a host whose background service doesn't catch it.
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _sql.CorrelationUpsertAsync(other, A, Guid.CreateVersion7(), _app, key, "Open", Seed.Now, cancel.Token));
             await transaction.RollbackAsync(Ct);
+
+            // And a lock waited for (sp_getapplock, through EF): the same.
+            await using var first = _database.Context();
+            await using var firstTransaction = await first.Database.BeginTransactionAsync(Ct);
+            await _sql.Locks.LockAsync(first, LockSpace.Throttle, key, shared: false, Ct);
+            await using var second = _database.Context();
+            await using var secondTransaction = await second.Database.BeginTransactionAsync(Ct);
+            using var cancelLock = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _sql.Locks.LockAsync(second, LockSpace.Throttle, key, shared: false, cancelLock.Token));
+            await secondTransaction.RollbackAsync(Ct);
+            await firstTransaction.RollbackAsync(Ct);
         }
 
         [Fact]
