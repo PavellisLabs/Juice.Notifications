@@ -90,7 +90,7 @@ describe('notifications admin, per hosting mode', () => {
       expect(await run('routes')).toBe(true);
     });
 
-    it('shows each menu item only while the last access read offers its page, and none before a read', () => {
+    it('shows each menu item only while the last access read offers its page, and every item before a read', () => {
       TestBed.configureTestingModule({
         providers: [
           provideHttpClient(), provideHttpClientTesting(),
@@ -103,8 +103,13 @@ describe('notifications admin, per hosting mode', () => {
         const visible = (m: ReturnType<typeof notificationsAdminMenus>[number]): boolean => (m.canDisplay as (() => boolean)[]).every(c => c());
         return notificationsAdminMenus('/').filter(visible).flatMap(m => (m.children?.length ? m.children.filter(visible) : [m]).map(c => c.id));
       };
-      // Before the first read no gated item shows.
-      expect(shown()).toEqual([]);
+      // Before the first read every item of the menu shows, as the host's `pages` narrowed it statically.
+      expect(shown()).toContain('escalation-policies');
+      const narrowed = notificationsAdminMenus('/', 1, withoutEscalation);
+      const narrowedShown = narrowed.filter(m => (m.canDisplay as (() => boolean)[]).every(c => c()))
+        .flatMap(m => (m.children?.length ? m.children : [m]).map(c => c.id));
+      expect(narrowedShown).not.toContain('escalation-policies');
+      expect(narrowedShown).toContain('allowlist');
 
       const service = TestBed.inject(AccessService);
       // A read dropped before its answer (try again) sets nothing.
@@ -112,7 +117,7 @@ describe('notifications admin, per hosting mode', () => {
       service.refresh();
       const http = TestBed.inject(HttpTestingController);
       http.expectOne('/api/v1/access').flush({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: NOTIFICATIONS_ADMIN_PAGES.embedded });
-      expect(shown()).toEqual([]);
+      expect(shown()).toContain('escalation-policies');
 
       service.load().subscribe();
       http.expectOne('/api/v1/access').flush({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: withoutEscalation });

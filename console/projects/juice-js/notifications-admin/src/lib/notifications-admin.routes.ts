@@ -63,6 +63,8 @@ export const NOTIFICATIONS_ADMIN_ROUTES: Routes = [
  * `pages` (phase 5, M44): the page ids the deployment has (`NOTIFICATIONS_ADMIN_PAGES.embedded` for a host that embeds the pipeline); an
  * item outside them is dropped, and a group left empty with it. Without `pages`, every item stays. The menu is static (juice-layout doesn't
  * evaluate it again), so a link to a page the deployment lacks is still refused at runtime, by the page guard.
+ * juice-layout evaluates each item's `canDisplay` once, when it loads the menu, which may be before the first access read: a host that
+ * narrows its server's pages (`AdminPages` on the embedded options) should pass the same list as `pages`. Items follow a read that came first.
  */
 export function notificationsAdminMenus(basePath = '/', order = 1, pages?: readonly string[]): Menus {
   const menus: Menus = [
