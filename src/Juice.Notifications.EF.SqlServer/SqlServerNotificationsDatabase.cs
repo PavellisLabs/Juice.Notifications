@@ -47,6 +47,18 @@ namespace Juice.Notifications.Data.SqlServer
 
         public void AddServices(IServiceCollection services)
         {
+            // A host that added PostgreSQL's services first (AddPostgresClaimStore, then this) gets this database's: the PostgreSQL claim store and
+            // statements would be on a SQL Server context. A host's own registrations (other types) are left alone.
+            const string PostgresNamespace = "Juice.Notifications.Data.PostgreSQL.";
+            for (var i = services.Count - 1; i >= 0; i--)
+            {
+                var type = services[i].ImplementationType ?? services[i].ImplementationInstance?.GetType();
+                if (type?.FullName?.StartsWith(PostgresNamespace, StringComparison.Ordinal) == true
+                    && (services[i].ServiceType == typeof(IClaimStore) || services[i].ServiceType == typeof(INotificationsSql)))
+                {
+                    services.RemoveAt(i);
+                }
+            }
             DbConflicts.Register(new SqlServerErrorClassifier());
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IDbErrorClassifier, SqlServerErrorClassifier>());
             services.TryAddScoped<IClaimStore, SqlServerClaimStore>();

@@ -2,6 +2,7 @@ using System.Data;
 using System.Reflection;
 using Juice.Notifications.Data;
 using Juice.Notifications.Data.Dialect;
+using Juice.Notifications.Data.PostgreSQL;
 using Juice.Notifications.Data.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -158,6 +159,38 @@ namespace Juice.Notifications.Tests.SqlServer
             host.AddScoped<IClaimStore, FakeClaims>();
             SqlServerNotificationsDatabase.Instance.AddServices(host);
             Assert.Equal(typeof(FakeClaims), host.Single(d => d.ServiceType == typeof(IClaimStore)).ImplementationType);
+        }
+
+        [Fact]
+        public void MixedProviders_TheChosenOneWins_InEitherOrder()
+        {
+            // A host that called AddPostgresClaimStore() and then chose SQL Server: the Postgres claim store must not stay on a SQL Server context.
+            var postgresFirst = new ServiceCollection();
+            postgresFirst.AddPostgresClaimStore();
+            SqlServerNotificationsDatabase.Instance.AddServices(postgresFirst);
+            AssertOnlySqlServer(postgresFirst);
+
+            // And the other way round.
+            var sqlServerFirst = new ServiceCollection();
+            SqlServerNotificationsDatabase.Instance.AddServices(sqlServerFirst);
+            sqlServerFirst.AddPostgresClaimStore();
+            Assert.Equal(typeof(Juice.Notifications.Data.PostgreSQL.PostgresClaimStore), Assert.Single(sqlServerFirst, d => d.ServiceType == typeof(IClaimStore)).ImplementationType);
+            Assert.DoesNotContain(sqlServerFirst, d => d.ServiceType == typeof(IDbErrorClassifier));
+            Assert.Equal(typeof(Juice.Notifications.Data.PostgreSQL.PostgresSql), Assert.Single(sqlServerFirst, d => d.ServiceType == typeof(INotificationsSql)).ImplementationInstance!.GetType());
+
+            // A host's own claim store is kept, whichever providers are added.
+            var host = new ServiceCollection();
+            host.AddScoped<IClaimStore, FakeClaims>();
+            host.AddPostgresClaimStore();
+            SqlServerNotificationsDatabase.Instance.AddServices(host);
+            Assert.Equal(typeof(FakeClaims), Assert.Single(host, d => d.ServiceType == typeof(IClaimStore)).ImplementationType);
+        }
+
+        private static void AssertOnlySqlServer(IServiceCollection services)
+        {
+            Assert.Equal(typeof(SqlServerClaimStore), Assert.Single(services, d => d.ServiceType == typeof(IClaimStore)).ImplementationType);
+            Assert.Equal(typeof(SqlServerSql), Assert.Single(services, d => d.ServiceType == typeof(INotificationsSql)).ImplementationType);
+            Assert.Equal(typeof(SqlServerErrorClassifier), Assert.Single(services, d => d.ServiceType == typeof(IDbErrorClassifier)).ImplementationType);
         }
 
         private sealed class FakeClaims : IClaimStore
