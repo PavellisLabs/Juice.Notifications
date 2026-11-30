@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
+[assembly: Xunit.AssemblyFixture(typeof(Juice.Notifications.IntegrationTests.ScratchDatabaseCensus))]
+
 namespace Juice.Notifications.IntegrationTests
 {
     /// <summary>
@@ -400,11 +402,77 @@ namespace Juice.Notifications.IntegrationTests
         }
     }
 
+    /// <summary>
+    /// The run's check on its scratch databases (SQL Server): at the start the ones earlier runs left (killed, or failed half way) over half an hour
+    /// old are dropped, and the count taken; at the end, once every class has dropped its own, the count must be back to it. Leftovers are not harmless:
+    /// 88 of them wedged the 2 GB local container, and with it every later run's stages (their claims timed out) until the volume was made again.
+    /// </summary>
+    public sealed class ScratchDatabaseCensus : IAsyncLifetime
+    {
+        private int _start;
+
+        private static async Task<List<string>> NamesAsync(string where = "")
+        {
+            await using var server = new SqlConnection(LocalStack.ServerConnectionString("master"));
+            await server.OpenAsync();
+            await using var command = new SqlCommand($"SELECT name FROM sys.databases WHERE name LIKE 'notifications[_]test[_]%' {where}", server);
+            var names = new List<string>();
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                names.Add(reader.GetString(0));
+            }
+            return names;
+        }
+
+        public async ValueTask InitializeAsync()
+        {
+            if (!LocalStack.Available || !LocalStack.IsSqlServer)
+            {
+                return;
+            }
+            foreach (var stale in await NamesAsync("AND create_date < DATEADD(MINUTE, -30, SYSDATETIME())"))
+            {
+                await using var server = new SqlConnection(LocalStack.ServerConnectionString("master"));
+                await server.OpenAsync();
+                await using var drop = new SqlCommand($"ALTER DATABASE [{stale}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{stale}];", server);
+                await drop.ExecuteNonQueryAsync();
+            }
+            _start = (await NamesAsync()).Count;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!LocalStack.Available || !LocalStack.IsSqlServer)
+            {
+                return;
+            }
+            // Drops are queued behind each other (two at a time): give the last ones their time.
+            List<string> left = [];
+            for (var i = 0; i < 60; i++)
+            {
+                left = await NamesAsync();
+                if (left.Count <= _start)
+                {
+                    return;
+                }
+                await Task.Delay(1000);
+            }
+            throw new InvalidOperationException($"The run left {left.Count - _start} scratch database(s) behind ({left.Count} on the server, {_start} at the start): " + string.Join(", ", left.Take(10)));
+        }
+    }
+
     /// <summary>An empty database on the local PostgreSQL, created for one test class and dropped after it.</summary>
     public sealed class ScratchDatabase : IAsyncLifetime
     {
         public string Name { get; } = "notifications_test_" + Guid.NewGuid().ToString("N")[..12];
         public string ConnectionString => LocalStack.ServerConnectionString(Name);
+
+        /// <summary>
+        /// A database made or dropped writes and flushes its files, and on the local container (2 GB, one volume) every other test's commits and logins wait
+        /// behind it: dozens at once made the storm test's claims time out ("Connection Timeout Expired ... post-login", "Execution Timeout Expired"). At most six at a time (two made the suite take 19 minutes).
+        /// </summary>
+        private static readonly SemaphoreSlim Ddl = new(6);
 
         private static readonly Lazy<IServiceProvider> SqlServices = new(() =>
         {
@@ -426,8 +494,17 @@ namespace Juice.Notifications.IntegrationTests
                 await using var server = new SqlConnection(LocalStack.ServerConnectionString("master"));
                 await server.OpenAsync();
                 await using var create = new SqlCommand($"CREATE DATABASE [{Name}]; ALTER DATABASE [{Name}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;", server);
-                await create.ExecuteNonQueryAsync();
+                // Dropped by DisposeAsync whether this succeeds or not: a create that failed half way (cancelled, timed out) may have left the database.
                 _created = true;
+                await Ddl.WaitAsync();
+                try
+                {
+                    await create.ExecuteNonQueryAsync();
+                }
+                finally
+                {
+                    Ddl.Release();
+                }
                 return;
             }
             await using var connection = new NpgsqlConnection(LocalStack.ServerConnectionString("notifications"));
@@ -472,7 +549,15 @@ namespace Juice.Notifications.IntegrationTests
                 await using var server = new SqlConnection(LocalStack.ServerConnectionString("master"));
                 await server.OpenAsync();
                 await using var drop = new SqlCommand($"IF DB_ID(N'{Name}') IS NOT NULL BEGIN ALTER DATABASE [{Name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{Name}]; END", server);
-                await drop.ExecuteNonQueryAsync();
+                await Ddl.WaitAsync();
+                try
+                {
+                    await drop.ExecuteNonQueryAsync();
+                }
+                finally
+                {
+                    Ddl.Release();
+                }
                 return;
             }
             // Pooled connections to the scratch database would hold it open; FORCE ends them, clearing its pool stops them coming back.

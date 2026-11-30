@@ -62,6 +62,16 @@ namespace Juice.Notifications.IntegrationTests
         private async Task<string> DiagnoseAsync(string type)
         {
             var text = new System.Text.StringBuilder();
+            // For whoever hunts a stall: JUICE_STORM_DUMP names a dotnet-dump executable, and the heap of this process is written beside it (dumpasync shows what awaits).
+            if (Environment.GetEnvironmentVariable("JUICE_STORM_DUMP") is { Length: > 0 } dump)
+            {
+                using var process = System.Diagnostics.Process.Start(dump, $"collect -p {Environment.ProcessId} --type Heap -o \"{dump}.storm.dmp\"");
+                await process!.WaitForExitAsync(Ct);
+                text.AppendLine($"heap dump: {dump}.storm.dmp");
+            }
+            // Is the host itself still running? A background service that throws stops the host (StopHost), and every stage with it.
+            var lifetime = App.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>();
+            text.AppendLine($"host: stopping={lifetime.ApplicationStopping.IsCancellationRequested} stopped={lifetime.ApplicationStopped.IsCancellationRequested}");
             await using var db = App.Database.Context();
             var now = DateTimeOffset.UtcNow;
             foreach (var d in await db.Digests.AsNoTracking().Where(d => d.TypeKey == type).ToListAsync(Ct))
@@ -92,6 +102,28 @@ namespace Juice.Notifications.IntegrationTests
                     SELECT CONCAT('sessions on this database with an open transaction: ', COUNT(*)) FROM sys.dm_tran_session_transactions st JOIN sys.dm_tran_database_transactions dt ON dt.transaction_id = st.transaction_id WHERE dt.database_id = DB_ID()
                     """).ToListAsync(Ct);
                 text.AppendLine(string.Join('\n', sql.Take(40)));
+                // The claim's own view: rows due as a plain read sees them, and as READPAST sees them (a row an open transaction holds is skipped), and the locks by kind.
+                var claimView = await db.Database.SqlQueryRaw<string>("""
+                    SELECT CONCAT('due rows: plain=', (SELECT COUNT(*) FROM notifications.notifications WHERE next_at <= SYSUTCDATETIME()),
+                        ' readpast=', (SELECT COUNT(*) FROM notifications.notifications WITH (READPAST) WHERE next_at <= SYSUTCDATETIME()),
+                        ' readpast+updlock=', (SELECT COUNT(*) FROM notifications.notifications WITH (READPAST, UPDLOCK, ROWLOCK) WHERE next_at <= SYSUTCDATETIME())) AS Value
+                    UNION ALL
+                    SELECT CONCAT('lock ', resource_type, ' ', request_mode, ' ', request_status, ' session=', request_session_id, ' n=', COUNT(*))
+                    FROM sys.dm_tran_locks WHERE resource_database_id = DB_ID() GROUP BY resource_type, request_mode, request_status, request_session_id
+                    """).ToListAsync(Ct);
+                text.AppendLine(string.Join('\n', claimView));
+                // What an open transaction last said (a session that holds locks and is not running anything is waiting on the client), and the process.
+                var open = await db.Database.SqlQueryRaw<string>("""
+                    SELECT CONCAT('open tx: session ', s.session_id, ' ', s.status, ' last_request_end=', CONVERT(varchar(30), s.last_request_end_time, 121), ' sql=', LEFT(REPLACE(t.text, CHAR(10), ' '), 220)) AS Value
+                    FROM sys.dm_exec_sessions s JOIN sys.dm_exec_connections c ON c.session_id = s.session_id CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
+                    WHERE s.database_id = DB_ID() AND s.open_transaction_count > 0
+                    """).ToListAsync(Ct);
+                text.AppendLine(string.Join('\n', open));
+            }
+            {
+                ThreadPool.GetAvailableThreads(out var workers, out var io);
+                ThreadPool.GetMinThreads(out var minWorkers, out _);
+                text.AppendLine($"thread pool: threads={ThreadPool.ThreadCount} pending={ThreadPool.PendingWorkItemCount} available workers={workers} io={io} min={minWorkers}");
             }
             return text.ToString();
         }

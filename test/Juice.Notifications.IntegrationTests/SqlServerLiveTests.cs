@@ -356,6 +356,23 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         [Fact]
+        public async Task Cancel_StatementInFlight_IsACancellation_NotASqlException()
+        {
+            LocalStack.RequireSqlServer();
+            var key = "cancel-" + Guid.NewGuid().ToString("N")[..8];
+            await using var holder = _database.Context();
+            await using var transaction = await holder.Database.BeginTransactionAsync(Ct);
+            // The key's range is held, uncommitted: the next upsert of it waits.
+            await _sql.CorrelationUpsertAsync(holder, A, Guid.CreateVersion7(), _app, key, "Open", Seed.Now, Ct);
+            await using var other = _database.Context();
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            // As a stopping host cancels a stage's statement: a cancellation, which every loop of the pipeline treats as stopping; SqlClient's own
+            // error for it ("Operation cancelled by user", a SqlException) would stop a host whose background service doesn't catch it.
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _sql.CorrelationUpsertAsync(other, A, Guid.CreateVersion7(), _app, key, "Open", Seed.Now, cancel.Token));
+            await transaction.RollbackAsync(Ct);
+        }
+
+        [Fact]
         public async Task Collate_C_UTF16UnitOrder_SupplementaryBeforeU_E000_DocumentedDifference()
         {
             LocalStack.RequireSqlServer();
