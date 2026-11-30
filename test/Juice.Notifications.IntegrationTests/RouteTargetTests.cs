@@ -169,6 +169,32 @@ namespace Juice.Notifications.IntegrationTests
             await Ok(admin.DeleteAsync($"{Url}/integrations/{integration}/targets/{b}", Ct));
         }
 
+        [Fact]
+        public async Task A_stored_route_with_a_spaced_literal_matcher_still_reads_and_a_write_of_it_is_refused()
+        {
+            LocalStack.RequireAvailable();
+            using var admin = producer.App.Client(await LocalStack.AdminTokenAsync());
+            var key = "sp" + Guid.NewGuid().ToString("N")[..8];
+            // As an upgraded database has it: written before the rule.
+            await using (var db = producer.App.Database.Context())
+            {
+                db.Routes.Add(new Route
+                {
+                    TenantId = ProducerApp.Tenant, Key = key, Match = """{"labels":{"env":"prod "}}""", Targets = [], DefinitionHash = "h",
+                    ManagedBy = ManagedBy.Api, UpdatedAt = Seed.Now,
+                });
+                await db.SaveChangesAsync(Ct);
+            }
+            // Reading it (the admin list) doesn't fail.
+            var listed = await admin.GetFromJsonAsync<List<RouteResponse>>($"{Url}/routes", Ct);
+            Assert.Equal("prod ", listed!.Single(r => r.Key == key).Match.GetProperty("labels").GetProperty("env").GetString());
+            // Writing the same definition is refused, naming the matcher.
+            var put = await admin.PutAsJsonAsync($"{Url}/routes/{key}", new PutRouteBody(JsonElement.Parse("""{"labels":{"env":"prod "}}"""), null, null), Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, put.StatusCode);
+            Assert.Contains("/match/labels/env", await put.Content.ReadAsStringAsync(Ct));
+            await Ok(admin.DeleteAsync($"{Url}/routes/{key}", Ct));
+        }
+
         private async Task<List<string>> NamedAsync(string route)
         {
             await using var db = producer.App.Database.Context();

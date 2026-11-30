@@ -50,8 +50,11 @@ namespace Juice.Notifications.Planning
         [GeneratedRegex(@"\(\?[imns]*x[imnsx]*(-[imnsx]*)?[:)]")]
         private static partial Regex FreeSpacing();
 
-        /// <summary>Parses a route's match, or reports what's wrong with it (JSON pointers under <c>/match</c>).</summary>
-        public static (RouteMatch? Match, IReadOnlyList<FieldError> Errors) Parse(JsonElement match)
+        /// <summary>
+        /// Parses a route's match, or reports what's wrong with it (JSON pointers under <c>/match</c>). <paramref name="refuseSpacedLiterals"/> is for
+        /// a write: a stored match from before the rule that has a literal with surrounding whitespace still parses and works when read.
+        /// </summary>
+        public static (RouteMatch? Match, IReadOnlyList<FieldError> Errors) Parse(JsonElement match, bool refuseSpacedLiterals = false)
         {
             var errors = new List<FieldError>();
             if (match.ValueKind != JsonValueKind.Object)
@@ -111,7 +114,7 @@ namespace Juice.Notifications.Planning
                             {
                                 errors.Add(new FieldError(at, $"A label matcher is a string of up to {MaxPatternLength} characters: value, =value, !=value, =~regex or in(a,b)."));
                             }
-                            else if (HasSpacedLiteral(label.Value.GetString()!))
+                            else if (refuseSpacedLiterals && HasSpacedLiteral(label.Value.GetString()!))
                             {
                                 errors.Add(new FieldError(at, Intake.RequestRules.SurroundingSpaceMessage));
                             }

@@ -483,7 +483,7 @@ namespace Juice.Notifications.People
             var errors = new List<FieldError>();
             var match = r.Match is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined } m ? m : JsonElement.Parse("{}");
             // jsonb can't hold a NUL or half a surrogate pair: refused here, as a route's match is, rather than failing the save.
-            var (parsed, matchErrors) = CanonicalJson.Unstorable(match, "/match") is { } unstorable ? (null, [unstorable]) : RouteMatch.Parse(match);
+            var (parsed, matchErrors) = CanonicalJson.Unstorable(match, "/match") is { } unstorable ? (null, [unstorable]) : RouteMatch.Parse(match, refuseSpacedLiterals: true);
             errors.AddRange(matchErrors);
             if (parsed?.ExactTypes?.FirstOrDefault(ServiceTypes.IsServiceType) is { } own)
             {
