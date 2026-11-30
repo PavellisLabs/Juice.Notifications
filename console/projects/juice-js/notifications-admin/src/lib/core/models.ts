@@ -97,6 +97,8 @@ export interface Target { key: string; address: string | null; addressRef: strin
 export interface Integration {
   key: string; channel: string; kind: string; settings: Record<string, unknown>; secretRef: string | null; priority: number; enabled: boolean;
   managedBy: ManagedBy; targets: Target[]; updatedAt: string;
+  /** M57: false when no provider installed in this deployment sends it (`reason`: "provider not installed"); an older API says nothing, read as available. */
+  available?: boolean; reason?: string | null;
 }
 
 /** What a route or a mute matches (design §6.3): type patterns, label matchers, a minimum priority. `{}` matches everything. */
