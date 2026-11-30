@@ -42,6 +42,9 @@ namespace Juice.Notifications.Hosting
         /// <see cref="NotificationsHosting.Inbox"/> is true; null (the default) leaves the pipeline as it was.
         /// </summary>
         public SignedInOptions? SignedIn { get; set; }
+
+        /// <summary>Embedded (M57): the admin pages the host offers, a subset of the embedded set; null is all of them. Validated by the embedded registration.</summary>
+        public IReadOnlyList<string>? AdminPages { get; set; }
     }
 
     /// <summary>How the pipeline is hosted: the centralized service, or embedded in a product's own host (phase-5-plan I57).</summary>
@@ -53,7 +56,8 @@ namespace Juice.Notifications.Hosting
     /// pipeline doesn't have.
     /// </summary>
     /// <remarks><see cref="Inbox"/>: an embedded host that opted in to the inbox (M54). Never true for the service, which has its own people.</remarks>
-    public sealed record NotificationsHosting(NotificationsMode Mode, Guid? EmbeddedTenantId, bool Inbox = false);
+    /// <remarks><see cref="AdminPages"/> (M57): the admin pages an embedded host chose, in menu order; null (the default, and always the service) is every page the mode has.</remarks>
+    public sealed record NotificationsHosting(NotificationsMode Mode, Guid? EmbeddedTenantId, bool Inbox = false, IReadOnlyList<string>? AdminPages = null);
 
     /// <summary>Warns at start when the dispatcher is in dry run (phase-5-plan I67): deliveries planned meanwhile are recorded, not sent.</summary>
     internal sealed class DryRunNotice(Microsoft.Extensions.Options.IOptions<Providers.DeliveryOptions> options, ILogger<DryRunNotice> logger) : IHostedService
@@ -89,7 +93,7 @@ namespace Juice.Notifications.Hosting
                 throw new InvalidOperationException("The signed-in inbox is for an embedded host: the service has its own people.");
             }
             services.AddSingleton(new NotificationsHosting(options.Mode, options.Mode == NotificationsMode.Embedded ? options.EmbeddedTenantId : null,
-                options.SignedIn is not null));
+                options.SignedIn is not null, options.Mode == NotificationsMode.Embedded ? options.AdminPages : null));
             services.AddDbContext<NotificationsDbContext>(database);
             services.TryAddSingleton(TimeProvider.System);
             services.AddSingleton(new DatabaseMigrator.Settings(configuration.GetSection(DatabaseOptions.Section).Get<DatabaseOptions>() ?? new DatabaseOptions()));

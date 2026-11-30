@@ -12,9 +12,9 @@ namespace Juice.Notifications.Api
     /// </summary>
     internal static class MuteEndpoints
     {
-        public static void MapMuteEndpoints(this IEndpointRouteBuilder tenant)
+        public static void MapMuteEndpoints(this IEndpointRouteBuilder tenant, Func<string, bool> has)
         {
-            var mutes = tenant.MapGroup("").WithTags("People").WithMetadata(new AdminPageMetadata(AdminPages.Mutes));
+            var mutes = tenant.PageGroup(has, AdminPages.Mutes).WithTags("People");
             mutes.MapGet("/mutes", async (Guid tenantId, bool? all, Guid? before, int? limit, PreferenceReader reader, CancellationToken ct)
                 => Results.Ok((await reader.MutesAsync(tenantId, null, all ?? false, before, limit ?? 50, ct)).Select(ToResponse)));
             mutes.MapPost("/mutes", (Guid tenantId, AddMuteBody body, HttpContext http, IMediator mediator, NotificationsDbContext db, CancellationToken ct)

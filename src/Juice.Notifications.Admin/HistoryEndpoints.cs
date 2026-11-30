@@ -13,9 +13,9 @@ namespace Juice.Notifications.Api
     /// </summary>
     internal static class HistoryEndpoints
     {
-        public static void MapHistoryEndpoints(this IEndpointRouteBuilder tenant)
+        public static void MapHistoryEndpoints(this IEndpointRouteBuilder tenant, Func<string, bool> has)
         {
-            var deliveries = tenant.MapGroup("/deliveries").WithTags("Delivery history").WithMetadata(new AdminPageMetadata(AdminPages.Deliveries));
+            var deliveries = tenant.PageGroup(has, AdminPages.Deliveries, "/deliveries").WithTags("Delivery history");
             deliveries.MapGet("", ListAsync).ProducerToo();
             deliveries.MapGet("/{id:guid}", GetAsync).ProducerToo();
             // Retry and replay are operating, not configuring (p5-d6: an Operator retries).

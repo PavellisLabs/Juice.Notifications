@@ -43,6 +43,13 @@ namespace Juice.Notifications.Embedded
         /// recorded with that role.
         /// </summary>
         public EmbeddedInboxOptions? Inbox { get; set; }
+
+        /// <summary>
+        /// The admin pages the host offers (M57), starting as every page an embedded host has (<c>AdminPages.Embedded</c>): remove the ones the host
+        /// doesn't want (a core-only host has no <c>escalation-policies</c>). Only those pages' endpoints are mapped and <c>/access</c> lists them. A
+        /// page the mode lacks (<c>subscribers</c>) or an empty list is refused at start.
+        /// </summary>
+        public List<string> AdminPages { get; } = [.. Api.Contracts.AdminPages.Embedded];
     }
 
     /// <summary>
@@ -110,6 +117,8 @@ namespace Juice.Notifications.Embedded
                 Mode = NotificationsMode.Embedded,
                 EmbeddedTenantId = options.TenantId,
                 SignedIn = options.Inbox is { } inbox ? new SignedInOptions([.. inbox.Roles], inbox.RoleTtl) : null,
+                // Null while the host has every page, as it was before the option.
+                AdminPages = Offered(options.AdminPages) is var offered && offered.SequenceEqual(Api.Contracts.AdminPages.Embedded) ? null : offered,
                 // After the migrator and the provisioning file, before the stages: a request can't be planned before its type exists.
                 BeforeStages = s => s.AddHostedService<EmbeddedApplicationProvisioner>(),
             });
@@ -124,9 +133,24 @@ namespace Juice.Notifications.Embedded
             return services;
         }
 
+        /// <summary>The chosen pages once each, in the mode's menu order (the host's order and repeats don't matter).</summary>
+        internal static IReadOnlyList<string> Offered(IEnumerable<string> chosen)
+        {
+            var set = chosen.ToHashSet(StringComparer.Ordinal);
+            return [.. Api.Contracts.AdminPages.Embedded.Where(set.Contains)];
+        }
+
         /// <summary>What is wrong with the options, or null.</summary>
         internal static string? Problem(NotificationsEmbeddedOptions o)
         {
+            if (o.AdminPages.Count == 0)
+            {
+                return "Embedded notifications: AdminPages names at least one page (leave the default to offer every embedded page).";
+            }
+            if (o.AdminPages.FirstOrDefault(p => !Api.Contracts.AdminPages.Embedded.Contains(p)) is { } lacking)
+            {
+                return $"Embedded notifications: AdminPages names '{lacking}', which an embedded host doesn't have (its pages are {string.Join(", ", Api.Contracts.AdminPages.Embedded)}).";
+            }
             if (string.IsNullOrWhiteSpace(o.ConnectionString))
             {
                 return "Embedded notifications: ConnectionString is required (the host's PostgreSQL).";

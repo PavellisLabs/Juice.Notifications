@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { Menus } from '@juice-js/core';
 import { goGuard, homeGuard, pageGuard, platformGuard, tenantGuard } from './core/guards';
+import { pageOffered } from './core/access.service';
 import { under } from './core/options';
 
 function page(path: string, title: string, load: Routes[number]['loadComponent'], id?: string): Routes[number] {
@@ -89,7 +90,18 @@ export function notificationsAdminMenus(basePath = '/', order = 1, pages?: reado
     ]),
     { id: 'settings', label: 'Settings', icon: 'settings', routerLink: goLink(basePath, 'settings') },
   ];
-  return keep(menus, pages).map((menu, index) => ({ ...menu, order: order + index }));
+  return keep(menus, pages).map((menu, index) => ({ ...follow(menu), order: order + index }));
+}
+
+/**
+ * Each item (and group, by its pages) shows only while the deployment offers its page, as the access read says: a host that narrowed its pages
+ * (M57, e.g. no escalation policies) needs no `pages` here. Before the first read every item shows.
+ */
+function follow(menu: Menus[number]): Menus[number] {
+  if (!menu.children?.length) return { ...menu, canDisplay: [() => pageOffered(menu.id)] };
+  const children = menu.children.map(follow);
+  const ids = menu.children.map(child => child.id);
+  return { ...menu, children, canDisplay: [() => ids.some(pageOffered)] };
 }
 
 /** The items whose id is in `pages` (all, without it); a group with none of its pages left goes, one with some links to its first left. */

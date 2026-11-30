@@ -77,7 +77,8 @@ namespace Juice.Notifications.Admin
                     "MapJuiceNotificationsAdmin needs an INotificationsAdminAccess: register who may administer the notifications (SingleTenantAdminAccess for one tenant).");
             }
             var hosting = services.GetRequiredService<NotificationsHosting>();
-            var pages = hosting.Mode == NotificationsMode.Embedded ? AdminPages.Embedded : AdminPages.Service;
+            // Embedded, the host may have narrowed the mode's pages (M57); a page left out has no route at all, so it answers 404 as any unmapped path.
+            var pages = hosting.Mode == NotificationsMode.Embedded ? hosting.AdminPages ?? AdminPages.Embedded : AdminPages.Service;
 
             var admin = prefix.Length == 0 ? app.MapGroup("") : app.MapGroup(prefix);
             admin.RequireAuthorization();
@@ -92,15 +93,28 @@ namespace Juice.Notifications.Admin
             var tenant = admin.MapGroup("/api/v1/tenants/{tenantId:guid}");
             tenant.AddEndpointFilter((context, next) => RightsAsync(context, next, hosting));
             bool Has(string page) => pages.Contains(page);
-            if (Has(AdminPages.Overview) || Has(AdminPages.Notifications) || Has(AdminPages.Correlations))
-            {
-                tenant.MapInvestigationEndpoints();
-            }
-            tenant.MapHistoryEndpoints();
-            tenant.MapCorrelationEndpoints();
-            tenant.MapConfigurationEndpoints(Has(AdminPages.Resolvers));
-            tenant.MapMuteEndpoints();
+            tenant.MapInvestigationEndpoints(Has);
+            tenant.MapHistoryEndpoints(Has);
+            tenant.MapCorrelationEndpoints(Has);
+            tenant.MapConfigurationEndpoints(Has);
+            tenant.MapMuteEndpoints(Has);
             return admin;
+        }
+
+        /// <summary>
+        /// A group for a page's routes: under <paramref name="parent"/> when the deployment has the page, otherwise under a builder nobody reads, so
+        /// the routes are declared as ever and none is mapped (the page answers 404 like any path that isn't there).
+        /// </summary>
+        internal static RouteGroupBuilder PageGroup(this IEndpointRouteBuilder parent, Func<string, bool> has, string page, string prefix = "")
+            => (has(page) ? parent : new UnmappedEndpoints(parent.ServiceProvider)).MapGroup(prefix).WithMetadata(new AdminPageMetadata(page));
+
+        private sealed class UnmappedEndpoints(IServiceProvider services) : IEndpointRouteBuilder
+        {
+            public IServiceProvider ServiceProvider => services;
+
+            public ICollection<EndpointDataSource> DataSources { get; } = [];
+
+            public IApplicationBuilder CreateApplicationBuilder() => throw new NotSupportedException("A page the host left out has no endpoints to build.");
         }
 
         /// <summary>The ambient message context a command needs (Juice): the service sets it per request; an embedded host doesn't.</summary>

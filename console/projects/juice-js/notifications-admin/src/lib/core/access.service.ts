@@ -83,6 +83,8 @@ export class AccessService {
       map(a => readAccess(a)),
       // Kept only while this is the current read: one dropped (try again) or overtaken (another user) never replaces a newer answer.
       tap(answer => {
+        // The pages the deployment offers (M57: an embedded host may have narrowed them), for the menu's items to follow.
+        offeredPages = answer.pages;
         if (this.reading?.access === access) {
           this.kept = { user, access: answer, until: Date.now() + (grants(answer) ? KEEP_GRANTING_MS : KEEP_NOTHING_MS) };
         }
@@ -131,6 +133,22 @@ export function readAccess(a: Partial<Access> | null | undefined): Access {
     id: t.id, name: t.name ?? null, rights: Array.isArray(t.rights) ? t.rights : ['read', 'operate', 'configure'] as const,
   }) satisfies AccessTenant);
   return { platformAdmin: !!a?.platformAdmin, allTenants: !!a?.allTenants, tenants, mode, pages };
+}
+
+/** The pages the last access read said the deployment offers; null before one (the menu then shows every item, the page guard still decides). */
+let offeredPages: readonly string[] | null = null;
+
+/**
+ * Whether the menu shows the page `id`: the deployment offers it as the last access read said (M57), every page before that read. The menu's
+ * items test this when juice-layout builds them, so a host whose menu is built after sign-in gets the host's own page list with no `pages` argument.
+ */
+export function pageOffered(id: string): boolean {
+  return offeredPages === null || offeredPages.includes(id);
+}
+
+/** Forgets the pages of the last read (tests, or a host switching deployments). */
+export function resetOfferedPages(): void {
+  offeredPages = null;
 }
 
 /** Whether the deployment has the admin page `page` (an id of {@link NOTIFICATIONS_ADMIN_PAGES}). */

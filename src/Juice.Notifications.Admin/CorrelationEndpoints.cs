@@ -13,11 +13,11 @@ namespace Juice.Notifications.Api
     /// </summary>
     internal static class CorrelationEndpoints
     {
-        public static void MapCorrelationEndpoints(this IEndpointRouteBuilder tenant)
+        public static void MapCorrelationEndpoints(this IEndpointRouteBuilder tenant, Func<string, bool> has)
         {
             // A producer's own correlation (no ?application=, through the service's hook), or the one an admin names: reading it is Read, acting on
             // it Configure (m44-architecture §11 Q6).
-            var correlations = tenant.MapGroup("/correlations").WithTags("Correlations").WithMetadata(new AdminPageMetadata(AdminPages.Correlations))
+            var correlations = tenant.PageGroup(has, AdminPages.Correlations, "/correlations").WithTags("Correlations")
                 .WithMetadata(new ProducerAlsoMetadata());
             correlations.MapGet("/{key}", async (Guid tenantId, string key, string? application, HttpContext http, ClaimsPrincipal user, Owners owners,
                 CorrelationLifecycle lifecycle, CancellationToken ct) =>

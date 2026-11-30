@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Juice.Notifications\Juice.Notifications.csproj" />
     <ProjectReference Include="..\Juice.Notifications.EF.PostgreSQL\Juice.Notifications.EF.PostgreSQL.csproj" />
+    <ProjectReference Include="..\Juice.Notifications.Api.Contracts\Juice.Notifications.Api.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>
