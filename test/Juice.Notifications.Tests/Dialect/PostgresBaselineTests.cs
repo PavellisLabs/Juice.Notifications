@@ -20,8 +20,8 @@ namespace Juice.Notifications.Tests.Dialect
         /// <summary>The SHA-256 of <c>IMigrator.GenerateScript()</c> at release 0.</summary>
         private const string MigrationScriptHash = "439793F3AE40A2129FE6E3CEE708378D114DCE02B422EB2EDECAE814EA7EBF1F";
 
-        /// <summary>The SHA-256 of the sorted registrations of the default embedded host at release 0 (without <c>INotificationsSql</c>, which is new).</summary>
-        private const string EmbeddedRegistrationsHash = "C7755D41DCEEB53C68A52A805FC9290F6D641283FE0CC38AE1452DF3C42ECF5E";
+        /// <summary>The SHA-256 of the sorted registrations of the default embedded host at release 0 (without <c>INotificationsSql</c>, which is new), type names without assembly versions (the same at 0.1.0 and 0.2.0).</summary>
+        private const string EmbeddedRegistrationsHash = "0417913CEBDF6D0E866C513C90DBD19FDCFF1DAA00075F5E8BA7E15619354013";
 
         private static NotificationsDbContext Context()
         {
@@ -29,6 +29,12 @@ namespace Juice.Notifications.Tests.Dialect
             NotificationsDbContext.Configure(options, "Host=model-only;Database=none");
             return new NotificationsDbContext(options.Options);
         }
+
+        /// <summary>A type's name without assembly versions: <c>FullName</c> of a generic type carries its arguments' assembly-qualified names,
+        /// so the hash would change with every package version.</summary>
+        private static string Name(Type type) => type.IsGenericType && !type.IsGenericTypeDefinition
+            ? $"{type.GetGenericTypeDefinition().FullName}[{string.Join(",", type.GetGenericArguments().Select(Name))}]"
+            : type.FullName ?? type.Name;
 
         private static string Sha256(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal))));
 
@@ -79,7 +85,7 @@ namespace Juice.Notifications.Tests.Dialect
                 o.ApplicationName = "The host";
             });
             var lines = services.Where(d => d.ServiceType.Name != "INotificationsSql").Select(d =>
-                $"{d.ServiceType.FullName}|{d.ImplementationType?.FullName ?? (d.ImplementationInstance is not null ? "instance:" + d.ImplementationInstance.GetType().FullName : "factory")}|{d.Lifetime}|{d.IsKeyedService}")
+                $"{Name(d.ServiceType)}|{(d.ImplementationType is { } t ? Name(t) : d.ImplementationInstance is not null ? "instance:" + Name(d.ImplementationInstance.GetType()) : "factory")}|{d.Lifetime}|{d.IsKeyedService}")
                 .Order(StringComparer.Ordinal).ToList();
             var hash = Sha256(string.Join("\n", lines));
             Assert.True(EmbeddedRegistrationsHash == hash, $"The embedded host's registrations changed ({lines.Count} of them). Their hash is {hash}.");
