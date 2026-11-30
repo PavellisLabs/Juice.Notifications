@@ -136,15 +136,15 @@ export function readAccess(a: Partial<Access> | null | undefined): Access {
   return { platformAdmin: !!a?.platformAdmin, allTenants: !!a?.allTenants, tenants, mode, pages };
 }
 
-/** The pages the last access read said the deployment offers; null before one (the menu then shows no gated item; the page guard still decides for a link). */
+/** The pages the last access read said the deployment offers; null before one (the menu then shows what the host's `pages` left in it; the page guard still decides for a link). */
 let offeredPages: readonly string[] | null = null;
 
 /**
- * Whether the menu shows the page `id`: the deployment offers it as the last access read said (M57), none before that read. The menu's
+ * Whether the menu shows the page `id`: the deployment offers it as the last access read said (M57), every item before that read (juice-layout evaluates the menu once, possibly before it). The menu's
  * items test this when juice-layout builds them, so a host whose menu is built after sign-in gets the host's own page list with no `pages` argument.
  */
 export function pageOffered(id: string): boolean {
-  return offeredPages !== null && offeredPages.includes(id);
+  return offeredPages === null || offeredPages.includes(id);
 }
 
 /** Forgets the pages of the last read (tests, or a host switching deployments). */
