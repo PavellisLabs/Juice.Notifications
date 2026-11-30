@@ -28,7 +28,7 @@ namespace Juice.Notifications.Api.Contracts
     public sealed record ResolverKindResponse(string Kind, IReadOnlyList<string> Handles);
 
     public sealed record IntegrationResponse(string Key, string Channel, string Kind, JsonElement Settings, string? SecretRef, int Priority, bool Enabled,
-        string ManagedBy, IReadOnlyList<TargetResponse> Targets, DateTimeOffset UpdatedAt);
+        string ManagedBy, IReadOnlyList<TargetResponse> Targets, DateTimeOffset UpdatedAt, bool Available = true, string? Reason = null);
 
     public sealed record TargetResponse(string Key, string? Address, string? AddressRef, bool Enabled, string ManagedBy, DateTimeOffset UpdatedAt);
 

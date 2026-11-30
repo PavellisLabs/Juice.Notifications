@@ -30,6 +30,22 @@ namespace Juice.Notifications
         /// its deliveries back off without failing a step, so they are never due for long.
         /// </summary>
         public SendHealth Sends { get; init; } = new();
+
+        /// <summary>
+        /// The enabled integrations no installed provider sends through (M57): a core-only host that provisions the integrations of the providers
+        /// it doesn't install. A warning for the host's readiness, never a reason to be unready: nothing is wrong with the pipeline.
+        /// </summary>
+        public IntegrationGap IntegrationsWithoutProvider { get; init; } = new();
+    }
+
+    /// <summary>The enabled integrations without a provider: how many, and the first <see cref="MaxKeys"/> keys (distinct, in order).</summary>
+    public sealed record IntegrationGap
+    {
+        public int Count { get; init; }
+
+        public IReadOnlyList<string> Keys { get; init; } = [];
+
+        public const int MaxKeys = 20;
     }
 
     /// <summary>One stage's health: what this replica saw of it, and what the database says across replicas.</summary>

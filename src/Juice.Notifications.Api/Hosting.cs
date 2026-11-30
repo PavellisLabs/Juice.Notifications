@@ -139,7 +139,7 @@ namespace Juice.Notifications.Api
             services.AddNotificationsAudit(configuration);
             services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
                 context.ProblemDetails.Extensions["traceId"] = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? context.HttpContext.TraceIdentifier);
-            services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+            services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]).AddCheck<ProviderHealthCheck>("providers", tags: ["ready"]);
             return services;
         }
 
@@ -245,6 +245,20 @@ namespace Juice.Notifications.Api
             app.MapDisplayGroupEndpoints();
             app.MapCallbackEndpoints();
             return app;
+        }
+    }
+
+    /// <summary>
+    /// M57: enabled integrations no installed provider sends through are a warning (degraded, which <c>/health/ready</c> still answers 200 to),
+    /// never unready: the pipeline is fine, and the integrations' deliveries fail with their reason.
+    /// </summary>
+    internal sealed class ProviderHealthCheck(NotificationsDbContext db, IEnumerable<INotificationProvider> providers) : IHealthCheck
+    {
+        public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        {
+            var gap = await Configuration.IntegrationGaps.ReadAsync(db, providers, cancellationToken);
+            return gap.Count == 0 ? HealthCheckResult.Healthy()
+                : HealthCheckResult.Degraded($"{gap.Count} enabled integration(s) have no provider installed: {string.Join(", ", gap.Keys)}");
         }
     }
 

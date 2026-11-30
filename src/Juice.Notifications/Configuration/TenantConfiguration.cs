@@ -15,8 +15,12 @@ namespace Juice.Notifications.Configuration
     // destinations), routes (which notifications reach which targets) and the outbound allowlist. Rows provisioned from configuration
     // (ManagedBy = config) are refused here (phase-1-plan I12).
 
+    /// <remarks>
+    /// <see cref="Available"/> (M57): whether a provider installed here sends this channel through this kind, computed when read, so installing it
+    /// later needs no data change. When it doesn't, <see cref="Reason"/> says <see cref="ConfigurationRules.ProviderNotInstalled"/>.
+    /// </remarks>
     public sealed record IntegrationView(string Key, string Channel, string Kind, JsonElement Settings, string? SecretRef, int Priority, bool Enabled,
-        string ManagedBy, IReadOnlyList<TargetView> Targets, DateTimeOffset UpdatedAt);
+        string ManagedBy, IReadOnlyList<TargetView> Targets, DateTimeOffset UpdatedAt, bool Available = true, string? Reason = null);
 
     public sealed record TargetView(string Key, string? Address, string? AddressRef, bool Enabled, string ManagedBy, DateTimeOffset UpdatedAt);
 
@@ -109,6 +113,16 @@ namespace Juice.Notifications.Configuration
     {
         [GeneratedRegex(@"^[a-z][a-z0-9-]{0,62}\z")]
         public static partial Regex Key();
+
+        /// <summary>Why an integration can't send here (M57): no provider installed in this deployment sends its channel through its kind.</summary>
+        public const string ProviderNotInstalled = "provider not installed";
+
+        /// <summary>
+        /// Whether no installed provider sends <paramref name="channel"/> at all, so an integration for it is waiting for a package this deployment
+        /// doesn't have (Slack on a core-only host). A channel some provider sends, with a kind none does, is a mistake, not a missing package.
+        /// </summary>
+        internal static bool NoProviderForChannel(IEnumerable<INotificationProvider> providers, string? channel)
+            => channel is not null && Key().IsMatch(channel) && !providers.Any(p => p.Channel == channel);
 
         /// <summary>
         /// A secret is named, never stored (design D15), and through the API only within the deployment's limits: an environment variable with
@@ -297,6 +311,13 @@ namespace Juice.Notifications.Configuration
         /// <summary>Whether the provider of this channel and kind sends the integration's secret with what goes to a target (it signs).</summary>
         internal bool Signs(string? channel, string? kind) => providers.FirstOrDefault(p => p.Channel == channel && p.Kind == kind) is { RequiresSecret: true };
 
+        /// <summary>A waiting integration's target address: a URL in its normal form, anything else as written; null when empty or too long for the column.</summary>
+        private static string? WaitingAddress(string address)
+            => address.Trim() is { Length: > 0 and <= 2000 } given ? ConfigurationRules.Address(Channels.Webhook, given) ?? given : null;
+
+        /// <summary>Whether no installed provider sends this channel through this kind (the integration reads as unavailable).</summary>
+        internal bool ProviderMissing(string channel, string kind) => ConfigurationQueries.NoProvider(providers, channel, kind);
+
         private static Outcome<T> ConfigManaged<T>(string what)
             => Outcome<T>.Conflict(ErrorCodes.ManagedByConfiguration, $"The {what} comes from the deployment's configuration; change it there.");
 
@@ -368,7 +389,14 @@ namespace Juice.Notifications.Configuration
             var secretRef = r.Provisioned ? r.SecretRef : sentSecret ?? existing?.SecretRef;
             var channel = r.Channel ?? existing?.Channel;
             var errors = new List<FieldError>();
-            if (channel is null || channels.Find(channel) is null)
+            var kind = r.Kind ?? existing?.Kind;
+            var provider = providers.FirstOrDefault(p => p.Channel == channel && p.Kind == kind);
+            // M57: a provider this deployment doesn't have (Slack on a core-only host) is no mistake in what the file or an earlier admin already
+            // holds: the row is kept and reads as unavailable. A new row from the API is still refused, and so is a channel some provider does send
+            // with a kind none does (a typo).
+            var waiting = provider is null && ConfigurationRules.NoProviderForChannel(providers, channel) && kind is not null && ConfigurationRules.Key().IsMatch(kind);
+            var providerLess = waiting && r.Provisioned || provider is null && existing is not null && !r.Provisioned;
+            if (channel is null || channels.Find(channel) is null && !providerLess)
             {
                 errors.Add(new FieldError("/channel", "The channel is one of the registered channels."));
             }
@@ -379,13 +407,6 @@ namespace Juice.Notifications.Configuration
             else if (existing is not null && existing.Channel != channel)
             {
                 errors.Add(new FieldError("/channel", $"An integration's channel is fixed: {r.Key} is {existing.Channel}. Create another integration."));
-            }
-            var kind = r.Kind ?? existing?.Kind;
-            var provider = providers.FirstOrDefault(p => p.Channel == channel && p.Kind == kind);
-            if (channel is not null && provider is null)
-            {
-                var kinds = providers.Where(p => p.Channel == channel).Select(p => p.Kind).Order().ToList();
-                errors.Add(new FieldError("/kind", kinds.Count > 0 ? $"The {channel} channel's providers are: {string.Join(", ", kinds)}." : $"No provider sends {channel}."));
             }
             // Unstorable first, whatever the kind: everything after reads the strings, and reading half a surrogate pair throws.
             var unstorable = r.Settings is { } sent ? CanonicalJson.Unstorable(sent, "/settings") : null;
@@ -409,6 +430,20 @@ namespace Juice.Notifications.Configuration
             // Everything as stored but enabled: false. Always allowed through the API, so sends can be stopped whatever the row holds.
             var disablesOnly = !r.Provisioned && existing is not null && !enabled && channel == existing.Channel && kind == existing.Kind && sameSettings
                 && secretRef == existing.SecretRef && priority == existing.Priority;
+            if (channel is not null && provider is null)
+            {
+                // Provisioned and waiting for a package: kept. An existing row through the API whose provider is gone: only enabled may change.
+                var enabledOnly = existing is not null && !r.Provisioned && channel == existing.Channel && kind == existing.Kind && sameSettings
+                    && secretRef == existing.SecretRef && priority == existing.Priority;
+                if (!(waiting && r.Provisioned) && !enabledOnly)
+                {
+                    var kinds = providers.Where(p => p.Channel == channel).Select(p => p.Kind).Order().ToList();
+                    var said = kinds.Count > 0 ? $"The {channel} channel's providers are: {string.Join(", ", kinds)}." : $"No provider sends {channel}.";
+                    errors.Add(new FieldError("/kind", existing is not null && !r.Provisioned
+                        ? $"{ConfigurationRules.ProviderNotInstalled}: nothing here sends {channel} through '{kind}', so only enabled can change until it is installed. " + said
+                        : said));
+                }
+            }
             if (!ConfigurationRules.IsSecretRef(sentSecret, delivery.Value, Caller(r.ManagedBy)))
             {
                 errors.Add(new FieldError("/secretRef", ConfigurationRules.SecretRefRule("A secret", delivery.Value, Caller(r.ManagedBy))));
@@ -460,7 +495,7 @@ namespace Juice.Notifications.Configuration
                 existing.UpdatedAt = now;
                 existing.DefinitionHash = hash;
             }
-            return Outcome<IntegrationView>.Ok(await ConfigurationQueries.IntegrationAsync(db, existing, ct));
+            return Outcome<IntegrationView>.Ok(await ConfigurationQueries.IntegrationAsync(db, existing, providers, ct));
         }
 
         public async ValueTask<Outcome<bool>> Handle(DeleteIntegration r, CancellationToken ct)
@@ -532,7 +567,12 @@ namespace Juice.Notifications.Configuration
             }
             string? address = null;
             var own = providers.FirstOrDefault(p => p.Channel == integration.Channel && p.Kind == integration.Kind) as ITargetAddresses;
-            if (r.Address is not null && (address = own is not null ? own.NormalizeTarget(r.Address) : ConfigurationRules.Address(integration.Channel, r.Address)) is null)
+            // M57: the file's targets of an integration whose provider isn't installed can't be checked by it: a URL is kept in its normal form,
+            // anything else as written, to be sent through once the provider is there. Through the API such a target is still refused.
+            var waiting = r.Provisioned && r.Address is not null && !providers.Any(p => p.Channel == integration.Channel && p.Kind == integration.Kind)
+                && ConfigurationRules.NoProviderForChannel(providers, integration.Channel);
+            if (r.Address is not null && (address = waiting ? WaitingAddress(r.Address)
+                : own is not null ? own.NormalizeTarget(r.Address) : ConfigurationRules.Address(integration.Channel, r.Address)) is null)
             {
                 return Invalid<TargetView>(new FieldError("/address", own?.TargetRule ?? (integration.Channel == Channels.Email
                     ? "The address is a bare email address." : "The address is an absolute http or https URL without credentials.")));
@@ -827,14 +867,22 @@ namespace Juice.Notifications.Configuration
 
     public static partial class ConfigurationQueries
     {
-        internal static async Task<IntegrationView> IntegrationAsync(NotificationsDbContext db, Integration i, CancellationToken ct)
+        internal static async Task<IntegrationView> IntegrationAsync(NotificationsDbContext db, Integration i, IEnumerable<INotificationProvider> providers, CancellationToken ct)
         {
             var targets = await db.IntegrationTargets.AsNoTracking().Where(t => t.TenantId == i.TenantId && t.IntegrationId == i.Id).OrderBy(t => t.Key).ToListAsync(ct);
-            return View(i, targets);
+            return View(i, targets, providers);
         }
 
-        internal static IntegrationView View(Integration i, IEnumerable<IntegrationTarget> targets)
-            => new(i.Key, i.Channel, i.Kind, JsonElement.Parse(i.Settings), i.SecretRef, i.Priority, i.Enabled, i.ManagedBy, targets.Select(Target).ToList(), i.UpdatedAt);
+        /// <summary>Whether no installed provider sends the channel through the kind. The inbox is the core's own, always there.</summary>
+        internal static bool NoProvider(IEnumerable<INotificationProvider> providers, string channel, string kind)
+            => channel != Channels.Inbox && !providers.Any(p => p.Channel == channel && p.Kind == kind);
+
+        internal static IntegrationView View(Integration i, IEnumerable<IntegrationTarget> targets, IEnumerable<INotificationProvider> providers)
+        {
+            var missing = NoProvider(providers, i.Channel, i.Kind);
+            return new(i.Key, i.Channel, i.Kind, JsonElement.Parse(i.Settings), i.SecretRef, i.Priority, i.Enabled, i.ManagedBy, targets.Select(Target).ToList(), i.UpdatedAt,
+                !missing, missing ? ConfigurationRules.ProviderNotInstalled : null);
+        }
 
         internal static TargetView Target(IntegrationTarget t) => new(t.Key, t.Address, t.AddressRef, t.Enabled, t.ManagedBy, t.UpdatedAt);
 
@@ -844,13 +892,13 @@ namespace Juice.Notifications.Configuration
     }
 
     /// <summary>Reads a tenant's configuration, outside any command.</summary>
-    public sealed partial class ConfigurationReader(NotificationsDbContext db)
+    public sealed partial class ConfigurationReader(NotificationsDbContext db, IEnumerable<INotificationProvider> providers)
     {
         public async Task<IReadOnlyList<IntegrationView>> IntegrationsAsync(Guid tenantId, CancellationToken ct)
         {
             var integrations = await db.Integrations.AsNoTracking().Where(i => i.TenantId == tenantId).OrderBy(i => i.Key).ToListAsync(ct);
             var targets = (await db.IntegrationTargets.AsNoTracking().Where(t => t.TenantId == tenantId).OrderBy(t => t.Key).ToListAsync(ct)).ToLookup(t => t.IntegrationId);
-            return integrations.Select(i => ConfigurationQueries.View(i, targets[i.Id])).ToList();
+            return integrations.Select(i => ConfigurationQueries.View(i, targets[i.Id], providers)).ToList();
         }
 
         public async Task<IReadOnlyList<RouteView>> RoutesAsync(Guid tenantId, CancellationToken ct)

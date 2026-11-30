@@ -268,8 +268,15 @@ namespace Juice.Notifications.Configuration
             var integrations = definition.Integrations ?? [];
             foreach (var (key, i) in integrations)
             {
-                await Put($"integration '{key}'", handlers.Handle(new PutIntegration(tenantId, key, i.Channel, i.Kind,
-                    i.Settings ?? JsonElement.Parse("{}"), i.SecretRef, i.Priority ?? 0, i.Enabled ?? true) { ManagedBy = ManagedBy.Configuration }, ct));
+                if (await Put($"integration '{key}'", handlers.Handle(new PutIntegration(tenantId, key, i.Channel, i.Kind,
+                    i.Settings ?? JsonElement.Parse("{}"), i.SecretRef, i.Priority ?? 0, i.Enabled ?? true) { ManagedBy = ManagedBy.Configuration }, ct)) is { } kept
+                    && handlers.ProviderMissing(kept.Channel, kept.Kind))
+                {
+                    // M57: kept, not refused: a core-only host lists the integrations of the packages it doesn't install. It sends nothing, says so
+                    // when read (available: false) and in readiness, and its deliveries fail with the reason.
+                    logger?.LogWarning("Provisioning keeps integration '{Key}' of tenant {Tenant}, but {Reason}: nothing sends {Channel} through '{Kind}' here, "
+                        + "so it is unavailable until the provider is installed", key, tenantId, ConfigurationRules.ProviderNotInstalled, kept.Channel, kept.Kind);
+                }
             }
             var targetKeys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (integrationKey, i) in integrations)

@@ -38,7 +38,7 @@ namespace Juice.Notifications.Stages
     /// A row that fails every step moves its next_at ahead, so it is never due for long: <see cref="StageHealth.Failing"/> is what shows it.
     /// </summary>
     internal sealed class NotificationsPipelineHealth(NotificationsDbContext db, StagePasses passes, StagesRunning running, TimeProvider clock,
-        Microsoft.Extensions.Options.IOptions<Providers.DeliveryOptions>? delivery = null)
+        Microsoft.Extensions.Options.IOptions<Providers.DeliveryOptions>? delivery = null, IEnumerable<INotificationProvider>? providers = null)
         : INotificationsPipelineHealth
     {
         public async ValueTask<PipelineHealth> ReadAsync(CancellationToken cancellationToken = default)
@@ -58,8 +58,10 @@ namespace Juice.Notifications.Stages
                 Stages = stages,
                 OldestDueAny = stages.Values.Max(s => s.OldestDue),
                 Sends = await SendsAsync(now, cancellationToken),
+                IntegrationsWithoutProvider = providers is null ? new IntegrationGap() : await Configuration.IntegrationGaps.ReadAsync(db, providers, cancellationToken),
             };
         }
+
 
         private static readonly AttemptOutcome[] Succeeded = [AttemptOutcome.Delivered, AttemptOutcome.Accepted];
         private static readonly AttemptOutcome[] Failed = [AttemptOutcome.RetryableFailure, AttemptOutcome.PermanentFailure, AttemptOutcome.Unknown];
