@@ -63,6 +63,29 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         [Fact]
+        public async Task NotMigrated_ProvisioningSaysSo_NothingProvisioned()
+        {
+            LocalStack.RequireSqlServer();
+            const string own = "0193f0aa-0000-7000-8000-0000000e0b01";
+            var file = $$"""
+                { "tenants": { "{{own}}": {
+                    "integrations": { "own": { "channel": "webhook", "kind": "webhook", "secretRef": "{{TestHooks.SecretRef}}",
+                                               "targets": { "own-t": { "address": "https://hooks.example.com/own" } } } },
+                    "routes": { "own": { "match": { "type": "host.*" }, "targets": ["own-t"] } }
+                } } }
+                """;
+            var failed = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => EmbeddedHost.StartAsync(_database.ConnectionString, runStages: false, provisioning: file, migrate: false));
+            // Said in words, not as a missing table, and nothing was created.
+            Assert.Contains("isn't migrated", failed.Message);
+            Assert.Contains("Database:Migrate", failed.Message);
+            await using var connection = new SqlConnection(_database.ConnectionString);
+            await connection.OpenAsync(Ct);
+            await using var command = new SqlCommand("SELECT COUNT(*) FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id WHERE s.name = 'notifications'", connection);
+            Assert.Equal(0, (int)(await command.ExecuteScalarAsync(Ct))!);
+        }
+
+        [Fact]
         public async Task Embedded_SqlServer_MigratesAfterHost_OwnHistoryTable()
         {
             LocalStack.RequireSqlServer();

@@ -88,6 +88,28 @@ namespace Juice.Notifications.IntegrationTests
         }
     }
 
+    /// <summary>A step that reaches for a database that is down: the connection fails, as a step does when the server goes away mid-pass.</summary>
+    public sealed class DbDownStage : IStage<Notification>
+    {
+        public string Name => "dbdown";
+
+        public async Task ExecuteAsync(StageContext context, Notification row, CancellationToken ct)
+        {
+            if (LocalStack.IsSqlServer)
+            {
+                await using var connection = new Microsoft.Data.SqlClient.SqlConnection("Server=127.0.0.1,1;Database=none;User Id=x;Password=x;Connect Timeout=3");
+                await connection.OpenAsync(ct);
+            }
+            else
+            {
+                await using var connection = new Npgsql.NpgsqlConnection("Host=127.0.0.1;Port=1;Database=none;Username=x;Password=x;Timeout=3");
+                await connection.OpenAsync(ct);
+            }
+        }
+
+        public void GiveUp(StageContext context, Notification row, string error) => context.Done(row, null);
+    }
+
     /// <summary>Faults for named workers: a pause before persisting, or something to do right after a claim.</summary>
     public sealed class ScriptedFaults : IStageFaults
     {
@@ -153,6 +175,7 @@ namespace Juice.Notifications.IntegrationTests
             services.AddStage<Notification, ChildStage>(Options, runWorkers: false);
             services.AddStage<Notification, ForgetfulStage>(Options, runWorkers: false);
             services.AddStage<Notification, FailingStage>(Options, runWorkers: false);
+            services.AddStage<Notification, DbDownStage>(Options, runWorkers: false);
             _services = services.BuildServiceProvider();
         }
 
@@ -313,6 +336,25 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         /// <summary>A step that always throws backs off (counted, not due at once) and is given up at the limit, visible as failed.</summary>
+        [Fact]
+        public async Task DatabaseDown_StageBacksOff_AsConnectionFailure_NotStepFailure()
+        {
+            LocalStack.RequireAvailable();
+            var ids = await DueAsync(1);
+            var options = new StageOptions { Batch = 20, Lease = TimeSpan.FromSeconds(30), MaxStepFailures = 3, FailureBackoff = TimeSpan.FromSeconds(10) };
+            var runner = Runner<DbDownStage>();
+
+            // As often as it likes: the database being away is not the row's fault, so it is never given up, and never counted.
+            for (var round = 0; round < 5; round++)
+            {
+                Assert.Equal(1, (await runner.RunOnceAsync("w", options, Ct)).Failed);
+                Assert.Equal(0, (await runner.RunOnceAsync("w", options, Ct)).Claimed); // backing off by the base delay, not due at once
+                var row = Assert.Single(await RowsAsync(ids));
+                Assert.Equal((0, NotificationState.Planning, (string?)null, (DateTimeOffset?)_clock.GetUtcNow().AddSeconds(10)), (row.StepFailures, row.State, row.ClaimedBy, row.NextAt));
+                _clock.Advance(TimeSpan.FromSeconds(10));
+            }
+        }
+
         [Fact]
         public async Task A_poison_row_backs_off_and_is_given_up_at_the_limit()
         {
