@@ -32,9 +32,8 @@ namespace Juice.Notifications.Data.SqlServer
         public string Name => "SqlServer";
 
         public void Configure(DbContextOptionsBuilder options, string connectionString, string? migrationsAssembly = null)
-            // MARS: the pipeline reads a result while it writes on the same connection (a stage's save under a streamed query), as it does on Npgsql.
-            => Apply(options.UseSqlServer(new SqlConnectionStringBuilder(connectionString) { MultipleActiveResultSets = true }.ConnectionString,
-                sql => Sql(sql, migrationsAssembly)));
+            // No MARS (MultipleActiveResultSets): the full suite runs without it, it makes no storm faster, and with it EF can't use savepoints.
+            => Apply(options.UseSqlServer(connectionString, sql => Sql(sql, migrationsAssembly)));
 
         public void Configure(DbContextOptionsBuilder options, DbConnection hostConnection, string? migrationsAssembly = null)
         {
@@ -122,16 +121,21 @@ namespace Juice.Notifications.Data.SqlServer
                     }
                 }
             }
-            catch (Exception ex) when (ex is DbException && !cancellationToken.IsCancellationRequested)
+            catch (SqlException ex) when (ex.Number == 4060 && !cancellationToken.IsCancellationRequested)
             {
-                // The database isn't reachable (or doesn't exist yet: the migration makes it): the stages back off and try again, and the check
-                // is made the next time the host starts.
-                logger.LogWarning(ex, "The READ_COMMITTED_SNAPSHOT check couldn't reach the database; it is skipped");
+                // The database isn't there yet: the migration makes it, and checks the option before it makes anything else.
+                logger.LogInformation("The database doesn't exist yet; READ_COMMITTED_SNAPSHOT is checked by its migration");
                 return;
             }
-            if (on == false)
+            catch (Exception ex) when (ex is DbException && !cancellationToken.IsCancellationRequested)
             {
-                throw new InvalidOperationException(string.Format(Message, database));
+                // Fail fast (owner decision 4): a database whose option can't be read isn't one to start on.
+                throw new InvalidOperationException("The READ_COMMITTED_SNAPSHOT setting of the notifications database couldn't be read, so the host doesn't start: "
+                    + ex.Message, ex);
+            }
+            if (on != true)
+            {
+                throw new InvalidOperationException(string.Format(Message, database ?? "(unknown)"));
             }
         }
 

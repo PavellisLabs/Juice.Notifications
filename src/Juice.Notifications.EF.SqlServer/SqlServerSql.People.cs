@@ -64,7 +64,7 @@ namespace Juice.Notifications.Data.SqlServer
         public Task<int> ApplicationEnsureAsync(NotificationsDbContext db, Guid id, string key, string name, string clientId, DateTimeOffset now, CancellationToken ct)
             => ExecuteAsync(db, InsertUnless("applications", "id, [key], name, client_id, broker_user, enabled, created_at, updated_at",
                 "@id, @key, @name, @client_id, NULL, 1, @now, @now",
-                "[key] = @key OR client_id = @client_id"),
+                "[key] = @key OR client_id = @client_id OR id = @id"), // any unique key, as PostgreSQL's bare ON CONFLICT DO NOTHING
                 [Id("id", id), Text("key", key), Text("name", name), Text("client_id", clientId), Time("now", now)], ct);
 
         public Task<int> ApplicationRenameAsync(NotificationsDbContext db, string key, string clientId, string name, DateTimeOffset now, CancellationToken ct)
@@ -110,7 +110,7 @@ namespace Juice.Notifications.Data.SqlServer
             // One statement, so no one sees the roles half changed: the person's rows are the target, and a row the list no longer names goes (an empty
             // list still removes every role). The list's order is the order the upserts go in, so two sign-ins of one person can't deadlock.
             => ExecuteAsync(db, $"""
-                WITH mine AS (SELECT * FROM notifications.subscriber_roles WHERE tenant_id = @tenant AND subscriber_id = @subscriber)
+                WITH mine AS (SELECT * FROM notifications.subscriber_roles WITH (HOLDLOCK) WHERE tenant_id = @tenant AND subscriber_id = @subscriber)
                 MERGE mine AS r
                 USING (SELECT j.value {Cs} AS [role] FROM OPENJSON(@roles) AS j) AS s ON r.[role] = s.[role]
                 WHEN MATCHED THEN UPDATE SET seen_at = @now
