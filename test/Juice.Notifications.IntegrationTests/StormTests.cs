@@ -154,6 +154,7 @@ namespace Juice.Notifications.IntegrationTests
             string? gaveUp = null;
             var lastPending = int.MaxValue;
             var lastPlanned = 0;
+            var (windowStart, plannedAtWindowStart) = (clock.Elapsed, 0);
             while (true)
             {
                 await using var db = App.Database.Context();
@@ -175,6 +176,18 @@ namespace Juice.Notifications.IntegrationTests
                     lastProgress = clock.Elapsed;
                 }
                 lastPlanned = plannedNow;
+                // And a floor under it: planning that crawls still "progresses", so a window of 20 s must plan at least 40 (2 a second; a healthy run
+                // does 20 a second or more on either database), or it is a stall in speed, with the same dump.
+                if (plannedNow < 1000 && clock.Elapsed - windowStart >= TimeSpan.FromSeconds(20))
+                {
+                    if (plannedNow - plannedAtWindowStart < 40)
+                    {
+                        gaveUp = $"Planning crawled: {plannedNow - plannedAtWindowStart} notifications planned in the last {(clock.Elapsed - windowStart).TotalSeconds:F0} s "
+                            + $"(floor 40), {plannedNow} of 1000 so far.\n" + await DiagnoseAsync(type);
+                        break;
+                    }
+                    (windowStart, plannedAtWindowStart) = (clock.Elapsed, plannedNow);
+                }
                 seen = (carriedNow, acceptedNow);
                 // Every item of both routes is in and accepted: only now the heavier check (nothing still pending).
                 if (carriedNow == 2000 && acceptedNow == 2000)
