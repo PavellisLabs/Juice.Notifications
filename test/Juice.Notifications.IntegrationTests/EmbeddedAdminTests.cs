@@ -106,7 +106,7 @@ namespace Juice.Notifications.IntegrationTests
         /// with <c>X-Host-Transaction: rollback</c>, a transaction of the host's own open around it and rolled back after (a unit-of-work host).
         /// </summary>
         private async Task<WebApplication> HostAsync(bool everywhere = false, bool runStages = false, Action<NotificationsEmbeddedOptions>? configure = null,
-            string? provisioning = null)
+            string? provisioning = null, Action<IServiceCollection>? services = null)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
@@ -129,6 +129,7 @@ namespace Juice.Notifications.IntegrationTests
             }
             Embedded(builder.Services, _database.ConnectionString, runStages, configure, provisioningPath);
             builder.Services.AddJuiceNotificationsAdmin();
+            services?.Invoke(builder.Services);
             if (everywhere)
             {
                 builder.Services.AddScoped<INotificationsAdminAccess, EverywhereAccess>();
@@ -429,9 +430,12 @@ namespace Juice.Notifications.IntegrationTests
 
         // ─── M57 N3: an integration whose provider isn't installed (this host sends webhook and email only: no chat providers) ───
 
-        private static string SlackFile(bool route = false) => $$"""
+        /// <summary>A core-only host that lists the channels it doesn't install (Observability's D3 sets these).</summary>
+        private static void ChatOptional(NotificationsEmbeddedOptions o) => o.OptionalChannels.AddRange(["slack", "teams"]);
+
+        private static string SlackFile(bool route = false, string channel = "slack", string target = $"\"addressRef\": \"{TestHooks.SecretRef}\"") => $$"""
             { "tenants": { "{{Tenant}}": {
-                "integrations": { "chat": { "channel": "slack", "kind": "slack-webhook", "targets": { "alerts": { "address": "https://hooks.slack.com/services/T/B/x" } } } }
+                "integrations": { "chat": { "channel": "{{channel}}", "kind": "slack-webhook", "targets": { "alerts": { {{target}} } } } }
                 {{(route ? ""","routes": { "all": { "match": { "type": "adminhost.*" }, "targets": ["alerts"] } }""" : "")}}
             } } }
             """;
@@ -446,7 +450,7 @@ namespace Juice.Notifications.IntegrationTests
         public async Task Provisioning_IntegrationWithoutProvider_KeptAndReportedDisabled_StartSucceeds()
         {
             LocalStack.RequireAvailable();
-            await using var app = await HostAsync(provisioning: SlackFile());
+            await using var app = await HostAsync(configure: ChatOptional, provisioning: SlackFile());
             using var admin = Client(app, "Admin");
             var chat = await IntegrationAsync(admin, "chat");
             Assert.False(chat.GetProperty("available").GetBoolean());
@@ -456,6 +460,66 @@ namespace Juice.Notifications.IntegrationTests
             // An integration whose provider is installed says so.
             await OkAsync(admin.PutAsJsonAsync($"{Api}/integrations/hooks", new PutIntegrationBody("webhook", "webhook", null, TestHooks.SecretRef, null, null), Ct));
             Assert.True((await IntegrationAsync(admin, "hooks")).GetProperty("available").GetBoolean());
+        }
+
+        /// <summary>M57 review: a channel nothing sends is tolerated only when the host lists it; a typo (<c>emial</c>) and an unlisted package stop start.</summary>
+        [Fact]
+        public async Task Provisioning_UnregisteredChannel_RefusedByDefault_ToleratedOnlyWhenListed()
+        {
+            LocalStack.RequireAvailable();
+            foreach (var channel in new[] { "emial", "slack" })
+            {
+                var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => HostAsync(provisioning: SlackFile(channel: channel)));
+                Assert.Contains("integration 'chat'", ex.Message);
+            }
+            // Listed: slack waits; a typo still doesn't, even beside it.
+            await (await HostAsync(configure: ChatOptional, provisioning: SlackFile())).DisposeAsync();
+            var typo = await Assert.ThrowsAsync<InvalidOperationException>(() => HostAsync(configure: ChatOptional, provisioning: SlackFile(channel: "emial")));
+            Assert.Contains("integration 'chat'", typo.Message);
+        }
+
+        /// <summary>
+        /// M57 review: a target kept while its provider wasn't installed is checked by the provider when it is, at send time, whatever started the
+        /// host: three starts (core-only keeps it; the host adds the chat package without the file; it sends) never reach the unchecked address.
+        /// </summary>
+        [Fact]
+        public async Task Delivery_ToAWaitingTarget_AfterTheProviderIsInstalled_FailsPolicy_NotSent()
+        {
+            LocalStack.RequireAvailable();
+            await HostSchemaAsync();
+            // Start 1: core-only, the file keeps the slack-webhook integration and its literal (metadata service) address.
+            await (await HostAsync(configure: ChatOptional,
+                provisioning: SlackFile(route: true, target: "\"address\": \"http://169.254.169.254/latest\""))).DisposeAsync();
+            // Start 2: the chat package is installed, with no file: nothing re-validates the stored target at start.
+            await using var app = await HostAsync(runStages: true, services: s => Juice.Notifications.Providers.Chat.ChatProviderRegistration.AddChatProviders(s));
+            using var admin = Client(app, "Admin");
+            Assert.True((await IntegrationAsync(admin, "chat")).GetProperty("available").GetBoolean());
+            await OkAsync(admin.PutAsJsonAsync($"{Api}/types/adminhost.thing/templates/slack", new PutTemplateBody("{\"text\":\"hello\"}", null), Ct));
+            await using (var scope = app.Services.CreateAsyncScope())
+            {
+                var host = scope.ServiceProvider.GetRequiredService<HostDbContext>();
+                await using var transaction = await host.Database.BeginTransactionAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<INotificationClient>().SendAsync(new NotificationToSend("adminhost.thing", "waiting-1")
+                    { Data = JsonSerializer.SerializeToElement(new { n = 1 }) }, Ct);
+                await transaction.CommitAsync(Ct);
+                foreach (var action in scope.ServiceProvider.GetRequiredService<HostTransaction>().OnCommit)
+                {
+                    action();
+                }
+            }
+            JsonElement delivery = default;
+            for (var i = 0; i < 150; i++)
+            {
+                var page = await (await OkAsync(admin.GetAsync($"{Api}/deliveries", Ct))).Content.ReadFromJsonAsync<JsonElement>(Ct);
+                if (page.GetProperty("items").GetArrayLength() > 0 && page.GetProperty("items")[0].GetProperty("status").GetString() == "failed")
+                {
+                    delivery = page.GetProperty("items")[0];
+                    break;
+                }
+                await Task.Delay(100, Ct);
+            }
+            Assert.Equal(("failed", "policy", 0), (delivery.GetProperty("status").GetString(), delivery.GetProperty("failureCategory").GetString(), delivery.GetProperty("attempts").GetInt32()));
+            Assert.Contains("isn't one the slack-webhook provider sends to", delivery.GetProperty("lastError").GetString());
         }
 
         [Fact]
@@ -528,7 +592,7 @@ namespace Juice.Notifications.IntegrationTests
         {
             LocalStack.RequireAvailable();
             await HostSchemaAsync();
-            await using var app = await HostAsync(runStages: true, provisioning: SlackFile(route: true));
+            await using var app = await HostAsync(runStages: true, configure: ChatOptional, provisioning: SlackFile(route: true));
             await using (var scope = app.Services.CreateAsyncScope())
             {
                 var host = scope.ServiceProvider.GetRequiredService<HostDbContext>();
@@ -569,7 +633,7 @@ namespace Juice.Notifications.IntegrationTests
         public async Task Readiness_IntegrationWithoutProvider_WarnsNotUnready()
         {
             LocalStack.RequireAvailable();
-            await using var app = await HostAsync(provisioning: SlackFile());
+            await using var app = await HostAsync(configure: ChatOptional, provisioning: SlackFile());
             await using var scope = app.Services.CreateAsyncScope();
             var health = await scope.ServiceProvider.GetRequiredService<INotificationsPipelineHealth>().ReadAsync(Ct);
             Assert.Equal(1, health.IntegrationsWithoutProvider.Count);

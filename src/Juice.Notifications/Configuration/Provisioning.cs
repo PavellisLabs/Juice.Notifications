@@ -27,6 +27,15 @@ namespace Juice.Notifications.Configuration
         /// To hand rows back to the API, load a file that no longer lists them.
         /// </summary>
         public string? Path { get; set; }
+
+        /// <summary>
+        /// Channels whose provider package this deployment may not install (M57; a core-only host lists <c>slack</c> and <c>teams</c>). The file may
+        /// then name an integration, and targets, for such a channel when no installed provider sends it: they are kept and read as unavailable
+        /// (<c>provider not installed</c>) instead of stopping start. Empty (the default): an integration for a channel nothing sends is refused.
+        /// Such an integration's targets are validated only once the provider is installed, at send time, which fails the delivery when its
+        /// address or settings fail the provider's own check; a secret URL belongs in <c>addressRef</c>, never in <c>address</c>.
+        /// </summary>
+        public List<string> OptionalChannels { get; set; } = [];
     }
 
     /// <summary>The provisioning file: <c>{ "tenants": { "&lt;tenant id&gt;": { "integrations": …, "routes": …, "allowlist": …, "resolvers": … } } }</c>.</summary>

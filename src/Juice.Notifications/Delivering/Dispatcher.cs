@@ -185,6 +185,14 @@ namespace Juice.Notifications.Delivering
                 // A secret (the integration's, or an address kept as a reference) that isn't set is a deployment problem someone can fix. It isn't
                 // an attempt (nothing was sent): the step fails, so the runner tries it again with its backoff, and gives the delivery up as failed
                 // after its step-failure limit, with the reason.
+                // M57: a target kept while its provider wasn't installed was never checked by it; the provider's own write-time check runs now,
+                // on the stored address, so installing the package later never sends to an address it would have refused. No retry, no failover.
+                if (!address.IsReference && provider is ITargetAddresses checker && checker.NormalizeTarget(address.Value!) is null)
+                {
+                    Finish(context, row, DeliveryStatus.Failed, FailureCategory.Policy,
+                        $"The target's address isn't one the {integration.Kind} provider sends to: {checker.TargetRule}", context.Now);
+                    return;
+                }
                 try
                 {
                     destination = address.IsReference ? await ResolveAsync(address.Value!, ct) : address.Value!;
@@ -195,6 +203,13 @@ namespace Juice.Notifications.Delivering
                         0, context.Now, provider);
                     return;
                 }
+            }
+            if (provider.CheckSettings(integration.Settings) is { } settingsProblem)
+            {
+                // The same check, for settings kept while the provider wasn't installed (M57).
+                Finish(context, row, DeliveryStatus.Failed, FailureCategory.Policy, $"The integration {integration.Key}'s settings fail the {integration.Kind} provider's check: {settingsProblem}",
+                    context.Now);
+                return;
             }
             string? secret;
             try
