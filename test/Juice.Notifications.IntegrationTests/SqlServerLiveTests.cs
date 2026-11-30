@@ -634,10 +634,10 @@ namespace Juice.Notifications.IntegrationTests
             var (typeKey, key) = ("t", "thr-" + Guid.NewGuid().ToString("N")[..8]);
             var windowStart = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
             await using var seed = _database.Context();
-            var request = Seed.Request(A, _app, _type, "thr-" + Guid.NewGuid().ToString("N")[..8]);
-            seed.Add(request);
+            var (request, otherRequest) = (Seed.Request(A, _app, _type, "thr-" + Guid.NewGuid().ToString("N")[..8]), Seed.Request(A, _app, _type, "thr-" + Guid.NewGuid().ToString("N")[..8]));
+            seed.AddRange(request, otherRequest);
             await seed.SaveChangesAsync(Ct);
-            var (first, second) = (Seed.Notification(A, request.Id), Seed.Notification(A, request.Id));
+            var (first, second) = (Seed.Notification(A, request.Id), Seed.Notification(A, otherRequest.Id));
             seed.AddRange(first, second);
             await seed.SaveChangesAsync(Ct);
 
