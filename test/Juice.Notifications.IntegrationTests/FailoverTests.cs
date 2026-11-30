@@ -278,6 +278,49 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal((0, 1, 0), (_a.Sends, _b.Sends, _hook.Sends));
         }
 
+        /// <summary>
+        /// M57 review: settings a provider no longer accepts (an SMTP server removed from the deployment) are a permanent provider failure, as the
+        /// send gave before: the delivery fails over to the next integration, and fails as Provider (not Policy) when there is none.
+        /// </summary>
+        [Fact]
+        public async Task Settings_the_provider_no_longer_accepts_fail_over_as_a_provider_failure()
+        {
+            LocalStack.RequireAvailable();
+            _a.SettingsProblem = "The SMTP server 'a' isn't one of this deployment's.";
+            var moved = await DeliveryAsync();
+            var (row, _) = await RunAsync(moved.Id);
+            Assert.Equal((DeliveryStatus.Accepted, _seed.B, 1), (row.Status, row.IntegrationId, row.Failovers));
+            Assert.Equal((0, 1), (_a.Sends, _b.Sends));
+
+            _b.SettingsProblem = "The SMTP server 'b' isn't one of this deployment's.";
+            var last = await DeliveryAsync(integration: _seed.B);
+            var (failed, _) = await RunAsync(last.Id);
+            Assert.Equal((DeliveryStatus.Failed, FailureCategory.Provider, 0), (failed.Status, failed.FailureCategory, failed.Failovers));
+            Assert.Contains("settings fail", failed.LastError);
+        }
+
+        /// <summary>
+        /// M57 review: only a stored shared target is checked by its provider, and by its own integration's. An external address that failed over
+        /// to a provider that would refuse it as a target is sent; a shared target the provider refuses fails as Policy where it is.
+        /// </summary>
+        [Fact]
+        public async Task A_stored_target_is_checked_by_its_own_provider_and_a_failed_over_address_is_not_a_target()
+        {
+            LocalStack.RequireAvailable();
+            _a.Then(SendResult.Permanent(FailureCategory.Provider, "down"));
+            _b.RefuseTargets = true;
+            var external = await DeliveryAsync();
+            var (moved, _) = await RunAsync(external.Id);
+            Assert.Equal((DeliveryStatus.Accepted, _seed.B, 1), (moved.Status, moved.IntegrationId, moved.Failovers));
+
+            _hook.RefuseTargets = true;
+            var target = await DeliveryAsync(Channels.Webhook, destinationKey: $"it:{Guid.NewGuid()}");
+            var (refused, attempts) = await RunAsync(target.Id);
+            Assert.Equal((DeliveryStatus.Failed, FailureCategory.Policy, 0), (refused.Status, refused.FailureCategory, refused.Failovers));
+            Assert.Equal(0, _hook.Sends);
+            Assert.Empty(attempts);
+        }
+
         /// <summary>The last integration failing too fails the delivery: failover goes down the order once and never comes back round to the first.</summary>
         [Fact]
         public async Task When_the_last_integration_fails_too_the_delivery_fails_without_coming_back_round()

@@ -15,8 +15,18 @@ namespace Juice.Notifications.IntegrationTests
     /// A provider that answers from a script (then <c>Accepted</c>) and remembers what it was asked to send. <see cref="OnSend"/> runs inside the
     /// send, so a test can block it, move the clock or stop the worker while the send is in flight.
     /// </summary>
-    public sealed class ScriptedProvider(string channel, string kind = "fake") : INotificationProvider
+    public sealed class ScriptedProvider(string channel, string kind = "fake") : INotificationProvider, ITargetAddresses
     {
+        /// <summary>M57: what the provider's settings check says (null: fine), as a mail server removed from the deployment would.</summary>
+        public string? SettingsProblem { get; set; }
+
+        /// <summary>M57: the provider refuses every stored target address (as a Slack webhook refuses a literal URL).</summary>
+        public bool RefuseTargets { get; set; }
+
+        public string? NormalizeTarget(string address) => RefuseTargets ? null : address;
+
+        public string TargetRule => "scripted: no address";
+
         private readonly ConcurrentQueue<SendResult> _script = new();
 
         public ConcurrentQueue<(Guid Delivery, int Attempt, CancellationToken Token)> Seen { get; } = new();
@@ -30,7 +40,7 @@ namespace Juice.Notifications.IntegrationTests
         public bool Idempotent => false;
         public bool RequiresSecret => false;
 
-        public string? CheckSettings(string settings) => null;
+        public string? CheckSettings(string settings) => SettingsProblem;
 
         public void Then(params SendResult[] results)
         {
