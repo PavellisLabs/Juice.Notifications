@@ -9,12 +9,14 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Juice.Notifications.Data.SqlServer
 {
     /// <summary>
-    /// <c>EF.Functions.Collate(x, "C")</c> is how the core says "in code point order" (a PostgreSQL collation). Here it is the binary collation
-    /// <see cref="CodePoint"/>: the same order, the one C# mirrors with <c>StringComparer.Ordinal</c> (design D17, owner decision 2).
+    /// <c>EF.Functions.Collate(x, "C")</c> is how the core says "in code point order" (a PostgreSQL collation, bytes of UTF-8). Here it is the binary
+    /// collation <see cref="CodePoint"/>, which orders by UTF-16 code unit: the order C# mirrors with <c>StringComparer.Ordinal</c> (design D17, owner
+    /// decision 2), and the same as code point order for everything but one case. A supplementary character (a surrogate pair, D800 to DFFF) sorts
+    /// before U+E000 to U+FFFF here, and after it on PostgreSQL. Documented, and pinned by a test (<c>Collate_C_...</c>), not hidden.
     /// </summary>
     internal sealed class SqlServerCollateTranslator : IMethodCallTranslator
     {
-        /// <summary>Binary by code point (UTF-16 code units, with supplementary characters in order after the BMP ones).</summary>
+        /// <summary>Binary by UTF-16 code unit: <c>StringComparer.Ordinal</c>'s order, which differs from code point order only for U+E000 to U+FFFF against supplementary characters.</summary>
         public const string CodePoint = "Latin1_General_100_BIN2";
 
         public SqlExpression? Translate(SqlExpression? instance, MethodInfo method, IReadOnlyList<SqlExpression> arguments, IDiagnosticsLogger<DbLoggerCategory.Query> logger)

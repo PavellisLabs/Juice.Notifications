@@ -53,9 +53,16 @@ namespace Juice.Notifications.Data.SqlServer
 
         private static SqlParameter Time(string name, DateTimeOffset value) => new(name, SqlDbType.DateTimeOffset) { Scale = 7, Value = value.ToUniversalTime() };
 
-        /// <summary>A span as whole milliseconds (the unit <c>DATEADD</c> takes as an int), at most what an int holds.</summary>
+        /// <summary>
+        /// A span as whole milliseconds in a bigint: <c>DATEADD</c> takes an int (24.8 days of milliseconds), so a statement adds the seconds and then
+        /// the milliseconds that are left (<see cref="Add"/>), and a long span is not cut short.
+        /// </summary>
         private static SqlParameter Milliseconds(string name, TimeSpan value)
-            => new(name, SqlDbType.Int) { Value = (int)Math.Clamp(value.TotalMilliseconds, 0, int.MaxValue) };
+            => new(name, SqlDbType.BigInt) { Value = (long)Math.Clamp(value.TotalMilliseconds, 0, TimeSpan.FromDays(365 * 100).TotalMilliseconds) };
+
+        /// <summary><c>DATEADD</c> of a bigint count of milliseconds: whole seconds first, then the rest.</summary>
+        private static string Add(string milliseconds, string from)
+            => $"DATEADD(MILLISECOND, CAST(({milliseconds}) % 1000 AS int), DATEADD(SECOND, CAST(({milliseconds}) / 1000 AS int), {from}))";
 
         private static void Key(SqlCommand command, Claim claim)
         {
@@ -112,7 +119,7 @@ namespace Juice.Notifications.Data.SqlServer
                 : $"d.{nextAt}";
             // The lease ends at the database's now, as UTC (a datetimeoffset at +00:00), whatever the server's time zone.
             const string clock = "SYSUTCDATETIME()";
-            string until(string milliseconds) => $"TODATETIMEOFFSET(DATEADD(MILLISECOND, {milliseconds}, {clock}), 0)";
+            string until(string milliseconds) => $"TODATETIMEOFFSET({Add(milliseconds, clock)}, 0)";
             return new Sql(
                 // The CTE holds the locks and the order; READPAST skips what another claim holds. The update is on the CTE (one table: updatable).
                 Claim: $"""
@@ -138,7 +145,7 @@ namespace Juice.Notifications.Data.SqlServer
                     UPDATE t
                     SET {claimedBy} = NULL, {leaseUntil} = NULL, {version} = t.{version} + 1,
                         {nextAt} = CASE WHEN @failed = 1
-                            THEN DATEADD(MILLISECOND, CAST(LEAST(CAST(@backoff AS bigint) * POWER(CAST(2 AS bigint), LEAST(t.{failures}, 20)), CAST(@backoff_max AS bigint)) AS int), @now)
+                            THEN {Add("LEAST(@backoff * POWER(CAST(2 AS bigint), LEAST(t." + failures + ", 20)), @backoff_max)", "@now")}
                             ELSE COALESCE(@next_at, t.{nextAt}) END,
                         {failures} = CASE WHEN @failed = 1 THEN t.{failures} + 1 ELSE t.{failures} END
                     OUTPUT inserted.{version}, inserted.{failures}, inserted.{nextAt}
