@@ -76,7 +76,7 @@ Publishing (`.github/workflows`, as in Juice.Observability): the backend and the
 | the same, with a pre-release version (`api-0.1.0-beta.1`, `console-0.1.0-rc.1`) | a beta or rc: nuget.org as a pre-release, npm under the label (`beta`, `rc`) |
 
 Each next version is the one to release: raise it after a release so alphas sort above it. Tags have no `v`. nuget.org takes
-the push through trusted publishing: its policy names owner `creatorflow-io`, repository `Juice.Notifications`, workflow
+the push through trusted publishing: its policy names owner `PavellisLabs` (the org was `creatorflow-io` until 30 Nov 2026), repository `Juice.Notifications`, workflow
 `release.yml`.
 
 The console library calls the API over HTTP, so record which versions work together:

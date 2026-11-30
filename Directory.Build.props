@@ -6,7 +6,7 @@
     <Authors>$(Company)</Authors>
     <Description>$(Product): a multi-tenant notification service for Juice products.</Description>
     <PackageTags>$(PackageTags); $(Company); Juice; Notifications</PackageTags>
-    <RepositoryUrl>https://github.com/creatorflow-io/Juice.Notifications</RepositoryUrl>
+    <RepositoryUrl>https://github.com/PavellisLabs/Juice.Notifications</RepositoryUrl>
 
     <!-- CI sets the suffix (alpha.N, beta.N) or, for a release, the whole version from the release tag -->
     <VersionPrefix>0.2.0</VersionPrefix>
