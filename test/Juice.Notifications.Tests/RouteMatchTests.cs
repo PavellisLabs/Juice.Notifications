@@ -52,9 +52,23 @@ namespace Juice.Notifications.Tests
         [InlineData("!= prod")]
         public void A_label_matcher_value_with_surrounding_whitespace_is_refused(string matcher)
         {
-            var (parsed, errors) = RouteMatch.Parse(JsonElement.Parse($$"""{ "labels": { "env": "{{matcher}}" } }"""));
+            var json = JsonElement.Parse($$"""{ "labels": { "env": "{{matcher}}" } }""");
+            var (parsed, errors) = RouteMatch.Parse(json, refuseSpacedLiterals: true);
             Assert.Null(parsed);
             Assert.Equal("/match/labels/env", Assert.Single(errors).Pointer);
+
+            // Read as stored (planning, dispatch, the admin list): a match from before the rule still parses and matches what it always did.
+            var (stored, readErrors) = RouteMatch.Parse(json);
+            Assert.Empty(readErrors);
+            Assert.NotNull(stored);
+        }
+
+        [Fact]
+        public void A_stored_spaced_literal_still_matches_its_own_value()
+        {
+            var (stored, errors) = RouteMatch.Parse(JsonElement.Parse("""{ "labels": { "env": "prod " } }"""));
+            Assert.Empty(errors);
+            Assert.True(stored!.Matches("t", new Dictionary<string, string> { ["env"] = "prod " }, NotificationPriority.Normal));
         }
 
         /// <summary>Patterns that backtrack without end on the classic engine run in linear time: one tenant's route can't stall the planner.</summary>
