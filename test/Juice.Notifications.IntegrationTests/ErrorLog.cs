@@ -18,7 +18,9 @@ namespace Juice.Notifications.IntegrationTests
         {
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+            // Errors; and what the stages and the storm guard say below that (a lease lost, a storm begun, a notice that failed), which is what a stall leaves.
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error
+                || (logLevel >= LogLevel.Information && (category.StartsWith("Juice.Notifications.Stages", StringComparison.Ordinal) || category.StartsWith("Juice.Notifications.Storms", StringComparison.Ordinal)));
 
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             {
