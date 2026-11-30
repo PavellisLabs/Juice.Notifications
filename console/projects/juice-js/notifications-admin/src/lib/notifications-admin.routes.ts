@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
 import { Menus } from '@juice-js/core';
 import { goGuard, homeGuard, pageGuard, platformGuard, tenantGuard } from './core/guards';
-import { pageOffered } from './core/access.service';
 import { under } from './core/options';
 
 function page(path: string, title: string, load: Routes[number]['loadComponent'], id?: string): Routes[number] {
@@ -63,8 +62,9 @@ export const NOTIFICATIONS_ADMIN_ROUTES: Routes = [
  * `pages` (phase 5, M44): the page ids the deployment has (`NOTIFICATIONS_ADMIN_PAGES.embedded` for a host that embeds the pipeline); an
  * item outside them is dropped, and a group left empty with it. Without `pages`, every item stays. The menu is static (juice-layout doesn't
  * evaluate it again), so a link to a page the deployment lacks is still refused at runtime, by the page guard.
- * juice-layout evaluates each item's `canDisplay` once, when it loads the menu, which may be before the first access read: a host that
- * narrows its server's pages (`AdminPages` on the embedded options) should pass the same list as `pages`. Items follow a read that came first.
+ * The menu follows only the `pages` the host passes: pass the same list as the server's `AdminPages` (embedded options). The items carry no
+ * `canDisplay` guard (juice-core takes a function there for a class and fails with NG0201), so the page guard alone refuses a page the
+ * server didn't offer.
  */
 export function notificationsAdminMenus(basePath = '/', order = 1, pages?: readonly string[]): Menus {
   const menus: Menus = [
@@ -92,18 +92,7 @@ export function notificationsAdminMenus(basePath = '/', order = 1, pages?: reado
     ]),
     { id: 'settings', label: 'Settings', icon: 'settings', routerLink: goLink(basePath, 'settings') },
   ];
-  return keep(menus, pages).map((menu, index) => ({ ...follow(menu), order: order + index }));
-}
-
-/**
- * Each item (and group, by its pages) shows only while the deployment offers its page, as the access read says: a host that narrowed its pages
- * (M57, e.g. no escalation policies) needs no `pages` here. Before the first read every item shows.
- */
-function follow(menu: Menus[number]): Menus[number] {
-  if (!menu.children?.length) return { ...menu, canDisplay: [() => pageOffered(menu.id)] };
-  const children = menu.children.map(follow);
-  const ids = menu.children.map(child => child.id);
-  return { ...menu, children, canDisplay: [() => ids.some(pageOffered)] };
+  return keep(menus, pages).map((menu, index) => ({ ...menu, order: order + index }));
 }
 
 /** The items whose id is in `pages` (all, without it); a group with none of its pages left goes, one with some links to its first left. */

@@ -5,7 +5,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import {
   Access, AccessService, NOTIFICATIONS_ADMIN_OPTIONS, NOTIFICATIONS_ADMIN_PAGES, NOTIFICATIONS_ADMIN_SIGNED_IN, notificationsAdminMenus, pageGuard,
-  readAccess, resetOfferedPages, tenantRights,
+  readAccess, tenantRights,
 } from '@juice-js/notifications-admin';
 import { Observable, firstValueFrom, isObservable, of } from 'rxjs';
 
@@ -90,43 +90,20 @@ describe('notifications admin, per hosting mode', () => {
       expect(await run('routes')).toBe(true);
     });
 
-    it('shows each menu item only while the last access read offers its page, and every item before a read', () => {
-      TestBed.configureTestingModule({
-        providers: [
-          provideHttpClient(), provideHttpClientTesting(),
-          { provide: NOTIFICATIONS_ADMIN_OPTIONS, useValue: { apiBase: '', basePath: '/' } },
-          { provide: NOTIFICATIONS_ADMIN_SIGNED_IN, useValue: of('u1') },
-        ],
-      });
-      resetOfferedPages();
-      const shown = () => {
-        const visible = (m: ReturnType<typeof notificationsAdminMenus>[number]): boolean => (m.canDisplay as (() => boolean)[]).every(c => c());
-        return notificationsAdminMenus('/').filter(visible).flatMap(m => (m.children?.length ? m.children.filter(visible) : [m]).map(c => c.id));
-      };
-      // Before the first read every item of the menu shows, as the host's `pages` narrowed it statically.
-      expect(shown()).toContain('escalation-policies');
-      const narrowed = notificationsAdminMenus('/', 1, withoutEscalation);
-      const narrowedShown = narrowed.filter(m => (m.canDisplay as (() => boolean)[]).every(c => c()))
-        .flatMap(m => (m.children?.length ? m.children : [m]).map(c => c.id));
-      expect(narrowedShown).not.toContain('escalation-policies');
-      expect(narrowedShown).toContain('allowlist');
-
-      const service = TestBed.inject(AccessService);
-      // A read dropped before its answer (try again) sets nothing.
-      service.load().subscribe();
-      service.refresh();
-      const http = TestBed.inject(HttpTestingController);
-      http.expectOne('/api/v1/access').flush({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: NOTIFICATIONS_ADMIN_PAGES.embedded });
-      expect(shown()).toContain('escalation-policies');
-
-      service.load().subscribe();
-      http.expectOne('/api/v1/access').flush({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: withoutEscalation });
-
-      expect(shown()).not.toContain('escalation-policies');
-      expect(shown()).toContain('allowlist');
-      // A group with none of its pages left goes: the people group is gone for an embedded host.
-      expect(shown()).not.toContain('subscribers');
-      resetOfferedPages();
+    // M57 #40 (0.2.0-alpha.73): juice-core's filterMenu treats a function in `canDisplay` as a class (Angular's Type is Function) and
+    // injector.get()s it: NG0201 on every page of the host. Only arrays of guard classes (or none) are safe; this menu has none.
+    it('builds a menu with no function-valued canDisplay entries (NG0201 on juice-core), narrowed statically by the pages', () => {
+      type Item = ReturnType<typeof notificationsAdminMenus>[number];
+      const all = (menus: readonly Item[]): Item[] => menus.flatMap(m => [m, ...all(m.children ?? [])]);
+      for (const menus of [notificationsAdminMenus('/'), notificationsAdminMenus('/', 1, withoutEscalation)]) {
+        for (const m of all(menus)) {
+          for (const c of (m.canDisplay ?? []) as unknown[]) expect(/^class\b/.test(Function.prototype.toString.call(c))).toBe(true);
+        }
+      }
+      const ids = all(notificationsAdminMenus('/', 1, withoutEscalation)).map(m => m.id);
+      expect(ids).not.toContain('escalation-policies');
+      expect(ids).toContain('allowlist');
+      expect(ids).not.toContain('subscribers');
     });
   });
 
