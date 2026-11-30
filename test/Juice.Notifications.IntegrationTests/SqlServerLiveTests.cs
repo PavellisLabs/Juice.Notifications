@@ -625,6 +625,53 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         [Fact]
+        public async Task Throttle_KeysDifferingByTrailingSpace_ShareOneLock_LimitOneHolds()
+        {
+            LocalStack.RequireSqlServer();
+            // The throttle counts rows by key (e.Key == key), and SQL Server compares 'k' and 'k ' as equal: the lock must name them as one, or two
+            // requests whose keys differ by a trailing space both count 0 and both pass a limit of 1. Intake refuses such a label value; this is the
+            // defence below it.
+            var (typeKey, key) = ("t", "thr-" + Guid.NewGuid().ToString("N")[..8]);
+            var windowStart = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            await using var seed = _database.Context();
+            var request = Seed.Request(A, _app, _type, "thr-" + Guid.NewGuid().ToString("N")[..8]);
+            seed.Add(request);
+            await seed.SaveChangesAsync(Ct);
+            var (first, second) = (Seed.Notification(A, request.Id), Seed.Notification(A, request.Id));
+            seed.AddRange(first, second);
+            await seed.SaveChangesAsync(Ct);
+
+            async Task<bool> PassesAsync(NotificationsDbContext db, Notification notification, string throttleKey, CancellationToken ct)
+            {
+                // What WorkflowRunner.ThrottleAsync does under its lock, with a limit of 1.
+                await _sql.Locks.LockAsync(db, LockSpace.Throttle, $"{A}:{typeKey}:{throttleKey}", shared: false, ct);
+                var count = await db.ThrottleEntries.CountAsync(e => e.TenantId == A && e.TypeKey == typeKey && e.Key == throttleKey && e.WindowStart == windowStart, ct);
+                if (count >= 1)
+                {
+                    return false;
+                }
+                await _sql.WorkflowThrottleEntryInsertAsync(db, A, notification.Id, 0, typeKey, throttleKey, windowStart, ct);
+                return true;
+            }
+
+            await using var one = _database.Context();
+            await using var oneTransaction = await one.Database.BeginTransactionAsync(Ct);
+            Assert.True(await PassesAsync(one, first, key, Ct));
+            await using var two = _database.Context();
+            await using var twoTransaction = await two.Database.BeginTransactionAsync(Ct);
+            using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            // The other request's key has a trailing space: it waits for the first's lock rather than counting past it.
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PassesAsync(two, second, key + " ", wait.Token));
+            await twoTransaction.RollbackAsync(Ct);
+            await oneTransaction.CommitAsync(Ct);
+
+            await using var three = _database.Context();
+            await using var threeTransaction = await three.Database.BeginTransactionAsync(Ct);
+            Assert.False(await PassesAsync(three, second, key + " ", Ct));
+            await threeTransaction.RollbackAsync(Ct);
+        }
+
+        [Fact]
         public async Task XactLock_Shared_vs_Exclusive_CatalogSemantics()
         {
             LocalStack.RequireSqlServer();

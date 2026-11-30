@@ -81,6 +81,15 @@ namespace Juice.Notifications.Intake
 
         public const string MalformedMessage = "This text holds half a surrogate pair on its own, which can't be stored.";
 
+        public const string SurroundingSpaceMessage = "This text starts or ends with whitespace, which the databases compare differently; remove it.";
+
+        /// <summary>
+        /// Whether the text starts or ends with whitespace (<see cref="char.IsWhiteSpace(char)"/>, U+00A0 included). SQL Server compares
+        /// <c>x</c> and <c>x </c> as equal and PostgreSQL does not, so a label value used in a throttle, digest or correlation key would be
+        /// one key on one and two on the other. Refused on both.
+        /// </summary>
+        public static bool HasSurroundingSpace(string value) => value.Length > 0 && (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]));
+
         public const int MaxRecipientIdLength = 200;
 
         /// <summary>
@@ -290,6 +299,10 @@ namespace Juice.Notifications.Intake
                 else if (value.Contains('\0'))
                 {
                     invalid.Add(new FieldError("/labels/" + TypeRules.Pointer(name), NulMessage));
+                }
+                else if (HasSurroundingSpace(value))
+                {
+                    invalid.Add(new FieldError("/labels/" + TypeRules.Pointer(name), SurroundingSpaceMessage));
                 }
             }
         }

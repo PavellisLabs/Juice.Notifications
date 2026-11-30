@@ -43,6 +43,20 @@ namespace Juice.Notifications.Tests
         [InlineData("""{ "type": "observability.*", "labels": { "env": "prod", "severity": "in(low)" } }""", false)]
         public void A_route_matches_when_everything_it_names_matches(string match, bool expected) => Assert.Equal(expected, Matches(match));
 
+        [Theory]
+        [InlineData("prod ")]
+        [InlineData(" prod")]
+        [InlineData("=prod ")]
+        [InlineData("= prod")]
+        [InlineData("!=prod ")]
+        [InlineData("!= prod")]
+        public void A_label_matcher_value_with_surrounding_whitespace_is_refused(string matcher)
+        {
+            var (parsed, errors) = RouteMatch.Parse(JsonElement.Parse($$"""{ "labels": { "env": "{{matcher}}" } }"""));
+            Assert.Null(parsed);
+            Assert.Equal("/match/labels/env", Assert.Single(errors).Pointer);
+        }
+
         /// <summary>Patterns that backtrack without end on the classic engine run in linear time: one tenant's route can't stall the planner.</summary>
         [Fact]
         public void Patterns_that_would_backtrack_run_fast_and_never_throw()
