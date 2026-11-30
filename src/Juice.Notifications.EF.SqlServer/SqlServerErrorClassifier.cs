@@ -83,9 +83,18 @@ namespace Juice.Notifications.Data.SqlServer
         private static bool IsConnectTimeout(SqlException sql)
             => sql.Errors.Cast<SqlError>().Any(error => error.Number == -2)
                 && (sql.Errors.Cast<SqlError>().Any(error => error.Message.StartsWith("Connection Timeout Expired", StringComparison.OrdinalIgnoreCase))
-                    || sql.StackTrace is { } stack && OpenFrame().IsMatch(stack) && !stack.Contains("SqlCommand.", StringComparison.Ordinal));
+                    || IsOpenStack(sql.StackTrace));
 
-        [GeneratedRegex(@"SqlConnection\.(Try)?Open|SqlInternalConnection|TdsParser\.Connect")]
+        /// <summary>
+        /// Whether a stack is that of an open: a frame of <c>SqlConnection.Open</c>/<c>OpenAsync</c>/<c>TryOpen</c>, of the connection being
+        /// made (<c>TdsParser.Connect</c>, <c>SqlConnectionFactory.CreateConnection</c>, the internal connection's constructor) or of the pool
+        /// creating or waiting for one. Not <c>SqlInternalConnection</c> alone: its <c>OnError</c> is in the stack of every -2, a running
+        /// statement's included.
+        /// </summary>
+        internal static bool IsOpenStack(string? stack)
+            => stack is not null && OpenFrame().IsMatch(stack);
+
+        [GeneratedRegex(@"SqlConnection\.(Try)?Open|TdsParser\.Connect|SqlConnectionFactory\.CreateConnection|SqlInternalConnectionTds\.\.ctor|ConnectionPool\w*\.(CreateObject|UserCreateRequest|TryGetConnection|WaitForPendingOpen)")]
         private static partial Regex OpenFrame();
 
         /// <summary>The longest constraint name of the model the message contains, or null (the kind alone is the answer).</summary>

@@ -137,6 +137,43 @@ namespace Juice.Notifications.Tests.SqlServer
         }
 
         [Fact]
+        public void SqlServerErrors_TimeoutStacks_OnlyAnOpenIsAConnectTimeout()
+        {
+            const string onError = """
+                   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+                   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+                """;
+            var open = onError + """
+
+                   at Microsoft.Data.SqlClient.SqlInternalConnectionTds.AttemptOneLogin(ServerInfo serverInfo, String newPassword)
+                   at Microsoft.Data.SqlClient.SqlInternalConnectionTds..ctor(DbConnectionPoolIdentity identity, SqlConnectionString connectionOptions)
+                   at Microsoft.Data.SqlClient.SqlConnectionFactory.CreateConnection(DbConnectionOptions options)
+                   at Microsoft.Data.SqlClient.SqlConnection.TryOpen(TaskCompletionSource`1 retry, SqlConnectionOverrides overrides)
+                   at Microsoft.Data.SqlClient.SqlConnection.OpenAsync(CancellationToken cancellationToken)
+                """;
+            var pool = onError + """
+
+                   at Microsoft.Data.ProviderBase.DbConnectionPool.WaitForPendingOpen()
+                """;
+            var sync = onError + """
+
+                   at Microsoft.Data.SqlClient.TdsParserStateObject.ReadSniSyncOverAsync()
+                   at Microsoft.Data.SqlClient.SqlDataReader.Read()
+                   at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.Enumerator.MoveNext()
+                """;
+            var execute = sync + """
+
+                   at Microsoft.Data.SqlClient.SqlCommand.ExecuteReader(CommandBehavior behavior)
+                """;
+            Assert.True(SqlServerErrorClassifier.IsOpenStack(open));
+            Assert.True(SqlServerErrorClassifier.IsOpenStack(pool));
+            Assert.False(SqlServerErrorClassifier.IsOpenStack(onError)); // every -2 passes through the internal connection's OnError
+            Assert.False(SqlServerErrorClassifier.IsOpenStack(sync));    // a reader's synchronous Read timing out
+            Assert.False(SqlServerErrorClassifier.IsOpenStack(execute)); // a command's execution timing out
+            Assert.False(SqlServerErrorClassifier.IsOpenStack(null));
+        }
+
+        [Fact]
         public void SqlServerErrors_PoolExhausted_IsAConnectionFailure()
         {
             var pool = new InvalidOperationException("Timeout expired.  The timeout period elapsed prior to obtaining a connection from the pool.  This may have occurred because all pooled connections were in use and max pool size was reached.");

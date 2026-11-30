@@ -369,6 +369,34 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         [Fact]
+        public async Task A_route_stored_with_a_spaced_literal_survives_a_file_that_still_declares_it_and_a_changed_one_is_refused()
+        {
+            LocalStack.RequireAvailable();
+            const string integration = """
+                "integrations": { "mail": { "channel": "email", "kind": "smtp", "settings": { "server": "local", "from": "notifications@juice.local" },
+                                  "targets": { "ops": { "address": "ops@example.com" } } } },
+                """;
+            string DeclareSpaced(string match) => $$"""
+                { "tenants": { "{{Tenant}}": { {{integration}} "routes": { "spaced": { "match": {{match}}, "targets": ["ops"] } } } } }
+                """;
+            await ProvisionAsync(DeclareSpaced("{}"));
+            // As a database from before the rule has it: the row's match with a spaced literal, in the database's own text form (jsonb reformats it).
+            await using (var db = _app.Database.Context())
+            {
+                await db.Routes.Where(r => r.TenantId == Tenant && r.Key == "spaced")
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.Match, """{"labels":{"env":"prod ","zone":"x"},"minPriority":"high"}"""), Ct);
+            }
+            // The file declares it again, in another spelling and order: the start succeeds and the row keeps what it had.
+            await ProvisionAsync(DeclareSpaced("""{ "minPriority": "high", "labels": { "zone": "x", "env": "prod " } }"""));
+            using var admin = await AdminAsync();
+            var route = Assert.Single((await admin.GetFromJsonAsync<List<RouteResponse>>($"{Url}/routes", Ct))!, r => r.Key == "spaced");
+            Assert.Equal("prod ", route.Match.GetProperty("labels").GetProperty("env").GetString());
+            // Changed, it is a write, and refused naming the route.
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ProvisionAsync(DeclareSpaced("""{ "labels": { "env": "prod  " } }""")));
+            Assert.Contains("route 'spaced'", error.Message);
+        }
+
+        [Fact]
         public async Task A_file_the_checks_refuse_changes_nothing_and_says_where()
         {
             LocalStack.RequireAvailable();

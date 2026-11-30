@@ -162,35 +162,52 @@ namespace Juice.Notifications.Tests.SqlServer
         }
 
         [Fact]
-        public void MixedProviders_TheChosenOneWins_InEitherOrder()
+        public void MixedProviders_BothDatabasesServices_RefusedNamingBoth_InEitherOrder()
         {
-            // A host that called AddPostgresClaimStore() and then chose SQL Server: the Postgres claim store must not stay on a SQL Server context.
+            // A host that called AddPostgresClaimStore() and then chose SQL Server.
             var postgresFirst = new ServiceCollection();
             postgresFirst.AddPostgresClaimStore();
-            SqlServerNotificationsDatabase.Instance.AddServices(postgresFirst);
-            AssertOnlySqlServer(postgresFirst);
+            var ex = Assert.Throws<InvalidOperationException>(() => SqlServerNotificationsDatabase.Instance.AddServices(postgresFirst));
+            Assert.Contains("SqlServer", ex.Message);
+            Assert.Contains("PostgreSQL", ex.Message);
 
             // And the other way round.
             var sqlServerFirst = new ServiceCollection();
             SqlServerNotificationsDatabase.Instance.AddServices(sqlServerFirst);
-            sqlServerFirst.AddPostgresClaimStore();
-            Assert.Equal(typeof(Juice.Notifications.Data.PostgreSQL.PostgresClaimStore), Assert.Single(sqlServerFirst, d => d.ServiceType == typeof(IClaimStore)).ImplementationType);
-            Assert.DoesNotContain(sqlServerFirst, d => d.ServiceType == typeof(IDbErrorClassifier));
-            Assert.Equal(typeof(Juice.Notifications.Data.PostgreSQL.PostgresSql), Assert.Single(sqlServerFirst, d => d.ServiceType == typeof(INotificationsSql)).ImplementationInstance!.GetType());
+            ex = Assert.Throws<InvalidOperationException>(() => sqlServerFirst.AddPostgresClaimStore());
+            Assert.Contains("PostgreSQL", ex.Message);
+            Assert.Contains("SQL Server", ex.Message);
 
-            // A host's own claim store is kept, whichever providers are added.
+            // One database's own, repeated, is fine; a host's own claim store is left alone.
             var host = new ServiceCollection();
             host.AddScoped<IClaimStore, FakeClaims>();
-            host.AddPostgresClaimStore();
+            SqlServerNotificationsDatabase.Instance.AddServices(host);
             SqlServerNotificationsDatabase.Instance.AddServices(host);
             Assert.Equal(typeof(FakeClaims), Assert.Single(host, d => d.ServiceType == typeof(IClaimStore)).ImplementationType);
         }
 
-        private static void AssertOnlySqlServer(IServiceCollection services)
+        [Fact]
+        public void MixedProviders_FactoryRegistration_RefusedAtStart_NamingBoth()
         {
-            Assert.Equal(typeof(SqlServerClaimStore), Assert.Single(services, d => d.ServiceType == typeof(IClaimStore)).ImplementationType);
-            Assert.Equal(typeof(SqlServerSql), Assert.Single(services, d => d.ServiceType == typeof(INotificationsSql)).ImplementationType);
-            Assert.Equal(typeof(SqlServerErrorClassifier), Assert.Single(services, d => d.ServiceType == typeof(IDbErrorClassifier)).ImplementationType);
+            // The type behind a factory isn't known until it is built: checked when the host starts.
+            var factory = new ServiceCollection();
+            factory.AddScoped<IClaimStore>(_ => (IClaimStore)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PostgresClaimStore)));
+            SqlServerNotificationsDatabase.Instance.AddServices(factory);
+            var sqlServerCheck = factory.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)).Select(d => d.ImplementationType).OfType<Type>()
+                .Single(t => t == typeof(SqlServerProviderCheck));
+            Assert.NotNull(sqlServerCheck);
+            // Only the factory's claim store is registered here: the SQL Server one needs a context, which this container doesn't have.
+            var provider = new ServiceCollection();
+            provider.AddScoped<IClaimStore>(_ => (IClaimStore)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PostgresClaimStore)));
+            using var built = provider.BuildServiceProvider();
+            var ex = Assert.Throws<InvalidOperationException>(() => SqlServerProviderMix.Verify(built));
+            Assert.Contains("SqlServer", ex.Message);
+            Assert.Contains("PostgreSQL", ex.Message);
+            Assert.Contains(nameof(PostgresClaimStore), ex.Message);
+
+            // A container with nothing of the other database's passes.
+            using var clean = new ServiceCollection().AddScoped<IClaimStore, FakeClaims>().BuildServiceProvider();
+            SqlServerProviderMix.Verify(clean);
         }
 
         private sealed class FakeClaims : IClaimStore
