@@ -90,7 +90,7 @@ describe('notifications admin, per hosting mode', () => {
       expect(await run('routes')).toBe(true);
     });
 
-    it('shows each menu item only while the last access read offers its page, and every item before a read', () => {
+    it('shows each menu item only while the last access read offers its page, and none before a read', () => {
       TestBed.configureTestingModule({
         providers: [
           provideHttpClient(), provideHttpClientTesting(),
@@ -103,12 +103,19 @@ describe('notifications admin, per hosting mode', () => {
         const visible = (m: ReturnType<typeof notificationsAdminMenus>[number]): boolean => (m.canDisplay as (() => boolean)[]).every(c => c());
         return notificationsAdminMenus('/').filter(visible).flatMap(m => (m.children?.length ? m.children.filter(visible) : [m]).map(c => c.id));
       };
-      expect(shown()).toContain('escalation-policies');
+      // Before the first read no gated item shows.
+      expect(shown()).toEqual([]);
 
       const service = TestBed.inject(AccessService);
+      // A read dropped before its answer (try again) sets nothing.
       service.load().subscribe();
-      TestBed.inject(HttpTestingController).expectOne('/api/v1/access')
-        .flush({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: withoutEscalation });
+      service.refresh();
+      const http = TestBed.inject(HttpTestingController);
+      http.expectOne('/api/v1/access').flush({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: NOTIFICATIONS_ADMIN_PAGES.embedded });
+      expect(shown()).toEqual([]);
+
+      service.load().subscribe();
+      http.expectOne('/api/v1/access').flush({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: withoutEscalation });
 
       expect(shown()).not.toContain('escalation-policies');
       expect(shown()).toContain('allowlist');

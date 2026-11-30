@@ -297,7 +297,8 @@ namespace Juice.Notifications.Configuration
 
     internal sealed partial class ConfigurationHandlers(NotificationsDbContext db, IChannelRegistry channels, IEnumerable<INotificationProvider> providers,
         IEnumerable<IRecipientResolver> resolvers,
-        Microsoft.Extensions.Options.IOptions<Providers.DeliveryOptions> delivery, TimeProvider clock) :
+        Microsoft.Extensions.Options.IOptions<Providers.DeliveryOptions> delivery, TimeProvider clock,
+        Microsoft.Extensions.Options.IOptions<ProvisioningOptions>? provisioning = null) :
         IRequestHandler<PutIntegration, Outcome<IntegrationView>>, IRequestHandler<DeleteIntegration, Outcome<bool>>,
         IRequestHandler<PutTarget, Outcome<TargetView>>, IRequestHandler<DeleteTarget, Outcome<bool>>,
         IRequestHandler<PutRoute, Outcome<RouteView>>, IRequestHandler<DeleteRoute, Outcome<bool>>,
@@ -310,6 +311,11 @@ namespace Juice.Notifications.Configuration
 
         /// <summary>Whether the provider of this channel and kind sends the integration's secret with what goes to a target (it signs).</summary>
         internal bool Signs(string? channel, string? kind) => providers.FirstOrDefault(p => p.Channel == channel && p.Kind == kind) is { RequiresSecret: true };
+
+        /// <summary>Whether the provisioning options let a channel wait for its provider package, when none installed sends it.</summary>
+        private bool WaitsFor(string? channel)
+            => channel is not null && provisioning?.Value.OptionalChannels.Contains(channel, StringComparer.Ordinal) == true
+                && ConfigurationRules.NoProviderForChannel(providers, channel);
 
         /// <summary>A waiting integration's target address: a URL in its normal form, anything else as written; null when empty or too long for the column.</summary>
         private static string? WaitingAddress(string address)
@@ -394,7 +400,7 @@ namespace Juice.Notifications.Configuration
             // M57: a provider this deployment doesn't have (Slack on a core-only host) is no mistake in what the file or an earlier admin already
             // holds: the row is kept and reads as unavailable. A new row from the API is still refused, and so is a channel some provider does send
             // with a kind none does (a typo).
-            var waiting = provider is null && ConfigurationRules.NoProviderForChannel(providers, channel) && kind is not null && ConfigurationRules.Key().IsMatch(kind);
+            var waiting = provider is null && WaitsFor(channel) && kind is not null && ConfigurationRules.Key().IsMatch(kind);
             var providerLess = waiting && r.Provisioned || provider is null && existing is not null && !r.Provisioned;
             if (channel is null || channels.Find(channel) is null && !providerLess)
             {
@@ -570,7 +576,7 @@ namespace Juice.Notifications.Configuration
             // M57: the file's targets of an integration whose provider isn't installed can't be checked by it: a URL is kept in its normal form,
             // anything else as written, to be sent through once the provider is there. Through the API such a target is still refused.
             var waiting = r.Provisioned && r.Address is not null && !providers.Any(p => p.Channel == integration.Channel && p.Kind == integration.Kind)
-                && ConfigurationRules.NoProviderForChannel(providers, integration.Channel);
+                && WaitsFor(integration.Channel);
             if (r.Address is not null && (address = waiting ? WaitingAddress(r.Address)
                 : own is not null ? own.NormalizeTarget(r.Address) : ConfigurationRules.Address(integration.Channel, r.Address)) is null)
             {

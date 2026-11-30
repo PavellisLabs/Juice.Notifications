@@ -50,6 +50,14 @@ namespace Juice.Notifications.Embedded
         /// page the mode lacks (<c>subscribers</c>) or an empty list is refused at start.
         /// </summary>
         public List<string> AdminPages { get; } = [.. Api.Contracts.AdminPages.Embedded];
+
+        /// <summary>
+        /// Channels whose provider package the host doesn't install (M57; a core-only host lists <c>slack</c> and <c>teams</c>), added to
+        /// <c>Provisioning:OptionalChannels</c>: the provisioning file may name integrations for them, which are kept and read as unavailable
+        /// (<c>provider not installed</c>) instead of stopping start. Empty by default. Their targets are validated only once the provider is
+        /// installed, at send time; a secret URL belongs in <c>addressRef</c>, never in <c>address</c>.
+        /// </summary>
+        public List<string> OptionalChannels { get; } = [];
     }
 
     /// <summary>
@@ -123,6 +131,10 @@ namespace Juice.Notifications.Embedded
                 BeforeStages = s => s.AddHostedService<EmbeddedApplicationProvisioner>(),
             });
             database.AddServices(services);
+            if (options.OptionalChannels.Count > 0)
+            {
+                services.Configure<Configuration.ProvisioningOptions>(o => o.OptionalChannels.AddRange(options.OptionalChannels));
+            }
             services.Replace(ServiceDescriptor.Scoped<Configuration.IProvisioningScope, EmbeddedProvisioningScope>());
             services.TryAddScoped<HostScope>();
             // The pipeline's commands in the host's transaction, for a host that changes its rows and the setup together (phase-5 M46-2).
@@ -143,6 +155,10 @@ namespace Juice.Notifications.Embedded
         /// <summary>What is wrong with the options, or null.</summary>
         internal static string? Problem(NotificationsEmbeddedOptions o)
         {
+            if (o.OptionalChannels.FirstOrDefault(c => c is null || !Configuration.ConfigurationRules.Key().IsMatch(c)) is { } badChannel)
+            {
+                return $"Embedded notifications: OptionalChannels names '{badChannel}', which isn't a channel key (1–63 lowercase letters, digits or hyphens, starting with a letter).";
+            }
             if (o.AdminPages.Count == 0)
             {
                 return "Embedded notifications: AdminPages names at least one page (leave the default to offer every embedded page).";
