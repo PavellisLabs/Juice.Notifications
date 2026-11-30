@@ -211,7 +211,7 @@ namespace Juice.Notifications.IntegrationTests
                 // The curve of every run, for whoever sets a floor: provider, seconds, notifications planned, items carried.
                 try
                 {
-                    File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "storm-samples.csv"), $"{LocalStack.Database.Name},{type},{clock.Elapsed.TotalSeconds:F1},{plannedNow},{carriedNow}\n");
+                    File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "storm-samples.csv"), $"{LocalStack.Database.Name},{type},{clock.Elapsed.TotalSeconds:F1},{plannedNow},{carriedNow},{DateTimeOffset.UtcNow:ss}\n");
                 }
                 catch (IOException)
                 {
