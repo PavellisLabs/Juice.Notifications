@@ -216,7 +216,7 @@ namespace Juice.Notifications.Api
                 }), ct);
 
         private static IntegrationResponse ToResponse(IntegrationView v)
-            => new(v.Key, v.Channel, v.Kind, v.Settings, v.SecretRef, v.Priority, v.Enabled, v.ManagedBy, v.Targets.Select(ToResponse).ToList(), v.UpdatedAt);
+            => new(v.Key, v.Channel, v.Kind, v.Settings, v.SecretRef, v.Priority, v.Enabled, v.ManagedBy, v.Targets.Select(ToResponse).ToList(), v.UpdatedAt, v.Available, v.Reason);
 
         private static TargetResponse ToResponse(TargetView v) => new(v.Key, v.Address, v.AddressRef, v.Enabled, v.ManagedBy, v.UpdatedAt);
 

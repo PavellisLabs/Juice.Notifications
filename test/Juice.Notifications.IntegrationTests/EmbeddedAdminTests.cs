@@ -78,9 +78,10 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         private static IServiceCollection Embedded(IServiceCollection services, string connectionString, bool runStages = false,
-            Action<NotificationsEmbeddedOptions>? configure = null)
+            Action<NotificationsEmbeddedOptions>? configure = null, string? provisioningPath = null)
             => services.AddJuiceNotificationsEmbedded(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["Provisioning:Path"] = provisioningPath,
                 ["Database:Migrate"] = "true",
                 ["Stages:Run"] = runStages ? "true" : "false",
                 ["Stages:Planner:Poll"] = "00:00:00.2",
@@ -104,7 +105,8 @@ namespace Juice.Notifications.IntegrationTests
         /// A minimal host: its own authentication and PascalCase JSON, the embedded pipeline, the admin mapped under the prefix; and, for a request
         /// with <c>X-Host-Transaction: rollback</c>, a transaction of the host's own open around it and rolled back after (a unit-of-work host).
         /// </summary>
-        private async Task<WebApplication> HostAsync(bool everywhere = false, bool runStages = false, Action<NotificationsEmbeddedOptions>? configure = null)
+        private async Task<WebApplication> HostAsync(bool everywhere = false, bool runStages = false, Action<NotificationsEmbeddedOptions>? configure = null,
+            string? provisioning = null)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
@@ -119,7 +121,13 @@ namespace Juice.Notifications.IntegrationTests
             builder.Services.AddSingleton<EmbeddedHost.Committed>();
             builder.Services.AddScoped<HostTransaction>();
             builder.Services.AddScoped<INotificationTransaction>(sp => sp.GetRequiredService<HostTransaction>());
-            Embedded(builder.Services, _database.ConnectionString, runStages, configure);
+            string? provisioningPath = null;
+            if (provisioning is not null)
+            {
+                provisioningPath = Path.Combine(Path.GetTempPath(), $"embedded-admin-provisioning-{Guid.NewGuid():N}.json");
+                await File.WriteAllTextAsync(provisioningPath, provisioning, Ct);
+            }
+            Embedded(builder.Services, _database.ConnectionString, runStages, configure, provisioningPath);
             builder.Services.AddJuiceNotificationsAdmin();
             if (everywhere)
             {
@@ -417,6 +425,160 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal((HttpStatusCode.Forbidden, ErrorCodes.TenantForbidden),
                 await ProblemAsync(admin.PutAsJsonAsync($"{other}/allowlist", new PutAllowlistBody("10.0.0.0/8", null), Ct)));
             await OkAsync(admin.GetAsync($"{Api}/routes", Ct));
+        }
+
+        // ─── M57 N3: an integration whose provider isn't installed (this host sends webhook and email only: no chat providers) ───
+
+        private static string SlackFile(bool route = false) => $$"""
+            { "tenants": { "{{Tenant}}": {
+                "integrations": { "chat": { "channel": "slack", "kind": "slack-webhook", "targets": { "alerts": { "address": "https://hooks.slack.com/services/T/B/x" } } } }
+                {{(route ? ""","routes": { "all": { "match": { "type": "adminhost.*" }, "targets": ["alerts"] } }""" : "")}}
+            } } }
+            """;
+
+        private static async Task<JsonElement> IntegrationAsync(HttpClient admin, string key)
+        {
+            var list = await (await OkAsync(admin.GetAsync($"{Api}/integrations", Ct))).Content.ReadFromJsonAsync<JsonElement>(Ct);
+            return list.EnumerateArray().Single(i => i.GetProperty("key").GetString() == key);
+        }
+
+        [Fact]
+        public async Task Provisioning_IntegrationWithoutProvider_KeptAndReportedDisabled_StartSucceeds()
+        {
+            LocalStack.RequireAvailable();
+            await using var app = await HostAsync(provisioning: SlackFile());
+            using var admin = Client(app, "Admin");
+            var chat = await IntegrationAsync(admin, "chat");
+            Assert.False(chat.GetProperty("available").GetBoolean());
+            Assert.Equal("provider not installed", chat.GetProperty("reason").GetString());
+            Assert.Equal(("slack", "slack-webhook"), (chat.GetProperty("channel").GetString(), chat.GetProperty("kind").GetString()));
+            Assert.Equal("alerts", Assert.Single(chat.GetProperty("targets").EnumerateArray()).GetProperty("key").GetString());
+            // An integration whose provider is installed says so.
+            await OkAsync(admin.PutAsJsonAsync($"{Api}/integrations/hooks", new PutIntegrationBody("webhook", "webhook", null, TestHooks.SecretRef, null, null), Ct));
+            Assert.True((await IntegrationAsync(admin, "hooks")).GetProperty("available").GetBoolean());
+        }
+
+        [Fact]
+        public async Task Provisioning_AMisspelledKind_OfAnInstalledChannel_StillStopsStart()
+        {
+            LocalStack.RequireAvailable();
+            var file = $$"""{ "tenants": { "{{Tenant}}": { "integrations": { "hooks": { "channel": "webhook", "kind": "webhok" } } } } }""";
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => HostAsync(provisioning: file));
+            Assert.Contains("integration 'hooks'", ex.Message);
+            Assert.Contains("providers are: webhook", ex.Message);
+        }
+
+        [Fact]
+        public async Task AdminApi_NewIntegrationWithoutProvider_Refused()
+        {
+            LocalStack.RequireAvailable();
+            await using var app = await HostAsync();
+            using var admin = Client(app, "Admin");
+            Assert.Equal((HttpStatusCode.BadRequest, ErrorCodes.InvalidConfiguration),
+                await ProblemAsync(admin.PutAsJsonAsync($"{Api}/integrations/chat", new PutIntegrationBody("slack", "slack-webhook", null, null, null, null), Ct)));
+            Assert.Empty((await admin.GetFromJsonAsync<JsonElement>($"{Api}/integrations", Ct)).EnumerateArray());
+        }
+
+        [Fact]
+        public async Task AdminApi_ExistingIntegrationWithoutProvider_ReadDisableDelete_Ok_OtherChangesRefused()
+        {
+            LocalStack.RequireAvailable();
+            await using var app = await HostAsync();
+            await using (var db = _database.Context())
+            {
+                db.Add(new Data.Integration
+                {
+                    TenantId = Tenant, Key = "chat", Channel = "slack", Kind = "slack-webhook", Settings = "{}", Priority = 3, DefinitionHash = "d", UpdatedAt = Seed.Now,
+                });
+                await db.SaveChangesAsync(Ct);
+            }
+            using var admin = Client(app, "Admin");
+            var read = await IntegrationAsync(admin, "chat");
+            Assert.Equal((false, "provider not installed", true), (read.GetProperty("available").GetBoolean(), read.GetProperty("reason").GetString(),
+                read.GetProperty("enabled").GetBoolean()));
+
+            // Anything but enabled is refused, with the reason.
+            foreach (var body in new[]
+            {
+                new PutIntegrationBody(null, null, null, null, 9, null),
+                new PutIntegrationBody(null, null, JsonSerializer.SerializeToElement(new { a = 1 }), null, null, null),
+                new PutIntegrationBody(null, "slack", null, null, null, null),
+                new PutIntegrationBody(null, null, null, null, 9, false),
+            })
+            {
+                using var refused = await admin.PutAsJsonAsync($"{Api}/integrations/chat", body, Ct);
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Contains("provider not installed", await refused.Content.ReadAsStringAsync(Ct));
+            }
+            Assert.True((await IntegrationAsync(admin, "chat")).GetProperty("enabled").GetBoolean());
+
+            // Enabled alone works, and the row stays as it was otherwise.
+            var disabled = await (await OkAsync(admin.PutAsJsonAsync($"{Api}/integrations/chat", new PutIntegrationBody(null, null, null, null, null, false), Ct)))
+                .Content.ReadFromJsonAsync<JsonElement>(Ct);
+            Assert.Equal((false, 3, false), (disabled.GetProperty("enabled").GetBoolean(), disabled.GetProperty("priority").GetInt32(), disabled.GetProperty("available").GetBoolean()));
+            await OkAsync(admin.PutAsJsonAsync($"{Api}/integrations/chat", new PutIntegrationBody(null, null, null, null, null, true), Ct));
+
+            using var deleted = await admin.DeleteAsync($"{Api}/integrations/chat", Ct);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            Assert.Empty((await admin.GetFromJsonAsync<JsonElement>($"{Api}/integrations", Ct)).EnumerateArray());
+        }
+
+        [Fact]
+        public async Task Delivery_ToIntegrationWithoutProvider_FailsWithReason_NoRetryLoop()
+        {
+            LocalStack.RequireAvailable();
+            await HostSchemaAsync();
+            await using var app = await HostAsync(runStages: true, provisioning: SlackFile(route: true));
+            await using (var scope = app.Services.CreateAsyncScope())
+            {
+                var host = scope.ServiceProvider.GetRequiredService<HostDbContext>();
+                await using var transaction = await host.Database.BeginTransactionAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<INotificationClient>().SendAsync(new NotificationToSend("adminhost.thing", "no-provider-1")
+                    { Data = JsonSerializer.SerializeToElement(new { n = 1 }) }, Ct);
+                await transaction.CommitAsync(Ct);
+                foreach (var action in scope.ServiceProvider.GetRequiredService<HostTransaction>().OnCommit)
+                {
+                    action();
+                }
+            }
+            using var admin = Client(app, "Admin");
+            JsonElement delivery = default;
+            for (var i = 0; i < 150; i++)
+            {
+                var page = await (await OkAsync(admin.GetAsync($"{Api}/deliveries", Ct))).Content.ReadFromJsonAsync<JsonElement>(Ct);
+                if (page.GetProperty("items").GetArrayLength() > 0 && page.GetProperty("items")[0].GetProperty("status").GetString() == "failed")
+                {
+                    delivery = page.GetProperty("items")[0];
+                    break;
+                }
+                await Task.Delay(100, Ct);
+            }
+            Assert.Equal("failed", delivery.GetProperty("status").GetString());
+            // On a host without the chat package the channel itself isn't registered: the planner's existing reason (a registered channel with no
+            // provider reaches the dispatcher's, "No provider sends …").
+            Assert.Equal("content", delivery.GetProperty("failureCategory").GetString());
+            Assert.Contains("The channel slack isn't registered", delivery.GetProperty("lastError").GetString());
+            // Final: a few polls later it is still the one failed delivery, not retried.
+            await Task.Delay(1500, Ct);
+            var after = (await (await OkAsync(admin.GetAsync($"{Api}/deliveries", Ct))).Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items");
+            Assert.Equal(1, after.GetArrayLength());
+            Assert.Equal(("failed", delivery.GetProperty("attempts").GetInt32()), (after[0].GetProperty("status").GetString(), after[0].GetProperty("attempts").GetInt32()));
+        }
+
+        [Fact]
+        public async Task Readiness_IntegrationWithoutProvider_WarnsNotUnready()
+        {
+            LocalStack.RequireAvailable();
+            await using var app = await HostAsync(provisioning: SlackFile());
+            await using var scope = app.Services.CreateAsyncScope();
+            var health = await scope.ServiceProvider.GetRequiredService<INotificationsPipelineHealth>().ReadAsync(Ct);
+            Assert.Equal(1, health.IntegrationsWithoutProvider.Count);
+            Assert.Equal(["chat"], health.IntegrationsWithoutProvider.Keys);
+            // The service's readiness check turns it into a warning (degraded, which still answers 200), never unhealthy.
+            var result = await new Api.ProviderHealthCheck(scope.ServiceProvider.GetRequiredService<Data.NotificationsDbContext>(),
+                scope.ServiceProvider.GetServices<INotificationProvider>()).CheckHealthAsync(new Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext(), Ct);
+            Assert.Equal(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded, result.Status);
+            Assert.Contains("chat", result.Description);
         }
 
         /// <summary>M57: with no option set the host has every embedded page, as ever: the routes' pages and the access answer equal the set.</summary>
