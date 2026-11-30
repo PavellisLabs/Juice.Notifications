@@ -187,7 +187,10 @@ namespace Juice.Notifications.Delivering
                 // after its step-failure limit, with the reason.
                 // M57: a target kept while its provider wasn't installed was never checked by it; the provider's own write-time check runs now,
                 // on the stored address, so installing the package later never sends to an address it would have refused. No retry, no failover.
-                if (!address.IsReference && provider is ITargetAddresses checker && checker.NormalizeTarget(address.Value!) is null)
+                // Only a stored shared target (it:…), which never fails over, so the integration here is the one it was written for; an external
+                // address that failed over from another integration was never a target and isn't checked as one.
+                if (!address.IsReference && row.DestinationKey.StartsWith("it:", StringComparison.Ordinal)
+                    && provider is ITargetAddresses checker && checker.NormalizeTarget(address.Value!) is null)
                 {
                     Finish(context, row, DeliveryStatus.Failed, FailureCategory.Policy,
                         $"The target's address isn't one the {integration.Kind} provider sends to: {checker.TargetRule}", context.Now);
@@ -206,9 +209,15 @@ namespace Juice.Notifications.Delivering
             }
             if (provider.CheckSettings(integration.Settings) is { } settingsProblem)
             {
-                // The same check, for settings kept while the provider wasn't installed (M57).
-                Finish(context, row, DeliveryStatus.Failed, FailureCategory.Policy, $"The integration {integration.Key}'s settings fail the {integration.Kind} provider's check: {settingsProblem}",
-                    context.Now);
+                // The same check, for settings kept while the provider wasn't installed (M57). As before it, a provider that can't send with
+                // these settings is a permanent provider failure: another integration may still send (rows saved under an older check stay sendable).
+                var why = $"The integration {integration.Key}'s settings fail the {integration.Kind} provider's check: {settingsProblem}";
+                if (await NextIntegrationAsync(db, row, integration, ct) is { } nextIntegration)
+                {
+                    FailOver(context, row, integration, nextIntegration, why, context.Now);
+                    return;
+                }
+                Finish(context, row, DeliveryStatus.Failed, FailureCategory.Provider, why, context.Now);
                 return;
             }
             string? secret;
