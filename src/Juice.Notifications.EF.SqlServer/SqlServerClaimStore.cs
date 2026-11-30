@@ -94,6 +94,11 @@ namespace Juice.Notifications.Data.SqlServer
                 }
                 return results;
             }
+            catch (SqlException ex) when (ct.IsCancellationRequested)
+            {
+                // A cancel that reaches a running command comes back from SqlClient as an error ("Operation cancelled by user"): the caller's cancellation.
+                throw new OperationCanceledException(ex.Message, ex, ct);
+            }
             finally
             {
                 if (opened)

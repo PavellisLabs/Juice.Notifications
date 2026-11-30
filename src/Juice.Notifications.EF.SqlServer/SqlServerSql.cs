@@ -47,6 +47,11 @@ namespace Juice.Notifications.Data.SqlServer
             {
                 return await command.ExecuteNonQueryAsync(ct);
             }
+            catch (SqlException ex) when (ct.IsCancellationRequested)
+            {
+                // SqlClient reports a cancel that reaches a running command as an error ("Operation cancelled by user"): it is the caller's cancellation.
+                throw new OperationCanceledException(ex.Message, ex, ct);
+            }
             finally
             {
                 if (opened)
@@ -96,6 +101,10 @@ namespace Juice.Notifications.Data.SqlServer
                     rows.Add(read(reader));
                 }
                 return rows;
+            }
+            catch (SqlException ex) when (ct.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(ex.Message, ex, ct);
             }
             finally
             {
