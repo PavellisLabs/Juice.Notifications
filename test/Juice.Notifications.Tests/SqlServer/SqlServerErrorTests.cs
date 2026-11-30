@@ -117,6 +117,34 @@ namespace Juice.Notifications.Tests.SqlServer
             Assert.Equal(connection, Classifier.IsConnectionFailure(new InvalidOperationException("step", Sql(number, "failed"))));
         }
 
+        [Theory]
+        [InlineData(10061)] // connection refused
+        [InlineData(11001)] // host not found
+        [InlineData(53)]
+        public void SqlServerErrors_ServerUnreachableWhileOpening_IsAConnectionFailure(int number)
+            => Assert.True(Classifier.IsConnectionFailure(Sql(number, "A network-related or instance-specific error occurred while establishing a connection to SQL Server.")));
+
+        [Fact]
+        public void SqlServerErrors_ConnectTimeout_IsAConnectionFailure_CommandTimeout_IsNot()
+        {
+            // Both are -2: the one raised while opening is the connection's (as PostgreSQL's "Failed to connect"), the one on a running statement the work's.
+            var connect = Sql(-2, "Connection Timeout Expired.  The timeout period elapsed while attempting to consume the pre-login handshake acknowledgement.");
+            var command = Sql(-2, "Execution Timeout Expired.  The timeout period elapsed prior to completion of the operation or the server is not responding.");
+            Assert.True(Classifier.IsConnectionFailure(connect));
+            Assert.True(Classifier.IsConnectionFailure(new InvalidOperationException("step", connect)));
+            Assert.False(Classifier.IsConnectionFailure(command));
+            Assert.False(Classifier.IsConnectionFailure(new InvalidOperationException("step", command)));
+        }
+
+        [Fact]
+        public void SqlServerErrors_PoolExhausted_IsAConnectionFailure()
+        {
+            var pool = new InvalidOperationException("Timeout expired.  The timeout period elapsed prior to obtaining a connection from the pool.  This may have occurred because all pooled connections were in use and max pool size was reached.");
+            Assert.True(Classifier.IsConnectionFailure(pool));
+            Assert.True(Classifier.IsConnectionFailure(new DbUpdateException("save failed", pool)));
+            Assert.False(Classifier.IsConnectionFailure(new InvalidOperationException("Sequence contains no elements")));
+        }
+
         [Fact]
         public void SqlServerErrors_RegisteredWithDbConflicts_AfterThePostgresOne()
         {
