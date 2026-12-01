@@ -21,7 +21,9 @@ async function tick(f: ComponentFixture<MutesPage>, on = true): Promise<void> {
 }
 
 describe('mutes form', () => {
-  it('Mutes_EmptyForm_Save_NothingSent_ScopeErrorAtMatch', async () => {
+  // The file's first test also pays the Material/jsdom warm-up (~0.6 s unloaded, 2-3x the others), which went past 5 s on a loaded
+  // machine; a slow (2-core) CI runner gets the same headroom. Only this test's limit is raised.
+  it('Mutes_EmptyForm_Save_NothingSent_ScopeErrorAtMatch', { timeout: 20_000 }, async () => {
     const { f, addMute } = await open();
     await submitForm(f, 'mute-form');
     expect(addMute).not.toHaveBeenCalled();
