@@ -8,7 +8,6 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { RouterLink } from '@angular/router';
 import { catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { AccessService, hasPage } from '../core/access.service';
 import { NotificationsAdminApi } from '../core/api.service';
@@ -16,6 +15,7 @@ import { TemplatePreview, TenantTypeDetail } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 
 /** The locale every type has; others only as the type declares them (the API refuses a tenant's own in any other). */
@@ -32,15 +32,13 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, JsonPipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
+  imports: [PageHeader, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
     TenantLinkPipe, NaFieldError, FormErrorsComponent],
   template: `
-    <div class="na-head">
-      <a [routerLink]="['types'] | naTenant: tenantId()">Types</a><span class="na-muted">/</span>
-      <h1 class="na-mono" data-testid="type-title">{{ key() }}</h1>
-      <span class="na-spacer"></span>
+    <jc-page-header class="na-title-mono" [title]="key()" [crumbs]="[{ label: 'Types', link: (['types'] | naTenant: tenantId()) }]"
+      data-testid="type-title">
       <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button>
-    </div>
+    </jc-page-header>
     @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (detail.error()) { <p class="na-error" data-testid="type-error">{{ detailError() }}</p> }
     @if (detail.value(); as t) {

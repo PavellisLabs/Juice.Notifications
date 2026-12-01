@@ -16,6 +16,7 @@ import {
 } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 
 /**
@@ -24,12 +25,12 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, Badge, TenantLinkPipe, NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
-    <div class="na-head"><h1>Routes</h1><span class="na-spacer"></span>
+    <jc-page-header title="Routes">
       @if (!editing()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!routes.hasValue()" data-testid="route-new">New route</button> } }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="route-form">
         <h2>{{ e.isNew ? 'New route' : 'Route ' + draft.key }}</h2>

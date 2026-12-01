@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 
 /**
@@ -14,14 +15,12 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [PageHeader, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
-    <div class="na-head">
-      <a [routerLink]="['deliveries'] | naTenant: tenantId()">Deliveries</a><span class="na-muted">/</span>
-      <h1 class="na-mono" data-testid="delivery-id">{{ id() }}</h1>
-      <span class="na-spacer"></span>
+    <jc-page-header class="na-title-mono" [title]="id()" [crumbs]="[{ label: 'Deliveries', link: (['deliveries'] | naTenant: tenantId()) }]"
+      data-testid="delivery-id">
       <button mat-stroked-button type="button" (click)="detail.reload()">Refresh</button>
-    </div>
+    </jc-page-header>
     @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (detail.error()) { <p class="na-error" data-testid="delivery-error">{{ error() }}</p> }
     @if (detail.value(); as d) {

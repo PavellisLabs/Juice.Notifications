@@ -12,6 +12,7 @@ import { Check, FormErrors, FormErrorsComponent, KEY_PATTERN, NaFieldError, Pend
 import { LOCAL_SOURCE, personName } from '../shared/people';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /** A local user's fields, as the form holds them (empty for none). */
 function blankLocal() {
@@ -25,15 +26,13 @@ function blankLocal() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
-    <div class="na-head">
-      <a [routerLink]="['subscribers'] | naTenant: tenantId()">Subscribers</a><span class="na-muted">/</span>
-      <h1 data-testid="subscriber-title">{{ subscriber.value() ? name(subscriber.value()!) : id() }}</h1>
-      <span class="na-spacer"></span>
+    <jc-page-header [title]="subscriber.value() ? name(subscriber.value()!) : id()"
+      [crumbs]="[{ label: 'Subscribers', link: (['subscribers'] | naTenant: tenantId()) }]" data-testid="subscriber-title">
       <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button>
-    </div>
+    </jc-page-header>
     @if (subscriber.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (subscriber.error()) { <p class="na-error" data-testid="subscriber-error">{{ error() }}</p> }
     @if (subscriber.value(); as s) {

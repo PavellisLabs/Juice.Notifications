@@ -12,6 +12,7 @@ import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, validat
 import { LOCAL_SOURCE, personName } from '../shared/people';
 import { cursorList } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /** Subscribers per page; a full page may have more after it. */
 const PAGE = 50;
@@ -25,12 +26,12 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
-    <div class="na-head"><h1>Subscribers</h1><span class="na-spacer"></span>
+    <jc-page-header title="Subscribers">
       @if (!adding()) { <button mat-flat-button type="button" (click)="startAdding()" data-testid="local-user-new">New local user</button> }
-      <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
     @if (adding()) {
       <form class="na-form na-card" (ngSubmit)="add()" data-testid="local-user-form">
         <h2>New local user</h2>

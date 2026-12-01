@@ -15,6 +15,7 @@ import { ESCALATION_RECIPIENT_KINDS, EscalationPolicy, EscalationRecipient, Esca
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, isBlankNumber, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 
 /** A recipient as the form edits it: every field there, the ones its kind doesn't take left out when saved. */
@@ -27,12 +28,12 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule,
+  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, NaFieldError, FormErrorsComponent],
   template: `
-    <div class="na-head"><h1>Escalation policies</h1><span class="na-spacer"></span>
+    <jc-page-header title="Escalation policies">
       @if (!editing()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!policies.hasValue()" data-testid="policy-new">New policy</button> } }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="policy-form">
         <h2>{{ e.isNew ? 'New policy' : 'Policy ' + draft.key }}</h2>

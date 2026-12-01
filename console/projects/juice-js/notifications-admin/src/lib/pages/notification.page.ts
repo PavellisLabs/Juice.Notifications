@@ -7,6 +7,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { Recipient, RecipientOutcome } from '../core/models';
 import { apiResource, cursorList } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /** Why a recipient got what they got (deferred #36): one sentence per outcome. */
 const WHY: Record<RecipientOutcome, string> = {
@@ -32,14 +33,12 @@ const BYPASSED: Record<string, string> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [PageHeader, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
-    <div class="na-head">
-      <a [routerLink]="['notifications'] | naTenant: tenantId()">Notifications</a><span class="na-muted">/</span>
-      <h1 class="na-mono" data-testid="notification-id">{{ id() }}</h1>
-      <span class="na-spacer"></span>
+    <jc-page-header class="na-title-mono" [title]="id()" [crumbs]="[{ label: 'Notifications', link: (['notifications'] | naTenant: tenantId()) }]"
+      data-testid="notification-id">
       <button mat-stroked-button type="button" (click)="reload()">Refresh</button>
-    </div>
+    </jc-page-header>
     @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (detail.error()) { <p class="na-error" data-testid="notification-error">{{ error() }}</p> }
     @if (detail.value(); as n) {

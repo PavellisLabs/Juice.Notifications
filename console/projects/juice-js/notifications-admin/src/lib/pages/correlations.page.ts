@@ -11,15 +11,16 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { CORRELATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /** The tenant's correlations, newest first (phase-4c-plan I52): open, acknowledged, resolved, cancelled; keys are per application. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
-    <div class="na-head"><h1>Correlations</h1><span class="na-spacer"></span>
-      <button mat-stroked-button type="button" (click)="list.first.reload()">Refresh</button></div>
+    <jc-page-header title="Correlations">
+      <button mat-stroked-button type="button" (click)="list.first.reload()">Refresh</button></jc-page-header>
     <form class="na-filters" (ngSubmit)="apply()" data-testid="correlation-filters">
       <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>State</mat-label>
         <mat-select name="state" [(ngModel)]="draft.state" data-testid="filter-state">

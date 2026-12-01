@@ -12,6 +12,7 @@ import { Resolver } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, SECRET_REF_HINT, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /** What each kind's `settings` hold, as a new resolver's starting point. */
 const RESOLVER_SETTINGS: Record<string, Record<string, unknown>> = { identity: { directory: '' }, local: {}, topic: {} };
@@ -29,14 +30,14 @@ const KIND_HINTS: Record<string, string> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, JsonPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [PageHeader, DatePipe, JsonPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, NaFieldError, FormErrorsComponent],
   template: `
-    <div class="na-head"><h1>Resolvers</h1><span class="na-spacer"></span>
+    <jc-page-header title="Resolvers">
       @if (!editing()) {
         <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!resolvers.hasValue() || !kinds.hasValue()" data-testid="resolver-new">New resolver</button>
       }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">A request names people through one of these: <code>{{ example }}</code>. Routes and addresses need none.</p>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="resolver-form">

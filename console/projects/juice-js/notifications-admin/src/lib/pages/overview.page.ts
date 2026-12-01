@@ -8,6 +8,7 @@ import { interval } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /**
  * A tenant's home (phase-4c-plan p4c-d6): deliveries of the last 24 hours by channel and status, the integrations that failed, the open
@@ -16,14 +17,12 @@ import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [PageHeader, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
-    <div class="na-head">
-      <h1>Overview</h1>
-      <span class="na-spacer"></span>
+    <jc-page-header title="Overview">
       @if (overview.value(); as o) { <span class="na-muted na-small" data-testid="overview-at">Last 24 hours, as of {{ o.at | date: 'MMM d, HH:mm:ss' }}</span> }
       <button mat-stroked-button type="button" (click)="overview.reload()">Refresh</button>
-    </div>
+    </jc-page-header>
     @if (overview.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (overview.error()) { <p class="na-error" data-testid="overview-error">{{ error() }}</p> }
     @if (overview.value(); as o) {

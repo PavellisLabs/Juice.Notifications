@@ -6,7 +6,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { map } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Integration, Target } from '../core/models';
@@ -14,6 +14,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 import { IntegrationForm } from './integration-form';
 
@@ -24,15 +25,13 @@ import { IntegrationForm } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, JsonPipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
+  imports: [PageHeader, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
     TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm],
   template: `
-    <div class="na-head">
-      <a [routerLink]="['integrations'] | naTenant: tenantId()">Delivery channels</a><span class="na-muted">/</span>
-      <h1 data-testid="integration-title">{{ key() }}</h1>
-      <span class="na-spacer"></span>
+    <jc-page-header [title]="key()" [crumbs]="[{ label: 'Delivery channels', link: (['integrations'] | naTenant: tenantId()) }]"
+      data-testid="integration-title">
       <button mat-stroked-button type="button" (click)="reload()">Refresh</button>
-    </div>
+    </jc-page-header>
     @if (integration.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (integration.error() || providers.error()) { <p class="na-error" data-testid="integration-error">{{ error() }}</p> }
     @if (loaded() && !integration.value()) { <p class="na-muted" data-testid="integration-missing">There is no integration {{ key() }} in this tenant.</p> }

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
+import { PageHeader } from '../shared/page-header';
 import { of, switchMap } from 'rxjs';
 import { AccessService, EMPTY_ACCESS } from '../core/access.service';
 import { NoAccessReason } from '../core/guards';
@@ -15,10 +16,10 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/o
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, RouterLink],
+  imports: [PageHeader, MatButtonModule, RouterLink],
   styles: `:host { display: block; max-width: 640px; padding: 32px 16px; }`,
   template: `
-    <h1>No access here</h1>
+    <jc-page-header title="No access here" />
     @switch (shown()) {
       @case ('unavailable') {
         <p data-testid="no-access-unavailable">What you may administer couldn't be read just now.</p>

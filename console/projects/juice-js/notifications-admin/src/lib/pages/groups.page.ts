@@ -11,6 +11,7 @@ import { FormErrors, FormErrorsComponent, NaFieldError, Pending, keyIssue, rowAc
 import { MembersComponent, MembersOf } from '../shared/people';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /**
  * The tenant's local groups (phase-2-plan M11): a request naming `{ "kind": "group", "id": "sre" }` through the `local` resolver reaches its
@@ -18,12 +19,12 @@ import { problemText } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent,
+  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent,
     MembersComponent],
   template: `
-    <div class="na-head"><h1>Groups</h1><span class="na-spacer"></span>
+    <jc-page-header title="Groups">
       @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!groups.hasValue()" data-testid="group-new">New group</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">Local groups: a request names one as <code>{{ example }}</code> through a <code>local</code> resolver. An identity directory's
       groups are its own and aren't listed here.</p>
     @if (editing(); as e) {

@@ -14,6 +14,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, rowAction, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { SERVICE_APPLICATION, applicationIssues } from './applications.page';
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,16 +30,13 @@ function blank() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     NaFieldError, FormErrorsComponent],
   styles: `:host { display: block; padding: 16px; }`,
   template: `
-    <div class="na-head">
-      <a [routerLink]="listLink">Applications</a><span class="na-muted">/</span>
-      <h1 data-testid="application-title">{{ app.value()?.name ?? key() }}</h1>
-      <span class="na-spacer"></span>
+    <jc-page-header [title]="app.value()?.name ?? key()" [crumbs]="[{ label: 'Applications', link: listLink }]" data-testid="application-title">
       <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button>
-    </div>
+    </jc-page-header>
     @if (app.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (app.error()) { <p class="na-error" data-testid="application-error">{{ error() }}</p> }
     @if (app.value(); as a) {

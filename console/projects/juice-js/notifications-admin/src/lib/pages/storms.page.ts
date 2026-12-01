@@ -7,6 +7,7 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /**
  * Storms (phase-4-plan I43): a route taking more notifications a minute than the tenant's threshold sends its recipients to digests until
@@ -14,11 +15,11 @@ import { problemText } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, MatButtonModule, MatProgressBarModule, MatSlideToggleModule],
+  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, MatProgressBarModule, MatSlideToggleModule],
   template: `
-    <div class="na-head"><h1>Storms</h1><span class="na-spacer"></span>
+    <jc-page-header title="Storms">
       <mat-slide-toggle [ngModel]="all()" (ngModelChange)="all.set($event)" data-testid="storms-all">Past ones too</mat-slide-toggle>
-      <button mat-stroked-button type="button" (click)="storms.reload()">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="storms.reload()">Refresh</button></jc-page-header>
     @if (storms.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (storms.error()) { <p class="na-error" data-testid="storms-error">{{ error() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="storms">

@@ -14,6 +14,7 @@ import { FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFi
   matchOf, matchText, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { cursorList } from '../shared/resource';
 import { Badge, instant, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 
 const PAGE = 50;
@@ -26,13 +27,13 @@ const REASON_MAX = 500;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
+  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
     NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
-    <div class="na-head"><h1>Mutes</h1><span class="na-spacer"></span>
+    <jc-page-header title="Mutes">
       <mat-checkbox [ngModel]="all()" (ngModelChange)="all.set($event)" data-testid="mutes-all">Show ended and cancelled</mat-checkbox>
       @if (!adding()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="add()" data-testid="mute-new">New mute</button> } }
-      <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
     @if (adding()) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="mute-form">
         @if (confirmingAll()) {
