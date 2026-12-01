@@ -12,7 +12,8 @@ import { AuthModule } from '@juice-js/auth';
 import { NotificationBellComponent, NotificationsModule } from '@juice-js/notifications';
 import { provideNotificationsAdmin } from '@juice-js/notifications-admin';
 import { AppRoutingModule } from './app-routing.module';
-import { authOptions, settings } from './core/settings';import { ShowKeyHandler } from './core/show-key.handler';
+import { authOptions, settings } from './core/settings';
+import { ShowKeyHandler } from './core/show-key.handler';
 
 /**
  * Who is signed in, for the admin pages: the subject once there is a valid access token, checked on each subscription, else when sign-in
