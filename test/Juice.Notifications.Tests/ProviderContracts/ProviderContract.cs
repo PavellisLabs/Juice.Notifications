@@ -13,8 +13,11 @@ namespace Juice.Notifications.Tests.ProviderContracts
     {
         private readonly ConcurrentQueue<Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>> _script = new();
 
-        /// <summary>One request as it arrived: the message (its content read out into <see cref="Body"/>).</summary>
-        public sealed record Seen(HttpMethod Method, Uri Uri, IReadOnlyDictionary<string, string> Headers, string Body);
+        /// <summary>
+        /// One request as it arrived: the message, its content read out into <see cref="Body"/> (as text) and <see cref="RawBody"/> (the bytes,
+        /// for a binary body such as Web Push's encrypted one, which the text would corrupt).
+        /// </summary>
+        public sealed record Seen(HttpMethod Method, Uri Uri, IReadOnlyDictionary<string, string> Headers, string Body, byte[] RawBody);
 
         public ConcurrentQueue<Seen> Requests { get; } = new();
 
@@ -72,9 +75,11 @@ namespace Juice.Notifications.Tests.ProviderContracts
         {
             var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
                 .ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
+            // The bytes first (this buffers the content), then the text from the same buffer, decoded as before.
+            var raw = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(ct);
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
             var route = _routes.FirstOrDefault(r => r.Match(request));
-            (route.Answer is null ? Requests : Routed).Enqueue(new Seen(request.Method, request.RequestUri!, headers, body));
+            (route.Answer is null ? Requests : Routed).Enqueue(new Seen(request.Method, request.RequestUri!, headers, body, raw));
             var answer = route.Answer ?? (_script.TryDequeue(out var next) ? next : Default);
             var response = await answer(request, ct);
             response.RequestMessage = request;
