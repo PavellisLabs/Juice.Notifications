@@ -111,7 +111,9 @@
     // The row whose details are open below the table (a group's members, a topic's subscribers).
     tr.na-selected td { background: color-mix(in srgb, var(--na-accent) 8%, transparent); } }
   // A table sits in its own scroll box: one wider than the page scrolls inside the box, never the page (390 px). The table stays a table.
-  .na-table-scroll { max-width: 100%; overflow-x: auto; }
+  // It is positioned so that it contains what is absolutely positioned inside it (a header's .jc-sr-only label): without it, the 1px label
+  // at a wide table's right edge escapes the scroll box and makes the page scroll sideways.
+  .na-table-scroll { position: relative; max-width: 100%; overflow-x: auto; }
   .na-kv { border-collapse: collapse; font-size: var(--na-font-size);
     th { text-align: left; font-weight: 500; color: var(--na-muted); padding: 3px 16px 3px 0; vertical-align: top; white-space: nowrap; }
     td { padding: 3px 0; } }
