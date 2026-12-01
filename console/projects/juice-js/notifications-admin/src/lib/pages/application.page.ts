@@ -107,7 +107,7 @@ function blank() {
           <na-form-errors [errors]="linkErrors" [shown]="['/tenantId']" [reload]="reloadFn" />
         }
         <div class="na-table-scroll"><table class="na-table">
-          <thead><tr><th>Tenant</th><th>Id</th><th></th></tr></thead>
+          <thead><tr><th>Tenant</th><th>Id</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
           <tbody>
             @for (t of a.tenants; track t) {
               <tr data-testid="tenant-row" [attr.data-tenant]="t">

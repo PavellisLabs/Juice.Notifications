@@ -50,7 +50,7 @@ import { problemText } from '../shared/ui';
     @if (groups.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (groups.error()) { <p class="na-error" data-testid="groups-error">{{ error() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="groups">
-      <thead><tr><th>Group</th><th>Name</th><th>Members</th><th>Updated</th><th></th></tr></thead>
+      <thead><tr><th>Group</th><th>Name</th><th>Members</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (g of groups.value() ?? []; track g.key) {
           <tr data-testid="group-row" [attr.data-key]="g.key" [class.na-selected]="open() === g.key">

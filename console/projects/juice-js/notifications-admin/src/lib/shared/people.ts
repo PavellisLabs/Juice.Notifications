@@ -86,7 +86,7 @@ export interface MembersOf {
       @if (members.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
       @if (members.error()) { <p class="na-error" data-testid="members-error">{{ error() }}</p> }
       <div class="na-table-scroll"><table class="na-table">
-        <thead><tr><th>Person</th><th>Identity</th><th></th></tr></thead>
+        <thead><tr><th>Person</th><th>Identity</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
         <tbody>
           @for (s of members.value() ?? []; track s.id) {
             <tr data-testid="member-row" [attr.data-id]="s.id" [attr.data-identity]="s.source + ':' + s.externalId">

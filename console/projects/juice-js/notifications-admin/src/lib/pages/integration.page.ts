@@ -28,7 +28,7 @@ import { IntegrationForm } from './integration-form';
     TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm],
   template: `
     <div class="na-head">
-      <a [routerLink]="['integrations'] | naTenant: tenantId()">Integrations</a><span class="na-muted">/</span>
+      <a [routerLink]="['integrations'] | naTenant: tenantId()">Delivery channels</a><span class="na-muted">/</span>
       <h1 data-testid="integration-title">{{ key() }}</h1>
       <span class="na-spacer"></span>
       <button mat-stroked-button type="button" (click)="reload()">Refresh</button>
@@ -104,7 +104,7 @@ import { IntegrationForm } from './integration-form';
             </form>
           }
           <div class="na-table-scroll"><table class="na-table" data-testid="targets">
-            <thead><tr><th>Target</th><th>Address</th><th>State</th><th>Updated</th><th></th></tr></thead>
+            <thead><tr><th>Target</th><th>Address</th><th>State</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (t of i.targets; track t.key) {
                 <tr data-testid="target-row" [attr.data-key]="t.key" [class.na-off]="!t.enabled">

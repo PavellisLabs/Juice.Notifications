@@ -108,7 +108,7 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
     @if (policies.error()) { <p class="na-error" data-testid="policies-error">{{ error() }}</p> }
     @if (resolvers.error()) { <p class="na-error" data-testid="resolvers-error">The resolvers couldn't be read, so none can be chosen: {{ resolversError() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="policies">
-      <thead><tr><th>Policy</th><th>Steps</th><th>Acknowledging</th><th>Updated</th><th></th></tr></thead>
+      <thead><tr><th>Policy</th><th>Steps</th><th>Acknowledging</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (p of policies.value() ?? []; track p.key) {
           <tr data-testid="policy-row" [attr.data-key]="p.key">

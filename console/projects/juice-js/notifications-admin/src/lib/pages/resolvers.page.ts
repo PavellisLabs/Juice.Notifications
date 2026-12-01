@@ -94,7 +94,7 @@ const KIND_HINTS: Record<string, string> = {
     @if (resolvers.error()) { <p class="na-error" data-testid="resolvers-error">{{ error() }}</p> }
     @if (kinds.error()) { <p class="na-error" data-testid="resolver-kinds-error">The deployment's resolver kinds couldn't be read, so none can be added: {{ kindsError() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="resolvers">
-      <thead><tr><th>Resolver</th><th>Kind</th><th>Handles</th><th>Settings</th><th>Secret</th><th>State</th><th>Updated</th><th></th></tr></thead>
+      <thead><tr><th>Resolver</th><th>Kind</th><th>Handles</th><th>Settings</th><th>Secret</th><th>State</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (r of resolvers.value() ?? []; track r.key) {
           <tr data-testid="resolver-row" [attr.data-key]="r.key">

@@ -78,7 +78,7 @@ const REASON_MAX = 500;
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <p class="na-error" data-testid="mutes-error">{{ error() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="mutes">
-      <thead><tr><th>Matches</th><th>State</th><th>From</th><th>Until</th><th>Reason</th><th>By</th><th></th></tr></thead>
+      <thead><tr><th>Matches</th><th>State</th><th>From</th><th>Until</th><th>Reason</th><th>By</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (m of list.items(); track m.id) {
           @let s = state(m);
