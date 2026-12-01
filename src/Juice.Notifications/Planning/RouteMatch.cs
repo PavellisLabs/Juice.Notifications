@@ -25,7 +25,13 @@ namespace Juice.Notifications.Planning
         public const int MaxRegexLength = 200;
 
         private readonly Regex[] _types;
-        private readonly (string Label, Func<string?, bool> Test)[] _labels;
+        private readonly (string Label, Func<string?, bool> Test, Regex? Pattern)[] _labels;
+
+        /// <summary>The regexes built for the type patterns (for tests: which engine they run on).</summary>
+        internal IReadOnlyList<Regex> TypePatterns => _types;
+
+        /// <summary>The regexes built for the <c>=~</c> label matchers (for tests: which engine they run on).</summary>
+        internal IReadOnlyList<Regex> LabelPatterns => [.. _labels.Select(l => l.Pattern).OfType<Regex>()];
 
         public NotificationPriority? MinPriority { get; }
 
@@ -35,7 +41,7 @@ namespace Juice.Notifications.Planning
         /// </summary>
         public IReadOnlySet<string>? ExactTypes { get; private init; }
 
-        private RouteMatch(Regex[] types, (string, Func<string?, bool>)[] labels, NotificationPriority? minPriority)
+        private RouteMatch(Regex[] types, (string, Func<string?, bool>, Regex?)[] labels, NotificationPriority? minPriority)
             => (_types, _labels, MinPriority) = (types, labels, minPriority);
 
         public bool Matches(string typeKey, IReadOnlyDictionary<string, string> labels, NotificationPriority priority)
@@ -62,7 +68,7 @@ namespace Juice.Notifications.Planning
                 return (null, [new FieldError("/match", "The match is an object: type, labels, minPriority.")]);
             }
             var types = new List<Regex>();
-            var labels = new List<(string, Func<string?, bool>)>();
+            var labels = new List<(string, Func<string?, bool>, Regex?)>();
             NotificationPriority? min = null;
             HashSet<string>? exact = null;
             // jsonb keeps only the last of a repeated name, so a match that repeats one would be checked as one thing and stored as another.
@@ -118,9 +124,9 @@ namespace Juice.Notifications.Planning
                             {
                                 errors.Add(new FieldError(at, Intake.RequestRules.SurroundingSpaceMessage));
                             }
-                            else if (Matcher(label.Value.GetString()!) is { } test)
+                            else if (Matcher(label.Value.GetString()!, out var pattern) is { } test)
                             {
-                                labels.Add((label.Name, test));
+                                labels.Add((label.Name, test, pattern));
                             }
                             else
                             {
@@ -199,9 +205,13 @@ namespace Juice.Notifications.Planning
             return Intake.RequestRules.HasSurroundingSpace(literal);
         }
 
-        /// <summary>A label value test, or null when a regular expression doesn't compile on the non-backtracking engine.</summary>
-        private static Func<string?, bool>? Matcher(string matcher)
+        /// <summary>
+        /// A label value test, or null when a regular expression doesn't compile on the non-backtracking engine; <paramref name="regex"/> is the
+        /// regex an <c>=~</c> matcher runs.
+        /// </summary>
+        private static Func<string?, bool>? Matcher(string matcher, out Regex? regex)
         {
+            regex = null;
             if (matcher.StartsWith("!=", StringComparison.Ordinal))
             {
                 var value = matcher[2..];
@@ -215,20 +225,21 @@ namespace Juice.Notifications.Planning
                 {
                     return null;
                 }
-                Regex regex;
+                Regex built;
                 try
                 {
                     // The pattern must compile on its own first: one that closes the group itself ("x)|(?:.*") would otherwise escape the
                     // anchors around it and match any value. The default engine checks that cheaply; only the anchored regex is built on the
                     // non-backtracking one, which also refuses what it can't run (backreferences, lookarounds).
                     _ = new Regex(pattern, RegexOptions.CultureInvariant);
-                    regex = new Regex("^(?:" + pattern + @")\z", Engine);
+                    built = new Regex("^(?:" + pattern + @")\z", Engine);
                 }
                 catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
                 {
                     return null;
                 }
-                return actual => actual is not null && regex.IsMatch(actual);
+                regex = built;
+                return actual => actual is not null && built.IsMatch(actual);
             }
             if (matcher.StartsWith("in(", StringComparison.Ordinal) && matcher.EndsWith(')'))
             {
