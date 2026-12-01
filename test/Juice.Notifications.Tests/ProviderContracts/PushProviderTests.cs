@@ -220,23 +220,23 @@ namespace Juice.Notifications.Tests.ProviderContracts
             return true;
         }
 
-        /// <summary>The browser decrypts the body (RFC 8291) to the message, and the VAPID token verifies with the public key for the service's origin.</summary>
+        /// <summary>
+        /// The browser decrypts the body (RFC 8291) to the message, and the VAPID token verifies with the public key for the service's origin.
+        /// The push service only keeps the request and answers at once: the decryption and the checks run after the send, never inside the
+        /// provider's deadline, where a slow runner turned them into an <see cref="AttemptOutcome.Unknown"/> outcome (deferred #57).
+        /// </summary>
         [Fact]
         public async Task The_browser_decrypts_the_payload_and_the_VAPID_token_verifies()
         {
             var id = Guid.CreateVersion7();
-            Api.Then(async (request, ct) =>
-            {
-                var bytes = await request.Content!.ReadAsByteArrayAsync(ct);
-                using var payload = JsonDocument.Parse(Decrypt(bytes));
-                Assert.Equal(("Build failed", id.ToString()), (payload.RootElement.GetProperty("title").GetString(), payload.RootElement.GetProperty("deliveryId").GetString()));
-                Assert.Equal("aes128gcm", string.Join(",", request.Content.Headers.ContentEncoding));
-                return new HttpResponseMessage(HttpStatusCode.Created);
-            });
+            Api.Then(HttpStatusCode.Created, "", "text/plain");
             var result = await Provider.SendAsync(Delivery(id, 1), Integration, Ct);
 
             Assert.Equal(AttemptOutcome.Accepted, result.Outcome);
             var sent = Assert.Single(Api.Requests);
+            using var payload = JsonDocument.Parse(Decrypt(sent.RawBody));
+            Assert.Equal(("Build failed", id.ToString()), (payload.RootElement.GetProperty("title").GetString(), payload.RootElement.GetProperty("deliveryId").GetString()));
+            Assert.Equal("aes128gcm", sent.Headers["Content-Encoding"]);
             Assert.Equal((id.ToString("N"), "high"), (sent.Headers["Topic"], sent.Headers["Urgency"]));
             var vapid = sent.Headers["Authorization"];
             Assert.EndsWith($", k={VapidPublic}", vapid);
@@ -259,10 +259,28 @@ namespace Juice.Notifications.Tests.ProviderContracts
             Assert.Empty(Api.Requests);
         }
 
+        /// <summary>
+        /// The short deadline still holds now that the stub above answers at once: a push service that would answer only after it (5 s) ends as
+        /// an unknown outcome, well before its answer was due.
+        /// </summary>
+        [Fact]
+        public async Task A_stub_that_answers_slower_than_the_deadline_is_unknown()
+        {
+            Api.Then(async (_, ct) =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                return new HttpResponseMessage(HttpStatusCode.Created);
+            });
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var result = await Provider.SendAsync(Delivery(Guid.CreateVersion7(), 1), Integration, Ct);
+
+            Assert.Equal(AttemptOutcome.Unknown, result.Outcome);
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"the deadline ended the send after {clock.Elapsed}");
+        }
+
         /// <summary>RFC 8291 decryption, as a browser does it: the receiving side of <see cref="WebPushProvider.Encrypt"/>, written from the RFC.</summary>
         private byte[] Decrypt(byte[] body)
-        {
-            var salt = body[..16];
+        {            var salt = body[..16];
             var recordSize = BinaryPrimitives.ReadUInt32BigEndian(body.AsSpan(16));
             Assert.Equal(4096u, recordSize);
             var keyLength = body[20];
