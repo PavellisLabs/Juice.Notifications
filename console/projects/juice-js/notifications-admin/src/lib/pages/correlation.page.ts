@@ -58,7 +58,7 @@ import { tenantRights } from '../shared/rights';
       </section>
       <section class="na-card">
         <h2>Notifications</h2>
-        <table class="na-table" data-testid="correlation-notifications">
+        <div class="na-table-scroll"><table class="na-table" data-testid="correlation-notifications">
           <thead><tr><th>Notification</th><th>Type</th><th>State</th><th>Created</th></tr></thead>
           <tbody>
             @for (n of c.notifications; track n.id) {
@@ -69,7 +69,7 @@ import { tenantRights } from '../shared/rights';
               </tr>
             }
           </tbody>
-        </table>
+        </table></div>
         <p class="na-small"><a [routerLink]="['notifications'] | naTenant: tenantId()" [queryParams]="{ application: application(), correlation: key() }">
           All its notifications</a></p>
       </section>

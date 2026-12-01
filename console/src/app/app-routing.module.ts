@@ -1,9 +1,9 @@
-import { NgModule, inject } from '@angular/core';
+import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { PageComponent, PageNotfoundComponent } from '@juice-js/layout';
-import { MENUS, MenuModule } from '@juice-js/core';
+import { MenuModule } from '@juice-js/core';
 import { AuthGuard } from '@juice-js/auth';
-import { NOTIFICATIONS_ADMIN_ROUTES, NotificationsAdminMenuGuard, notificationsAdminMenus } from '@juice-js/notifications-admin';
+import { NOTIFICATIONS_ADMIN_ROUTES, notificationsAdminMenus } from '@juice-js/notifications-admin';
 
 /**
  * The Notifications Console is the admin pages (`@juice-js/notifications-admin`) mounted at the root of a juice-layout shell, each behind
@@ -28,13 +28,8 @@ const routes: Routes = [
   imports: [
     // Pages read the tenant id (a parent's parameter) as an input.
     RouterModule.forRoot(routes, { bindToComponentInputs: true, paramsInheritanceStrategy: 'always' }),
-    MenuModule.forRoot([]),
-  ],
-  providers: [
-    // juice-core filters `canDisplay` only on the children of a group, never on a root menu: this app's menu is all root items, so it applies
-    // the same guard itself, when the menu is first built. Someone with no admin role (a viewer) gets no entries, each of which would land on
-    // "No access here".
-    { provide: MENUS, multi: true, useFactory: () => (inject(NotificationsAdminMenuGuard).canDisplay() ? notificationsAdminMenus('/') : []) },
+    // One group whose children carry the class guard, evaluated at each menu build for the signed-in user.
+    MenuModule.forRoot(notificationsAdminMenus('/')),
   ],
   exports: [RouterModule, MenuModule],
 })

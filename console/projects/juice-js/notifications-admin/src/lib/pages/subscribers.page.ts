@@ -73,7 +73,7 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <p class="na-error" data-testid="subscribers-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="subscribers">
+    <div class="na-table-scroll"><table class="na-table" data-testid="subscribers">
       <thead><tr><th>Person</th><th>Identity</th><th>Linked identities</th><th>Locale</th><th>Time zone</th><th>First seen</th></tr></thead>
       <tbody>
         @for (s of list.items(); track s.id) {
@@ -89,7 +89,7 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
           </tr>
         } @empty { @if (!list.first.isLoading()) { <tr><td colspan="6" class="na-muted">No subscribers match.</td></tr> } }
       </tbody>
-    </table>
+    </table></div>
     <div class="na-more">
       <span class="na-muted">{{ list.items().length }} shown</span>
       @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }

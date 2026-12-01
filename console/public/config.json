@@ -3,6 +3,7 @@
   "auth": {
     "issuer": "http://localhost:8080/realms/juice",
     "clientId": "notifications-console",
-    "scope": "openid juice-notifications"
+    "scope": "openid juice-notifications",
+    "rolesClaim": "roles"
   }
 }

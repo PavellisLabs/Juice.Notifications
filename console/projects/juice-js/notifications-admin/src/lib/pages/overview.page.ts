@@ -40,7 +40,7 @@ import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
       <div class="na-grid-2">
         <section class="na-card">
           <h2>Deliveries by channel</h2>
-          <table class="na-table" data-testid="overview-deliveries">
+          <div class="na-table-scroll"><table class="na-table" data-testid="overview-deliveries">
             <thead><tr><th>Channel</th><th>Status</th><th>Count</th></tr></thead>
             <tbody>
               @for (d of o.deliveries; track d.channel + d.status) {
@@ -51,11 +51,11 @@ import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
                 </tr>
               } @empty { <tr><td colspan="3" class="na-muted">No deliveries in the last 24 hours.</td></tr> }
             </tbody>
-          </table>
+          </table></div>
         </section>
         <section class="na-card">
           <h2>Failing integrations</h2>
-          <table class="na-table" data-testid="overview-failing">
+          <div class="na-table-scroll"><table class="na-table" data-testid="overview-failing">
             <thead><tr><th>Integration</th><th>Failed</th><th>Latest</th></tr></thead>
             <tbody>
               @for (i of o.failingIntegrations; track i.integration) {
@@ -67,7 +67,7 @@ import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
                 </tr>
               } @empty { <tr><td colspan="3" class="na-muted">None failed in the last 24 hours.</td></tr> }
             </tbody>
-          </table>
+          </table></div>
         </section>
       </div>
     }`,

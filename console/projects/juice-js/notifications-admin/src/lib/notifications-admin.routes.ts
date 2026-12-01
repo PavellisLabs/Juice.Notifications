@@ -64,9 +64,13 @@ export const NOTIFICATIONS_ADMIN_ROUTES: Routes = [
  * item outside them is dropped, and a group left empty with it. Without `pages`, every item stays. The menu is static (juice-layout doesn't
  * evaluate it again), so a link to a page the deployment lacks is still refused at runtime, by the page guard.
  * The menu follows only the `pages` the host passes: pass the same list as the server's `AdminPages` (embedded options); the page guard
- * refuses a page the server didn't offer. Every entry carries `canDisplay: [NotificationsAdminMenuGuard]`, a class (a function there is
- * NG0201 on juice-core, which injects it): the entries show for someone holding an admin role, by the roles the host gives
- * `provideNotificationsAdmin({ roles })`, known at once because the menu is built once.
+ * refuses a page the server didn't offer.
+ *
+ * The menu is one group, "Notifications", and each of its children carries `canDisplay: [NotificationsAdminMenuGuard]`: juice-core applies
+ * `canDisplay` only to the children of a group, never to a root entry. The guard is a class (a function there is NG0201 on juice-core, which
+ * injects it) and reads the signed-in user's roles, from the host's `provideNotificationsAdmin({ roles })`, each time the menu is built (not
+ * once at startup), so a build after sign-in answers for the current user. A host that shows the menu at once, before a token, shows all of
+ * it; the pages still refuse what the user may not open. A host's own menu may hold this group among its entries.
  */
 export function notificationsAdminMenus(basePath = '/', order = 1, pages?: readonly string[]): Menus {
   const menus: Menus = [
@@ -94,7 +98,14 @@ export function notificationsAdminMenus(basePath = '/', order = 1, pages?: reado
     ]),
     { id: 'settings', label: 'Settings', icon: 'settings', routerLink: goLink(basePath, 'settings') },
   ];
-  return keep(menus, pages).map((menu, index) => ({ ...menu, canDisplay: [NotificationsAdminMenuGuard], order: order + index }));
+  // One group, the children carrying the guard (juice-core applies `canDisplay` only to the children of a group, never to a root entry).
+  const children = guarded(keep(menus, pages).map((menu, index) => ({ ...menu, order: order + index })));
+  return children.length ? [{ ...group('notifications-admin', 'Notifications', 'notifications_active', children), order }] : [];
+}
+
+/** Every item, at every level, shown only where {@link NotificationsAdminMenuGuard} says so. */
+function guarded(menus: Menus): Menus {
+  return menus.map(menu => ({ ...menu, canDisplay: [NotificationsAdminMenuGuard], ...(menu.children ? { children: guarded(menu.children) } : {}) }));
 }
 
 /** The items whose id is in `pages` (all, without it); a group with none of its pages left goes, one with some links to its first left. */

@@ -3,7 +3,7 @@
 // is added; the badge colours meet WCAG AA; the type scale is the core Console's (13 px body); a tenant is named by its name or its id.
 //
 //   BASE=http://localhost:4300 node e2e/ux.mjs        (ng serve of this console, the local stack up)
-import { launch, signIn, close, check, shot, finish, testTenant } from './lib.mjs';
+import { launch, signIn, close, check, shot, finish, testTenant, base, env } from './lib.mjs';
 
 const problems = [];
 const browser = await launch();
@@ -15,7 +15,9 @@ const TABLE_PAGES = ['deliveries', 'notifications', 'integrations', 'correlation
 const overflow = page => page.evaluate(() => ({
   document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   content: Math.max(0, ...[...document.querySelectorAll('mat-sidenav-content')].map(el => el.scrollWidth - el.clientWidth)),
-  tables: [...document.querySelectorAll('table.na-table')].map(t => ({ own: getComputedStyle(t).overflowX, scrolls: t.scrollWidth > t.clientWidth + 1 })),
+  // The table stays a table, in a box of its own that scrolls.
+  tables: [...document.querySelectorAll('table.na-table')].map(t => ({ own: t.parentElement.classList.contains('na-table-scroll') && getComputedStyle(t.parentElement).overflowX === 'auto' && getComputedStyle(t).display === 'table',
+    scrolls: t.parentElement.scrollWidth > t.parentElement.clientWidth + 1 })),
 }));
 
 // The menu: tess (a tenant admin) has the entries, ann (no admin role) has none.
@@ -35,8 +37,45 @@ const overflow = page => page.evaluate(() => ({
   await ann.waitForURL(/\/no-access/, { timeout: 15000 }).catch(() => {});
   await ann.waitForTimeout(2500);
   const hidden = await ann.locator('mat-sidenav mat-list-item').count();
-  check(hidden === 0, `ann's menu has no notifications entries (${hidden})`, problems);
+  // The group itself stays (juice-core never filters a root entry), with none of its entries.
+  check(hidden <= 1, `ann's menu has no notifications entries, only the empty group (${hidden})`, problems);
   await close(ann);
+}
+
+// One browser session, three people one after another without closing it: the menu answers for whoever is signed in now (never the one
+// before: a viewer after an admin has none, an admin after a viewer has it).
+{
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const page = await context.newPage();
+  const entries = async () => {
+    await page.locator('mat-sidenav').waitFor({ timeout: 15000 });
+    await page.waitForTimeout(2500);
+    return page.locator('mat-sidenav mat-list-item').count();
+  };
+  const login = async user => {
+    await page.goto(`${base}/`);
+    await page.waitForURL(/realms\/juice/, { timeout: 30000 });
+    await page.fill('#username', user);
+    await page.fill('#password', env.PEOPLE_TEST_PASSWORD);
+    await page.click('#kc-login');
+    await page.waitForURL(u => u.toString().startsWith(base) && !/login-completed|\/auth\//.test(u.toString()), { timeout: 30000 });
+  };
+  const logout = async () => {
+    await page.locator('button.user-image').click();
+    await page.getByRole('button', { name: 'Logout' }).click();
+    await page.waitForURL(u => /realms\/juice|logout-completed/.test(u.toString()), { timeout: 30000 });
+    const confirm = page.locator('#kc-logout');
+    if (await confirm.count()) await confirm.click();
+    await page.waitForTimeout(1500);
+  };
+  for (const [user, admin] of [['tess', true], ['ann', false], ['tess', true], ['ann', false]]) {
+    await login(user);
+    const n = await entries();
+    // (The empty group stays for the viewer; the admin's group holds the entries.)
+    check(admin ? n >= 7 : n <= 1, `one session, signed in as ${user}: ${admin ? 'the menu has its entries' : 'no notifications entries'} (${n})`, problems);
+    await logout();
+  }
+  await context.close();
 }
 
 // 390 px: the table pages, and every badge's contrast on them.
@@ -49,7 +88,7 @@ const overflow = page => page.evaluate(() => ({
     await tess.waitForTimeout(600);
     const o = await overflow(tess);
     check(o.document <= 1 && o.content <= 1, `${path} at 390px: the page doesn't scroll sideways (document ${o.document}, content ${o.content})`, problems);
-    check(o.tables.every(t => t.own === 'auto' || !t.scrolls), `${path} at 390px: a table wider than the page scrolls in its own box`, problems);
+    check(o.tables.length > 0 && o.tables.every(t => t.own), `${path} at 390px: each table is a table in its own scroll box`, problems);
     if (path === 'deliveries') await shot(tess, 'ux-deliveries-390');
   }
   await close(tess);

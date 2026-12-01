@@ -106,7 +106,7 @@ function blank() {
           </form>
           <na-form-errors [errors]="linkErrors" [shown]="['/tenantId']" [reload]="reloadFn" />
         }
-        <table class="na-table">
+        <div class="na-table-scroll"><table class="na-table">
           <thead><tr><th>Tenant</th><th>Id</th><th></th></tr></thead>
           <tbody>
             @for (t of a.tenants; track t) {
@@ -127,7 +127,7 @@ function blank() {
               </tr>
             } @empty { <tr><td colspan="3" class="na-muted">None yet: it can't send for any tenant.</td></tr> }
           </tbody>
-        </table>
+        </table></div>
         @if (rowError()) { <p class="na-error" data-testid="tenant-row-error">{{ rowError() }}</p> }
       </section>
     }`,

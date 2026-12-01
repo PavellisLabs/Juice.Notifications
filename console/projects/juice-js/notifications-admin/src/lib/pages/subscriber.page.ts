@@ -104,7 +104,7 @@ function blankLocal() {
           </form>
           <na-form-errors [errors]="aliasErrors" [shown]="['/source', '/externalId']" [reload]="reloadFn" />
         }
-        <table class="na-table">
+        <div class="na-table-scroll"><table class="na-table">
           <thead><tr><th>Identity</th><th>Linked by</th><th>Linked</th><th></th></tr></thead>
           <tbody>
             @for (a of s.aliases; track a.source + ':' + a.externalId) {
@@ -124,7 +124,7 @@ function blankLocal() {
               </tr>
             } @empty { <tr><td colspan="4" class="na-muted">None.</td></tr> }
           </tbody>
-        </table>
+        </table></div>
         @if (rowError()) { <p class="na-error" data-testid="alias-row-error">{{ rowError() }}</p> }
       </section>
     }`,

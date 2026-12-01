@@ -77,7 +77,7 @@ const REASON_MAX = 500;
     }
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <p class="na-error" data-testid="mutes-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="mutes">
+    <div class="na-table-scroll"><table class="na-table" data-testid="mutes">
       <thead><tr><th>Matches</th><th>State</th><th>From</th><th>Until</th><th>Reason</th><th>By</th><th></th></tr></thead>
       <tbody>
         @for (m of list.items(); track m.id) {
@@ -103,7 +103,7 @@ const REASON_MAX = 500;
           </tr>
         } @empty { @if (!list.first.isLoading()) { <tr><td colspan="7" class="na-muted">{{ all() ? 'No mutes.' : 'Nothing is muted.' }}</td></tr> } }
       </tbody>
-    </table>
+    </table></div>
     <div class="na-more">
       <span class="na-muted">{{ list.items().length }} shown</span>
       @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }

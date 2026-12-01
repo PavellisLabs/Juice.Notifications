@@ -93,7 +93,7 @@ const KIND_HINTS: Record<string, string> = {
     @if (resolvers.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (resolvers.error()) { <p class="na-error" data-testid="resolvers-error">{{ error() }}</p> }
     @if (kinds.error()) { <p class="na-error" data-testid="resolver-kinds-error">The deployment's resolver kinds couldn't be read, so none can be added: {{ kindsError() }}</p> }
-    <table class="na-table" data-testid="resolvers">
+    <div class="na-table-scroll"><table class="na-table" data-testid="resolvers">
       <thead><tr><th>Resolver</th><th>Kind</th><th>Handles</th><th>Settings</th><th>Secret</th><th>State</th><th>Updated</th><th></th></tr></thead>
       <tbody>
         @for (r of resolvers.value() ?? []; track r.key) {
@@ -120,7 +120,7 @@ const KIND_HINTS: Record<string, string> = {
           </tr>
         } @empty { @if (!resolvers.isLoading()) { <tr><td colspan="8" class="na-muted">No resolvers yet: requests can name routes and addresses only.</td></tr> } }
       </tbody>
-    </table>
+    </table></div>
     @if (rowError()) { <p class="na-error" data-testid="resolver-row-error">{{ rowError() }}</p> }`,
 })
 export class ResolversPage {

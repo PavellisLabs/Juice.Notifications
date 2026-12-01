@@ -21,7 +21,7 @@ import { problemText } from '../shared/ui';
       <button mat-stroked-button type="button" (click)="storms.reload()">Refresh</button></div>
     @if (storms.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (storms.error()) { <p class="na-error" data-testid="storms-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="storms">
+    <div class="na-table-scroll"><table class="na-table" data-testid="storms">
       <thead><tr><th>Route</th><th>Started</th><th>Ended</th><th>Peak a minute</th><th>Sent to digests</th></tr></thead>
       <tbody>
         @for (s of storms.value() ?? []; track s.id) {
@@ -34,7 +34,7 @@ import { problemText } from '../shared/ui';
           </tr>
         } @empty { @if (!storms.isLoading()) { <tr><td colspan="5" class="na-muted">{{ all() ? 'No storms recorded.' : 'No storm now.' }}</td></tr> } }
       </tbody>
-    </table>`,
+    </table></div>`,
 })
 export class StormsPage {
   private readonly api = inject(NotificationsAdminApi);

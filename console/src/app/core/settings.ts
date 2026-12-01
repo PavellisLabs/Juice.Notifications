@@ -14,6 +14,12 @@ export interface ConsoleSettings {
      * `false` only for a local stack reached by a machine address over HTTP.
      */
     requireHttps?: boolean | 'remoteOnly';
+    /**
+     * Where the access token carries the user's roles: a claim, or a dotted path into it (`roles`, `realm_access.roles`). When set, it is
+     * authoritative: a token without it holds no role, and the menu is hidden from that user. When not set, `roles` is read, and a token
+     * without it is taken as unknown (the menu is shown; the pages still refuse what the user may not open).
+     */
+    rolesClaim?: string;
   };
 }
 

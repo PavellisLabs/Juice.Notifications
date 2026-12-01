@@ -180,7 +180,7 @@ networks:
 configs:
   console-config:
     content: |
-      {"apiBase": "", "auth": {"issuer": "http://${PUBLIC_HOST:-localhost}:8080/realms/juice", "clientId": "notifications-console", "scope": "openid juice-notifications", "requireHttps": false}}
+      {"apiBase": "", "auth": {"issuer": "http://${PUBLIC_HOST:-localhost}:8080/realms/juice", "clientId": "notifications-console", "scope": "openid juice-notifications", "requireHttps": false, "rolesClaim": "roles"}}
 
 volumes:
   postgres-data:

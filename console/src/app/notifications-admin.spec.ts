@@ -14,8 +14,13 @@ describe('notifications admin, per hosting mode', () => {
   const embedded: Access = readAccess({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: NOTIFICATIONS_ADMIN_PAGES.embedded });
 
   it('keeps every item without pages, and drops the people and display groups with the embedded pages, keeping the order', () => {
-    const all = notificationsAdminMenus('/notifications', 1);
-    const ids = (menus: ReturnType<typeof notificationsAdminMenus>) => menus.map(m => m.children?.length ? [m.id, m.children.map(c => c.id)] : m.id);
+    // The menu is one group, "Notifications", whose children are the entries.
+    const root = (menus: ReturnType<typeof notificationsAdminMenus>) => {
+      expect(menus.map(m => m.id)).toEqual(['notifications-admin']);
+      return menus[0].children!;
+    };
+    const ids = (menus: ReturnType<typeof notificationsAdminMenus>) => root(menus).map(m => m.children?.length ? [m.id, m.children.map(c => c.id)] : m.id);
+    const all = root(notificationsAdminMenus('/notifications', 1));
     expect(all.map(m => m.id)).toContain('notifications-admin-people');
     expect(all.find(m => m.id === 'notifications-admin-content')?.children?.map(c => c.id)).toEqual(['types', 'display-groups']);
 
@@ -27,14 +32,21 @@ describe('notifications admin, per hosting mode', () => {
       'settings',
     ]);
     // Orders follow on, and a group links to its first page left.
-    expect(menu.map(m => m.order)).toEqual([10, 11, 12, 13, 14, 15, 16, 17]);
-    expect(menu.find(m => m.id === 'notifications-admin-content')?.routerLink).toBe('/notifications/go/types');
+    expect(menu[0].order).toBe(10);
+    expect(root(menu).map(m => m.order)).toEqual([10, 11, 12, 13, 14, 15, 16, 17]);
+    expect(root(menu).find(m => m.id === 'notifications-admin-content')?.routerLink).toBe('/notifications/go/types');
+    expect(menu[0].routerLink).toBe('/notifications');
   });
 
-  // M59 #3: the menu is built once, so a viewer's entries are hidden by a class guard that answers from the roles the host holds, at once.
-  it('guards every menu entry with the class guard, which shows the entries only to a holder of an admin role, known at once', () => {
+  // M59 #3: juice-core filters `canDisplay` only on the children of a group, so the menu is one group whose children (at every level) carry
+  // a class guard answering from the roles the host holds, read at each call.
+  it('guards every child of the menu group with the class guard, which follows the current roles at each call', () => {
     const menus = notificationsAdminMenus('/');
-    expect(menus.every(m => (m.canDisplay as unknown[]).length === 1 && (m.canDisplay as unknown[])[0] === NotificationsAdminMenuGuard)).toBe(true);
+    expect(menus.length).toBe(1);
+    const kids = (m: (typeof menus)[number]): (typeof menus) => (m.children ?? []).flatMap(c => [c, ...kids(c)]);
+    const children = kids(menus[0]);
+    expect(children.length).toBeGreaterThan(10);
+    expect(children.every(m => (m.canDisplay as unknown[]).length === 1 && (m.canDisplay as unknown[])[0] === NotificationsAdminMenuGuard)).toBe(true);
     const answer = (roles: (() => readonly string[] | null) | null, adminRoles?: readonly string[]) => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [
@@ -43,6 +55,14 @@ describe('notifications admin, per hosting mode', () => {
       ] });
       return TestBed.inject(NotificationsAdminMenuGuard).canDisplay();
     };
+    // The same guard instance answers for whoever is signed in now: not a value kept from when it was made (sign-out, then another user).
+    let current: string[] = ['notifications-tenant-admin'];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: NOTIFICATIONS_ADMIN_ROLES, useValue: () => current }] });
+    const guard = TestBed.inject(NotificationsAdminMenuGuard);
+    expect(guard.canDisplay()).toBe(true);
+    current = [];
+    expect(guard.canDisplay()).toBe(false);
     expect(answer(() => ['viewer'])).toBe(false);
     expect(answer(() => [])).toBe(false);
     expect(answer(() => ['viewer', 'notifications-tenant-admin'])).toBe(true);

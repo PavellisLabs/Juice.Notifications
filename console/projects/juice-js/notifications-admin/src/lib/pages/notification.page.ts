@@ -64,7 +64,7 @@ const BYPASSED: Record<string, string> = {
     <section class="na-card">
       <h2>Recipients</h2>
       @if (recipients.first.error()) { <p class="na-error" data-testid="recipients-error">{{ recipientsError() }}</p> }
-      <table class="na-table" data-testid="recipients">
+      <div class="na-table-scroll"><table class="na-table" data-testid="recipients">
         <thead><tr><th>Recipient</th><th>Outcome</th><th>Why</th><th>Deliveries</th></tr></thead>
         <tbody>
           @for (r of recipients.items(); track r.id) {
@@ -90,7 +90,7 @@ const BYPASSED: Record<string, string> = {
             </tr>
           } @empty { @if (!recipients.first.isLoading()) { <tr><td colspan="4" class="na-muted">No recipients yet.</td></tr> } }
         </tbody>
-      </table>
+      </table></div>
       @if (recipients.hasMore()) {
         <div class="na-more"><span class="na-muted">{{ recipients.items().length }} shown</span>
           <button mat-stroked-button type="button" (click)="recipients.more()" [disabled]="recipients.loadingMore()">More</button></div>
