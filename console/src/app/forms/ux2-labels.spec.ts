@@ -6,24 +6,25 @@ import { IntegrationsPage } from '../../../projects/juice-js/notifications-admin
 import { RoutesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/routes.page';
 import { render, root } from './harness';
 
-const LIB = 'projects/juice-js/notifications-admin/src/lib';
+// The tests run under Node (vitest), the console's tsconfig carries no Node types: node's modules are loaded untyped.
+const node = (name: string): Promise<any> => import(/* @vite-ignore */ `node:${name}`);
 
-// The tests run under Node (vitest), the console's tsconfig carries no Node types: node:fs is loaded untyped.
-const nodeFs = 'node:fs';
-async function sources(dir: string): Promise<{ file: string; text: string }[]> {
-  const fs: any = await import(/* @vite-ignore */ nodeFs);
+/** The library's sources, found from this spec's own location (import.meta.url is the source file), whatever the working directory. */
+async function sources(): Promise<{ file: string; text: string }[]> {
+  const [fs, path, url] = await Promise.all([node('fs'), node('path'), node('url')]);
+  const lib: string = path.join(path.dirname(url.fileURLToPath(import.meta.url)), '../../../projects/juice-js/notifications-admin/src/lib');
   const walk = (d: string): string[] => fs.readdirSync(d).flatMap((name: string) => {
-    const path = `${d}/${name}`;
-    return fs.statSync(path).isDirectory() ? walk(path) : path.endsWith('.ts') && !path.endsWith('.spec.ts') ? [path] : [];
+    const file: string = path.join(d, name);
+    return fs.statSync(file).isDirectory() ? walk(file) : file.endsWith('.ts') && !file.endsWith('.spec.ts') ? [file] : [];
   });
-  return walk(dir).map(file => ({ file, text: fs.readFileSync(file, 'utf8') as string }));
+  return walk(lib).map(file => ({ file: path.relative(lib, file), text: fs.readFileSync(file, 'utf8') as string }));
 }
 
 // UX-2: every table header has a name (axe empty-table-header), and the user-visible name of the integrations pages is "Delivery
 // channels", as the host's menu labels it (route paths, API names and the menu id stay "integrations").
 describe('ux2 labels', () => {
   it('Library_EveryTableHeader_HasText', async () => {
-    const files = await sources(LIB);
+    const files = await sources();
     expect(files.length).toBeGreaterThan(20);
     expect(files.filter(f => f.text.includes('<th')).length).toBeGreaterThan(10);
     const empty = files.flatMap(({ file, text }) => (text.match(/<th(\s[^>]*)?>\s*<\/th>/g) ?? []).map((th: string) => `${file}: ${th}`));
