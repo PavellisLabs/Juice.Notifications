@@ -8,6 +8,7 @@ import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /**
  * The types the tenant receives (phase-4c-plan §4, M39): each application's types linked to the tenant, at their latest version, and the
@@ -15,10 +16,10 @@ import { TenantLinkPipe, problemText } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
+  imports: [PageHeader, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
   template: `
-    <div class="na-head"><h1>Types</h1><span class="na-spacer"></span>
-      <button mat-stroked-button type="button" (click)="types.reload()" data-testid="refresh">Refresh</button></div>
+    <jc-page-header title="Types">
+      <button mat-stroked-button type="button" (click)="types.reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">What the tenant's applications send. A type's templates are the application's; the tenant can put its own over them.</p>
     <div class="na-filters">
       <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Find</mat-label>

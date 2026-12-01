@@ -11,15 +11,16 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { NOTIFICATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
 import { Badge, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /** The tenant's notifications, newest first (phase-4c-plan I52): by type, application, correlation, state and time, the filter in the URL. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
-    <div class="na-head"><h1>Notifications</h1><span class="na-spacer"></span>
-      <button mat-stroked-button type="button" (click)="list.first.reload()">Refresh</button></div>
+    <jc-page-header title="Notifications">
+      <button mat-stroked-button type="button" (click)="list.first.reload()">Refresh</button></jc-page-header>
     <form class="na-filters" (ngSubmit)="apply()" data-testid="notification-filters">
       <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Type</mat-label>
         <input matInput name="type" [(ngModel)]="draft.type" data-testid="filter-type"></mat-form-field>

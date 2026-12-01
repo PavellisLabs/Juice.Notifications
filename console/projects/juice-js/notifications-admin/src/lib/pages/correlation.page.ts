@@ -9,6 +9,7 @@ import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 
 /**
@@ -17,15 +18,12 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
-    <div class="na-head">
-      <a [routerLink]="['correlations'] | naTenant: tenantId()">Correlations</a><span class="na-muted">/</span>
-      <span class="na-muted">{{ application() }}</span><span class="na-muted">/</span>
-      <h1 data-testid="correlation-key">{{ key() }}</h1>
-      <span class="na-spacer"></span>
+    <jc-page-header [title]="key()" [crumbs]="[{ label: 'Correlations', link: (['correlations'] | naTenant: tenantId()) }, { label: application() }]"
+      data-testid="correlation-key">
       <button mat-stroked-button type="button" (click)="correlation.reload()">Refresh</button>
-    </div>
+    </jc-page-header>
     @if (correlation.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (correlation.error()) { <p class="na-error" data-testid="correlation-error">{{ error() }}</p> }
     @if (correlation.value(); as c) {

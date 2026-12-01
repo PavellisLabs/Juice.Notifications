@@ -61,9 +61,21 @@ describe('ux2 labels', () => {
     });
   }
 
+  // UX-2 item 3: every page's title is the shared page header's h1 (jc-page-header, the core Console's copy); no page writes its own h1.
+  // The tenant shell is the bar around a tenant's pages, not a page with a title.
+  it('Library_EveryPage_TitlesWithThePageHeader_NoneKeepsABareH1', async () => {
+    const files = await sources();
+    const pages = files.filter(f => /^pages[\\/].*\.page\.ts$/.test(f.file) && !f.file.endsWith('tenant-shell.page.ts'));
+    expect(pages.length).toBeGreaterThan(20);
+    expect(pages.filter(f => (f.text.match(/<jc-page-header[\s>/]/g) ?? []).length !== 1).map(f => f.file)).toEqual([]);
+    expect(files.filter(f => /<h1[\s>]/.test(f.text) && !/^shared[\\/]page-header\.ts$/.test(f.file)).map(f => f.file)).toEqual([]);
+    expect(files.filter(f => f.text.includes('class="na-head"><h1') || /class="na-head">\s*<h1/.test(f.text)).map(f => f.file)).toEqual([]);
+  });
+
   it('Integrations_Heading_IsDeliveryChannels', async () => {
     const f = await render(IntegrationsPage);
-    expect(root(f).querySelector('h1')?.textContent?.trim()).toBe('Delivery channels');
+    expect(root(f).querySelectorAll('h1').length).toBe(1);
+    expect(root(f).querySelector('jc-page-header h1.jc-page-title')?.textContent?.trim()).toBe('Delivery channels');
   });
 
   it('Integrations_RouteTitle_And_MenuLabel_AreDeliveryChannels_PathAndIdUnchanged', () => {
@@ -77,7 +89,8 @@ describe('ux2 labels', () => {
 
   it('Integration_Breadcrumb_ReadsDeliveryChannels', async () => {
     const f = await render(IntegrationPage, {}, { key: 'hooks' });
-    const crumb = [...root(f).querySelectorAll('a')].find(a => a.getAttribute('href')?.endsWith('/integrations'));
+    const crumb = [...root(f).querySelectorAll('jc-page-header a.jc-crumb')].find(a => a.getAttribute('href')?.endsWith('/integrations'));
     expect(crumb?.textContent?.trim()).toBe('Delivery channels');
+    expect(root(f).querySelector('jc-page-header h1.jc-page-title')?.textContent?.trim()).toBe('hooks');
   });
 });

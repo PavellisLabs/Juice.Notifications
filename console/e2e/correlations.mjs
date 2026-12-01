@@ -26,7 +26,7 @@ try {
   await tess.getByTestId('correlation-row').first().getByRole('link').click();
   await tess.getByTestId('correlation-state').waitFor({ timeout: 10000 }).catch(() => {});
   check(tess.url() === `${base}/tenants/${testTenant}/correlations/sample/${encodeURIComponent(key)}`, `it opens by application and key (${tess.url()})`, problems);
-  check(await tess.getByTestId('correlation-key').innerText() === key, 'the page names the key, slash and all', problems);
+  check(await tess.getByTestId('correlation-key').locator('h1.jc-page-title').innerText() === key,'the page names the key, slash and all', problems);
   const links = await tess.getByTestId('correlation-notifications').getByRole('link').count();
   check(links === 2, `its two notifications are listed (${links})`, problems);
 

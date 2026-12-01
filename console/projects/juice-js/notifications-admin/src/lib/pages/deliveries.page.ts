@@ -11,6 +11,7 @@ import { DeliveryFilter, NotificationsAdminApi } from '../core/api.service';
 import { DELIVERY_STATUSES } from '../core/models';
 import { cursorList } from '../shared/resource';
 import { Badge, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 
 /**
@@ -20,11 +21,11 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
-    <div class="na-head"><h1>Deliveries</h1><span class="na-spacer"></span>
-      <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></div>
+    <jc-page-header title="Deliveries">
+      <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
     <form class="na-filters" (ngSubmit)="apply()" data-testid="delivery-filters">
       <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Status</mat-label>
         <mat-select name="status" [(ngModel)]="draft.status" data-testid="filter-status">

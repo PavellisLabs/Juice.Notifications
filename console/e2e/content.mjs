@@ -53,7 +53,7 @@ try {
   check(await row.count() === 1 && (await row.innerText()).includes('inbox'), `the types list finds ${type}, with its inbox template`, problems);
   await row.getByRole('link').click();
   await tess.getByTestId('type-facts').waitFor({ timeout: 10000 });
-  check((await tess.getByTestId('type-title').innerText()) === type, 'its page names it', problems);
+  check((await tess.getByTestId('type-title').locator('h1.jc-page-title').innerText()) === type, 'its page names it', problems);
   check(await tess.locator('[data-testid=type-versions] tbody tr').count() === 2, 'its two versions are listed', problems);
   check((await tess.getByTestId('type-schema').innerText()).includes('"build"'), 'its schema is shown', problems);
 

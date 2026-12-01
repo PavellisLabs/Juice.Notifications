@@ -9,6 +9,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 import { IntegrationForm } from './integration-form';
 
@@ -18,12 +19,12 @@ import { IntegrationForm } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
+  imports: [PageHeader, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
   template: `
-    <div class="na-head"><h1>Delivery channels</h1><span class="na-spacer"></span>
+    <jc-page-header title="Delivery channels">
       @if (!creating()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="creating.set(true)" [disabled]="!providers.value() || !integrations.hasValue()" data-testid="integration-new">
         New integration</button> } }
-      <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
     <!-- Only with the list read: a PUT creates or replaces, so a new key is checked against the tenant's. -->
     @if (creating() && integrations.hasValue() && providers.value(); as available) {
       <section class="na-card"><h2>New integration</h2>

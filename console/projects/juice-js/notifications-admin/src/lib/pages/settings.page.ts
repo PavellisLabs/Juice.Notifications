@@ -11,6 +11,7 @@ import { TenantSettings } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 import { tenantRights } from '../shared/rights';
 
 /** The API's bounds (TenantSettingsHandler). */
@@ -37,11 +38,11 @@ function drafted(s: TenantSettings): Draft {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
-    <div class="na-head"><h1>Settings</h1><span class="na-spacer"></span>
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></div>
+    <jc-page-header title="Settings">
+      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     @if (settings.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (settings.error()) { <p class="na-error" data-testid="settings-error">{{ error() }}</p> }
     @if (settings.value(); as s) {

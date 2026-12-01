@@ -12,6 +12,7 @@ import { FormErrors, FormErrorsComponent, NaFieldError, Pending, rowAction, subm
 import { MembersComponent, MembersOf } from '../shared/people';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /** A topic's key, as the API takes it: `observability.service:billing`. */
 const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
@@ -22,12 +23,12 @@ const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
+  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
     FormErrorsComponent, MembersComponent],
   template: `
-    <div class="na-head"><h1>Topics</h1><span class="na-spacer"></span>
+    <jc-page-header title="Topics">
       @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!topics.hasValue()" data-testid="topic-new">New topic</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">A request names one as <code>{{ example }}</code>. People join and leave a self-service topic themselves; only an admin adds
       them to any other.</p>
     @if (editing(); as e) {

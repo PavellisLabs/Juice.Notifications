@@ -10,6 +10,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, validateAll } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /** What an application's name, client id and broker user must be (the API's rules, said on their fields before anything is sent). */
 export function applicationIssues(d: { name: string; clientId: string; brokerUser: string }): FieldIssue[] {
@@ -36,13 +37,13 @@ export const SERVICE_APPLICATION = 'notifications';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
+  imports: [PageHeader, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
     FormErrorsComponent],
   styles: `:host { display: block; padding: 16px; }`,
   template: `
-    <div class="na-head"><h1>Applications</h1><span class="na-spacer"></span>
+    <jc-page-header title="Applications">
       @if (!adding()) { <button mat-flat-button type="button" (click)="startAdding()" [disabled]="!apps.hasValue()" data-testid="application-new">New application</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">What sends notifications, and for which tenants. Its types are named under its key (<code>billing.invoice-paid</code> for
       <code>billing</code>); it signs in as its client id, and publishes over RabbitMQ as its broker user, if it has one.</p>
     @if (adding()) {

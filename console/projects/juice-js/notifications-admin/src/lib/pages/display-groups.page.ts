@@ -11,6 +11,7 @@ import { DisplayGroup } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, isBlankNumber, keyIssue, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
+import { PageHeader } from '../shared/page-header';
 
 /**
  * The tenant's inbox display groups (design D12): the tabs people's inboxes sort items into, in order of position. Every tenant has three
@@ -19,12 +20,12 @@ import { TenantLinkPipe, problemText } from '../shared/ui';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
-    <div class="na-head"><h1>Display groups</h1><span class="na-spacer"></span>
+    <jc-page-header title="Display groups">
       @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!groups.hasValue()" data-testid="group-new">New group</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></div>
+      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">The tabs of people's inboxes, in order. A type's items go to the group it declares; move a type on its page.</p>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="group-form">

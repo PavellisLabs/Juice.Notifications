@@ -11,6 +11,7 @@
 @use '@angular/material' as mat;
 @use 'sass:color';
 @use 'sass:map';
+@use 'page-header';
 
 @function _hue($palette, $light, $dark, $is-dark) {
   @return mat.m2-get-color-from-palette($palette, if(sass($is-dark): $dark; else: $light));
@@ -49,10 +50,9 @@
   .na-error { color: var(--na-bad); }
   .na-warn-text { color: var(--na-warn); }
   .na-spacer { flex: 1; }
-  // Read by screen readers, not shown (an action column's header). A copy of the shared page-header classes; switch to @juice-js/layout
-  // once it exports them.
-  .jc-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0);
-    white-space: nowrap; border: 0; }
+  // .jc-sr-only (read by screen readers, not shown: an action column's header) is in _page-header.scss, with the page header.
+  // A page title that is an id or a key, in the monospace face, broken anywhere.
+  .na-title-mono .jc-page-title { font-family: 'JetBrains Mono', Consolas, monospace; word-break: break-all; }
   .na-notice { padding: 8px 12px; border-left: 3px solid var(--na-warn); background: var(--na-warn-bg); font-size: 13px; margin-bottom: 12px; }
 
   .na-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px;
@@ -149,5 +149,12 @@
   @include _defaults((surface: #424242, border: rgba(255, 255, 255, .12), text: #fff, muted: rgba(255, 255, 255, .7), accent: #9fa8da,
     ok: #81c784, ok-bg: #4d5e4e, warn: #ffd54f, warn-bg: #6b6143, bad: #e57373, bad-bg: #6b4d4d, none: #bdbdbd, none-bg: #555));
 }
+// The core Console's --jc-* tokens the copied page header reads (_page-header.scss), at the core's values; this host doesn't publish them.
+// The header's rule and crumbs take the pages' own divider and muted colours (set again under .dark, where those change).
+:where(:root) {
+  --jc-font-xs: 11px; --jc-font-sm: 12px; --jc-font-md: 13px; --jc-font-lg: 14px; --jc-font-xl: 16px; --jc-font-2xl: 20px; --jc-font-fig: 24px;
+  --jc-radius-sm: 4px; --jc-radius: 8px; --jc-radius-pill: 999px;
+}
+:where(:root), :where(.dark) { --jc-border: var(--na-border); --jc-muted: var(--na-muted); }
 
 @include _layout();
