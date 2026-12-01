@@ -20,7 +20,27 @@ export interface NotificationsAdminSetup extends Partial<NotificationsAdminOptio
    * would ask the API before sign-in completes, be refused, and say the access couldn't be read.
    */
   signedIn: () => Observable<string>;
+  /**
+   * Optional; called once, in an injection context. Returns a function that gives, at once (no request), the roles the signed-in user
+   * holds, or null while that isn't known (no token yet). With it, the menu hides the notifications entries from someone with none of
+   * `adminRoles` (they would each land on "No access here"). Without it the menu is always shown.
+   */
+  roles?: () => () => readonly string[] | null;
+  /** The roles that administer something: the service's tenant and platform admins by default. Only read with `roles`. */
+  adminRoles?: readonly string[];
 }
+
+/** The service's roles that administer: a tenant's notifications, or the platform. */
+export const DEFAULT_ADMIN_ROLES: readonly string[] = ['notifications-tenant-admin', 'notifications-platform-admin'];
+
+/** How the menu guard reads the signed-in user's roles, synchronously ({@link NotificationsAdminSetup.roles}). */
+export const NOTIFICATIONS_ADMIN_ROLES = new InjectionToken<() => readonly string[] | null>('NOTIFICATIONS_ADMIN_ROLES');
+
+/** The roles that show the menu ({@link NotificationsAdminSetup.adminRoles}). */
+export const NOTIFICATIONS_ADMIN_ADMIN_ROLES = new InjectionToken<readonly string[]>('NOTIFICATIONS_ADMIN_ADMIN_ROLES', {
+  providedIn: 'root',
+  factory: () => DEFAULT_ADMIN_ROLES,
+});
 
 export const NOTIFICATIONS_ADMIN_OPTIONS = new InjectionToken<NotificationsAdminOptions>('NOTIFICATIONS_ADMIN_OPTIONS', {
   providedIn: 'root',
@@ -43,6 +63,8 @@ export function provideNotificationsAdmin(setup: NotificationsAdminSetup): Envir
       useValue: { apiBase: setup.apiBase ?? '', basePath: setup.basePath ?? '/' } satisfies NotificationsAdminOptions,
     },
     { provide: NOTIFICATIONS_ADMIN_SIGNED_IN, useFactory: setup.signedIn },
+    ...(setup.roles ? [{ provide: NOTIFICATIONS_ADMIN_ROLES, useFactory: setup.roles }] : []),
+    ...(setup.adminRoles ? [{ provide: NOTIFICATIONS_ADMIN_ADMIN_ROLES, useValue: setup.adminRoles }] : []),
   ]);
 }
 

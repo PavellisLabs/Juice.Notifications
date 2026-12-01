@@ -119,7 +119,8 @@ const measure = formId => {
     emptyMatErrors: [...form.querySelectorAll('mat-error')].filter(e => !e.textContent.trim()).length,
     overlaps: pairs,
     formOverflow: form.scrollWidth > form.clientWidth + 1,
-    pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+    // The page is the document and the layout's content area (the area is what scrolls sideways when a table is wider than the screen).
+    pageOverflow: [document.documentElement, ...document.querySelectorAll('mat-sidenav-content')].some(el => el.scrollWidth > el.clientWidth + 1),
     clippedLabels: [...form.querySelectorAll('mat-form-field label')].filter(l => visible(l) && l.scrollWidth > l.clientWidth + 1).map(l => l.textContent.trim()),
     minContrast: errors.length ? Math.min(...errors.map(contrast)) : null,
     summaryFont: summary ? getComputedStyle(summary).fontSize : null,

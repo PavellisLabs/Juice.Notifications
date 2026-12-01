@@ -77,9 +77,11 @@ try {
   await add('sample', `e2e-client-${run}`);
   const taken = await paul.locator('[data-testid=field-error][data-pointer="/key"]').innerText({ timeout: 5000 }).catch(() => '');
   check(taken.includes('already'), `a key taken is refused on its field (${taken.slice(0, 50)})`, problems);
-  check(await paul.getByTestId('form-error').count() === 0, 'the form says nothing was refused by the API (nothing was sent)', problems);
+  // The key's refusal is the form's own (nothing was sent): its sentence only counts the marked fields, it is no answer of the API's (M55).
+  const ownSentence = await paul.getByTestId('form-error').innerText().catch(() => '');
+  check(ownSentence.trim() === 'Fix the 1 marked field.', `the form's own sentence counts the marked field, no API refusal (${ownSentence.trim()})`, problems);
   await add(appKey, 'sample-producer');
-  // The key's refusal above was the form's own, with no sentence; this one is the API's.
+  // This one is the API's: its own sentence.
   const clientTaken = await until(() => paul.getByTestId('form-error').innerText({ timeout: 1000 }).catch(() => ''), t => t.includes('client id'), 10);
   check(clientTaken.includes('client id'), `a client id another application uses is refused by the API (${clientTaken.slice(0, 60)})`, problems);
   await add(appKey, `e2e-client-${run}`);

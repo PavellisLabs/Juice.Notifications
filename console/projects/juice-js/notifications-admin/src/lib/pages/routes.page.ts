@@ -62,12 +62,15 @@ import { tenantRights } from '../shared/rights';
         </div>
         @if (integrations.error()) {
           <p class="na-error" data-testid="route-targets-error">The targets couldn't be read: {{ targetsError() }}</p>
-        } @else if (!targets().length && !integrations.isLoading()) {
-          <p class="na-hint">No targets yet: add one to an <a [routerLink]="['integrations'] | naTenant: tenantId()">integration</a> first.</p>
+        } @else if (noTargets()) {
+          <!-- Create is off until there is a target to send to: the reason, and the way to get one (a target belongs to an integration). -->
+          <p class="na-notice" id="route-no-targets" data-testid="route-no-targets">A route sends to targets, and this tenant has none yet, so Create is off.
+            <a [routerLink]="addTarget() | naTenant: tenantId()" data-testid="route-add-target">{{ addTargetText() }}</a>, then come back.</p>
         }
         <na-form-errors [errors]="errors" [shown]="shown" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy()" data-testid="route-save">{{ e.isNew ? 'Create' : 'Save' }}</button>
+          <button mat-flat-button type="submit" [disabled]="busy() || (e.isNew && noTargets())" [attr.aria-describedby]="e.isNew && noTargets() ? 'route-no-targets' : null"
+            data-testid="route-save">{{ e.isNew ? 'Create' : 'Save' }}</button>
           <button mat-button type="button" (click)="editing.set(null)">Cancel</button>
         </div>
       </form>
@@ -114,6 +117,14 @@ export class RoutesPage {
   protected readonly targets = computed(() => (this.integrations.value() ?? []).flatMap(i =>
     i.targets.map(t => ({ key: t.key, integration: i.key, channel: i.channel, enabled: t.enabled && i.enabled })))
     .sort((a, b) => a.key.localeCompare(b.key)));
+  /** The integrations were read and none has a target: a new route has nothing to send to. (Unread is not "none": Create stays.) */
+  protected readonly noTargets = computed(() => this.integrations.hasValue() && !this.integrations.error() && !this.targets().length);
+  /** Where a target is added: the one integration's page when there is one, else the list. */
+  protected readonly addTarget = computed(() => {
+    const all = this.integrations.value() ?? [];
+    return all.length === 1 ? ['integrations', all[0].key] : ['integrations'];
+  });
+  protected readonly addTargetText = computed(() => (this.integrations.value() ?? []).length === 1 ? 'Add a target to the integration' : 'Add an integration and a target');
   protected readonly error = computed(() => problemText(this.routes.error()));
   protected readonly targetsError = computed(() => problemText(this.integrations.error()));
   /** The draft's targets no option lists. */

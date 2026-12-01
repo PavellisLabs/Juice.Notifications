@@ -52,7 +52,7 @@
   .na-notice { padding: 8px 12px; border-left: 3px solid var(--na-warn); background: var(--na-warn-bg); font-size: 13px; margin-bottom: 12px; }
 
   .na-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px;
-    h1 { margin: 0; font-size: 22px; font-weight: 500; } }
+    h1 { margin: 0; font-size: var(--na-font-size-title); font-weight: 500; } }
   // A form's fields (and a list's filters) on one grid: as many columns of at least 200px as fit (one at 390px), every field the same
   // way up (start), so an error under one never moves a neighbour's top edge. Whatever isn't a field (a checkbox, a button, a note) sits
   // centred in its cell.
@@ -96,25 +96,28 @@
   .na-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
   .na-tile { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; strong { font-size: 26px; font-weight: 500; } }
   a.na-tile:hover { border-color: var(--na-accent); }
-  .na-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+  .na-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; }
   .na-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
   .na-more { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: 13px; }
 
-  .na-table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--na-surface);
-    th { text-align: left; font-weight: 500; color: var(--na-muted); font-size: 12px; padding: 8px; border-bottom: 1px solid var(--na-border); }
+  .na-table { width: 100%; border-collapse: collapse; font-size: var(--na-font-size); background: var(--na-surface);
+    th { text-align: left; font-weight: 500; color: var(--na-muted); font-size: var(--na-font-size-small); padding: 8px; border-bottom: 1px solid var(--na-border); }
     td { padding: 6px 8px; border-bottom: 1px solid var(--na-border); vertical-align: top; }
     a { color: var(--na-accent); }
     // The row whose details are open below the table (a group's members, a topic's subscribers).
     tr.na-selected td { background: color-mix(in srgb, var(--na-accent) 8%, transparent); } }
-  .na-kv { border-collapse: collapse; font-size: 14px;
+  // A table is its own scroll box where the page is narrower than it: a wide one scrolls inside itself, never the page (390 px).
+  @media (max-width: 600px) { .na-table { display: block; max-width: 100%; overflow-x: auto; } }
+  .na-kv { border-collapse: collapse; font-size: var(--na-font-size);
     th { text-align: left; font-weight: 500; color: var(--na-muted); padding: 3px 16px 3px 0; vertical-align: top; white-space: nowrap; }
     td { padding: 3px 0; } }
 
-  .na-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap;
-    background: var(--na-none-bg); color: var(--na-none); }
-  .na-ok { background: var(--na-ok-bg); color: var(--na-ok); }
-  .na-warn { background: var(--na-warn-bg); color: var(--na-warn); }
-  .na-bad { background: var(--na-bad-bg); color: var(--na-bad); }
+  // The tone's colour toward the text colour (dark on light, light on dark): the tinted background alone leaves 12px text under WCAG AA (4.5:1).
+  .na-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: var(--na-font-size-small); font-weight: 500; white-space: nowrap;
+    background: var(--na-none-bg); color: color-mix(in srgb, var(--na-none) 55%, var(--na-text)); }
+  .na-ok { background: var(--na-ok-bg); color: color-mix(in srgb, var(--na-ok) 55%, var(--na-text)); }
+  .na-warn { background: var(--na-warn-bg); color: color-mix(in srgb, var(--na-warn) 55%, var(--na-text)); }
+  .na-bad { background: var(--na-bad-bg); color: color-mix(in srgb, var(--na-bad) 55%, var(--na-text)); }
 }
 
 // The defaults: juice-layout's --juice-* tokens when the app has layout.theme() (Material 3), so the pages show the
@@ -125,7 +128,14 @@
     --na-#{$name}: var(--juice-#{$name}, #{$value});
   }
 }
+// The type scale and page gutter, as the core Console's (13 px body, 12 px small, 12 px / 20 px page padding); a layout that publishes
+// --juice-font-size, --juice-font-size-small, --juice-font-size-title or --juice-gutter-* sets them for every Console.
 :where(:root) {
+  --na-font-size: var(--juice-font-size, 13px);
+  --na-font-size-small: var(--juice-font-size-small, 12px);
+  --na-font-size-title: var(--juice-font-size-title, 18px);
+  --na-gutter-y: var(--juice-gutter-y, 12px);
+  --na-gutter-x: var(--juice-gutter-x, 20px);
   @include _defaults((surface: #fff, border: rgba(0, 0, 0, .12), text: rgba(0, 0, 0, .87), muted: rgba(0, 0, 0, .6), accent: #303f9f,
     ok: #2e7d32, ok-bg: #e3efe3, warn: #bf360c, warn-bg: #f6e4dc, bad: #d32f2f, bad-bg: #f9e0e0, none: #616161, none-bg: #eee));
 }
