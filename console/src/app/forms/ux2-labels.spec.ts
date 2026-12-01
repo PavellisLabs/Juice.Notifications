@@ -31,6 +31,24 @@ describe('ux2 labels', () => {
     expect(empty).toEqual([]);
   });
 
+  // jsdom has no layout, so the guard is on the source: .jc-sr-only is absolutely positioned, and a label outside a positioned scroll
+  // box escapes it and widens the page at 390 px (e2e/ux.mjs, e2e/forms-layout.mjs measure it).
+  it('Library_HiddenHeaderLabels_StayInsideAPositionedScrollBox', async () => {
+    const [fs, path, url] = await Promise.all([node('fs'), node('path'), node('url')]);
+    const scss: string = fs.readFileSync(path.join(path.dirname(url.fileURLToPath(import.meta.url)),
+      '../../../projects/juice-js/notifications-admin/styles/_notifications-admin.scss'), 'utf8');
+    expect(scss).toMatch(/\.na-table-scroll\s*\{[^}]*position:\s*relative/);
+    const files = await sources();
+    // Each table's text (up to the next) whose label is in it, and the text before it, which must end with the scroll box's opening tag.
+    const outside = files.flatMap(({ file, text }) => {
+      const parts = text.split('<table');
+      return parts.slice(1).flatMap((table, i) =>
+        table.includes('jc-sr-only') && !parts[i].trimEnd().endsWith('<div class="na-table-scroll">') ? [`${file}, table ${i + 1}`] : []);
+    });
+    expect(outside).toEqual([]);
+    expect(files.filter(f => f.text.includes('jc-sr-only')).length).toBe(12);
+  });
+
   for (const [name, page, table] of [['routes', RoutesPage, 'routes'], ['allowlist', AllowlistPage, 'allowlist']] as [string, Type<unknown>, string][]) {
     it(`${name}_EveryHeader_HasAName_TheActionColumnVisuallyHidden`, async () => {
       const f = await render(page);
