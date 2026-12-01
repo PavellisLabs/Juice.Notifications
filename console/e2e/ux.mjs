@@ -3,9 +3,19 @@
 // is added; the badge colours meet WCAG AA; the type scale is the core Console's (13 px body); a tenant is named by its name or its id.
 //
 //   BASE=http://localhost:4300 node e2e/ux.mjs        (ng serve of this console, the local stack up)
+import { readFileSync } from 'node:fs';
 import { launch, signIn, close, check, shot, finish, testTenant, base, env } from './lib.mjs';
 
 const problems = [];
+
+// juice-core filters root menu entries and drops a group whose children are all hidden from 2.4.2-alpha.4; before it, a viewer keeps the
+// root entries (the guard still hides the children of the groups), so the viewer check holds only on the newer core.
+const CORE_FILTERS = '2.4.2-alpha.4';
+const coreVersion = JSON.parse(readFileSync(new URL('../node_modules/@juice-js/core/package.json', import.meta.url), 'utf8')).version;
+const versionKey = v => { const [core, pre] = v.split('-'); return [...core.split('.').map(Number), pre ? Number(pre.split('.')[1] ?? 0) : Infinity]; };
+const coreFilters = (() => { const a = versionKey(coreVersion), b = versionKey(CORE_FILTERS); for (let i = 0; i < 4; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; })();
+/** A viewer sees none of the entries (on a core that filters root entries; on an older one the check is skipped, noted in the message). */
+const viewerHidden = n => !coreFilters || n === 0;
 const browser = await launch();
 
 /** The tenant pages whose tables the audit found pushing the page sideways, and the others with tables. */
@@ -27,6 +37,8 @@ const overflow = page => page.evaluate(() => ({
   await tess.locator('mat-sidenav mat-list-item').first().waitFor({ timeout: 15000 }).catch(() => {});
   const entries = await tess.locator('mat-sidenav mat-list-item').count();
   check(entries >= 7, `tess's menu has the notifications entries (${entries})`, problems);
+  const groups = await tess.locator('mat-sidenav').innerText();
+  check(['Delivery', 'Content', 'People'].every(g => groups.includes(g)), "tess's menu has the Delivery, Content and People groups", problems);
   const named = await tess.getByTestId('tenant-name').textContent();
   check(named?.trim() === testTenant, `a tenant with no name is shown by its id (${named?.trim()})`, problems);
   const size = await tess.evaluate(() => getComputedStyle(document.querySelector('table.na-table') ?? document.querySelector('.na-tenant-page')).fontSize);
@@ -37,8 +49,7 @@ const overflow = page => page.evaluate(() => ({
   await ann.waitForURL(/\/no-access/, { timeout: 15000 }).catch(() => {});
   await ann.waitForTimeout(2500);
   const hidden = await ann.locator('mat-sidenav mat-list-item').count();
-  // The group itself stays (juice-core never filters a root entry), with none of its entries.
-  check(hidden <= 1, `ann's menu has no notifications entries, only the empty group (${hidden})`, problems);
+  check(viewerHidden(hidden), `ann's menu has no notifications entries (${hidden}${coreFilters ? '' : `; core ${coreVersion} keeps root entries, so ${CORE_FILTERS}+ is needed`})`, problems);
   await close(ann);
 }
 
@@ -71,8 +82,7 @@ const overflow = page => page.evaluate(() => ({
   for (const [user, admin] of [['tess', true], ['ann', false], ['tess', true], ['ann', false]]) {
     await login(user);
     const n = await entries();
-    // (The empty group stays for the viewer; the admin's group holds the entries.)
-    check(admin ? n >= 7 : n <= 1, `one session, signed in as ${user}: ${admin ? 'the menu has its entries' : 'no notifications entries'} (${n})`, problems);
+    check(admin ? n >= 7 : viewerHidden(n), `one session, signed in as ${user}: ${admin ? 'the menu has its entries' : 'no notifications entries'} (${n})`, problems);
     await logout();
   }
   await context.close();

@@ -14,13 +14,8 @@ describe('notifications admin, per hosting mode', () => {
   const embedded: Access = readAccess({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: NOTIFICATIONS_ADMIN_PAGES.embedded });
 
   it('keeps every item without pages, and drops the people and display groups with the embedded pages, keeping the order', () => {
-    // The menu is one group, "Notifications", whose children are the entries.
-    const root = (menus: ReturnType<typeof notificationsAdminMenus>) => {
-      expect(menus.map(m => m.id)).toEqual(['notifications-admin']);
-      return menus[0].children!;
-    };
-    const ids = (menus: ReturnType<typeof notificationsAdminMenus>) => root(menus).map(m => m.children?.length ? [m.id, m.children.map(c => c.id)] : m.id);
-    const all = root(notificationsAdminMenus('/notifications', 1));
+    const ids = (menus: ReturnType<typeof notificationsAdminMenus>) => menus.map(m => m.children?.length ? [m.id, m.children.map(c => c.id)] : m.id);
+    const all = notificationsAdminMenus('/notifications', 1);
     expect(all.map(m => m.id)).toContain('notifications-admin-people');
     expect(all.find(m => m.id === 'notifications-admin-content')?.children?.map(c => c.id)).toEqual(['types', 'display-groups']);
 
@@ -32,19 +27,17 @@ describe('notifications admin, per hosting mode', () => {
       'settings',
     ]);
     // Orders follow on, and a group links to its first page left.
-    expect(menu[0].order).toBe(10);
-    expect(root(menu).map(m => m.order)).toEqual([10, 11, 12, 13, 14, 15, 16, 17]);
-    expect(root(menu).find(m => m.id === 'notifications-admin-content')?.routerLink).toBe('/notifications/go/types');
-    expect(menu[0].routerLink).toBe('/notifications');
+    expect(menu.map(m => m.order)).toEqual([10, 11, 12, 13, 14, 15, 16, 17]);
+    expect(menu.find(m => m.id === 'notifications-admin-content')?.routerLink).toBe('/notifications/go/types');
   });
 
-  // M59 #3: juice-core filters `canDisplay` only on the children of a group, so the menu is one group whose children (at every level) carry
-  // a class guard answering from the roles the host holds, read at each call.
-  it('guards every child of the menu group with the class guard, which follows the current roles at each call', () => {
+  // M59 #3: Delivery, Content and People stay top-level groups; every entry (group and child) carries a class guard answering from the roles
+  // the host holds, read at each call.
+  it('guards every menu entry, groups and children, with the class guard, which follows the current roles at each call', () => {
     const menus = notificationsAdminMenus('/');
-    expect(menus.length).toBe(1);
-    const kids = (m: (typeof menus)[number]): (typeof menus) => (m.children ?? []).flatMap(c => [c, ...kids(c)]);
-    const children = kids(menus[0]);
+    expect(menus.map(m => m.id)).toEqual(expect.arrayContaining(['notifications-admin-delivery', 'notifications-admin-content', 'notifications-admin-people']));
+    const kids = (m: (typeof menus)[number]): (typeof menus) => [m, ...(m.children ?? []).flatMap(kids)];
+    const children = menus.flatMap(kids);
     expect(children.length).toBeGreaterThan(10);
     expect(children.every(m => (m.canDisplay as unknown[]).length === 1 && (m.canDisplay as unknown[])[0] === NotificationsAdminMenuGuard)).toBe(true);
     const answer = (roles: (() => readonly string[] | null) | null, adminRoles?: readonly string[]) => {
