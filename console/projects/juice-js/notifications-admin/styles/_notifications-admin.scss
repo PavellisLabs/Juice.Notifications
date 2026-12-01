@@ -149,12 +149,11 @@
   @include _defaults((surface: #424242, border: rgba(255, 255, 255, .12), text: #fff, muted: rgba(255, 255, 255, .7), accent: #9fa8da,
     ok: #81c784, ok-bg: #4d5e4e, warn: #ffd54f, warn-bg: #6b6143, bad: #e57373, bad-bg: #6b4d4d, none: #bdbdbd, none-bg: #555));
 }
-// The core Console's --jc-* tokens the copied page header reads (_page-header.scss), at the core's values; this host doesn't publish them.
-// The header's rule and crumbs take the pages' own divider and muted colours (set again under .dark, where those change).
-:where(:root) {
-  --jc-font-xs: 11px; --jc-font-sm: 12px; --jc-font-md: 13px; --jc-font-lg: 14px; --jc-font-xl: 16px; --jc-font-2xl: 20px; --jc-font-fig: 24px;
-  --jc-radius-sm: 4px; --jc-radius: 8px; --jc-radius-pill: 999px;
-}
-:where(:root), :where(.dark) { --jc-border: var(--na-border); --jc-muted: var(--na-muted); }
+// The copied page header (_page-header.scss) reads --jc-* tokens. Its type sizes fall back to the core Console's values, so none is set
+// here; its rule and crumbs take the pages' own divider and muted colours, set on the header only (never globally, so a host that also
+// loads the core Console keeps the core's own --jc-* everywhere else). --na-* follow the theme, so dark mode follows too. The subtitle's
+// .jc-muted is the core's class, scoped here to the header.
+.jc-page-header { --jc-border: var(--na-border); --jc-muted: var(--na-muted); }
+.jc-page-header .jc-muted { color: var(--jc-muted, inherit); }
 
 @include _layout();
