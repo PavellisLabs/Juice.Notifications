@@ -69,6 +69,7 @@ jobs:
           cache: npm
           cache-dependency-path: console/package-lock.json
       - run: npm ci
+      - run: npx ng test --watch=false
       - run: npm run build:lib
       - run: npm run build
       - uses: actions/upload-artifact@v4
