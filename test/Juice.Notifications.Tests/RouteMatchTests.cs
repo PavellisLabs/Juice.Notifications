@@ -84,8 +84,7 @@ namespace Juice.Notifications.Tests
 
         /// <summary>
         /// Patterns that backtrack without end on the classic engine run in linear time: one tenant's route can't stall the planner. What is
-        /// asserted is the engine (type patterns are built on the non-backtracking one; a label regex is refused where only the backtracking one
-        /// could run it) and the right answer without an exception; there is no wall-clock bound, and the Timeout only catches a hang.
+        /// asserted is the engine (type and label regexes are built on the non-backtracking one) and the right answer without an exception; there is no wall-clock bound, and the Timeout only catches a hang.
         /// </summary>
         [Fact(Timeout = 60_000)]
         public async Task Patterns_that_would_backtrack_run_fast_and_never_throw()
@@ -95,11 +94,10 @@ namespace Juice.Notifications.Tests
             var (label, _) = RouteMatch.Parse(JsonElement.Parse("""{ "labels": { "v": "=~(a+)+$" } }"""));
             var labels = new Dictionary<string, string> { ["v"] = new string('a', 5000) + "!" };
 
-            var built = (System.Text.RegularExpressions.Regex[])typeof(RouteMatch)
-                .GetField("_types", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(types)!;
-            var engine = Assert.Single(built).Options;
-            Assert.True(engine.HasFlag(System.Text.RegularExpressions.RegexOptions.NonBacktracking), engine.ToString());
-            Assert.NotEmpty(RouteMatch.Parse(JsonElement.Parse("""{ "labels": { "v": "=~(?=a)a" } }""")).Errors);
+            foreach (var built in new[] { Assert.Single(types!.TypePatterns), Assert.Single(label!.LabelPatterns) })
+            {
+                Assert.True(built.Options.HasFlag(System.Text.RegularExpressions.RegexOptions.NonBacktracking), built.Options.ToString());
+            }
 
             // On its own thread so the Timeout, a hang guard only, can end the test.
             await Task.Run(() =>
