@@ -36,7 +36,7 @@ export const NOTIFICATIONS_ADMIN_ROUTES: Routes = [
       // Keys are per application: the application, then the key (a slash in it encoded in its segment).
       page('correlations/:application/:key', 'Correlation', () => import('./pages/correlation.page').then(m => m.CorrelationPage), 'correlations'),
       page('storms', 'Storms', () => import('./pages/storms.page').then(m => m.StormsPage), 'storms'),
-      page('integrations', 'Integrations', () => import('./pages/integrations.page').then(m => m.IntegrationsPage), 'integrations'),
+      page('integrations', 'Delivery channels', () => import('./pages/integrations.page').then(m => m.IntegrationsPage), 'integrations'),
       page('integrations/:key', 'Integration', () => import('./pages/integration.page').then(m => m.IntegrationPage), 'integrations'),
       page('routes', 'Routes', () => import('./pages/routes.page').then(m => m.RoutesPage), 'routes'),
       page('mutes', 'Mutes', () => import('./pages/mutes.page').then(m => m.MutesPage), 'mutes'),
@@ -81,7 +81,7 @@ export function notificationsAdminMenus(basePath = '/', order = 1, pages?: reado
     { id: 'correlations', label: 'Correlations', icon: 'link', routerLink: goLink(basePath, 'correlations'), shortcut: 'g c' },
     { id: 'storms', label: 'Storms', icon: 'thunderstorm', routerLink: goLink(basePath, 'storms') },
     group('notifications-admin-delivery', 'Delivery', 'send', [
-      { id: 'integrations', label: 'Integrations', icon: 'cable', routerLink: goLink(basePath, 'integrations'), shortcut: 'g i' },
+      { id: 'integrations', label: 'Delivery channels', icon: 'cable', routerLink: goLink(basePath, 'integrations'), shortcut: 'g i' },
       { id: 'routes', label: 'Routes', icon: 'alt_route', routerLink: goLink(basePath, 'routes'), shortcut: 'g r' },
       { id: 'mutes', label: 'Mutes', icon: 'notifications_paused', routerLink: goLink(basePath, 'mutes') },
       { id: 'escalation-policies', label: 'Escalation policies', icon: 'escalator_warning', routerLink: goLink(basePath, 'escalation-policies') },

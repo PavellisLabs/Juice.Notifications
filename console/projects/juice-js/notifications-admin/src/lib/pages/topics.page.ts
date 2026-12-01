@@ -56,7 +56,7 @@ const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
     @if (topics.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (topics.error()) { <p class="na-error" data-testid="topics-error">{{ error() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="topics">
-      <thead><tr><th>Topic</th><th>Name</th><th>Joined by</th><th>Subscribers</th><th>Updated</th><th></th></tr></thead>
+      <thead><tr><th>Topic</th><th>Name</th><th>Joined by</th><th>Subscribers</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (t of topics.value() ?? []; track t.key) {
           <tr data-testid="topic-row" [attr.data-key]="t.key" [class.na-selected]="open() === t.key">
