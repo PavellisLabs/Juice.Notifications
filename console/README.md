@@ -26,6 +26,8 @@ node e2e/configure.mjs                       # tess sets up email and webhook de
 node e2e/content.mjs                         # types, a template edited with its preview, display groups
 node e2e/people.mjs                          # subscribers, local users, groups, topics, resolvers
 node e2e/platform.mjs                        # tenant settings; applications and their tenants (paul)
+node e2e/forms-layout.mjs                    # the forms' layout at 1440, 1024 and 390 px, light and dark
+node e2e/ux.mjs                              # M59: no sideways scroll at 390 px, the viewer's menu, Routes with no target, badge contrast, type scale
 
 # The phase 4c demo: a small story set up through the API, then walked in the browser (it prints the links).
 ../deploy/local/scripts/demo-console.sh

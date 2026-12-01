@@ -4,8 +4,8 @@ import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRo
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import {
-  Access, AccessService, NOTIFICATIONS_ADMIN_OPTIONS, NOTIFICATIONS_ADMIN_PAGES, NOTIFICATIONS_ADMIN_SIGNED_IN, notificationsAdminMenus, pageGuard,
-  readAccess, tenantRights,
+  Access, AccessService, NOTIFICATIONS_ADMIN_ADMIN_ROLES, NOTIFICATIONS_ADMIN_OPTIONS, NOTIFICATIONS_ADMIN_PAGES, NOTIFICATIONS_ADMIN_ROLES,
+  NOTIFICATIONS_ADMIN_SIGNED_IN, NotificationsAdminMenuGuard, notificationsAdminMenus, pageGuard, readAccess, tenantRights,
 } from '@juice-js/notifications-admin';
 import { Observable, firstValueFrom, isObservable, of } from 'rxjs';
 
@@ -29,6 +29,28 @@ describe('notifications admin, per hosting mode', () => {
     // Orders follow on, and a group links to its first page left.
     expect(menu.map(m => m.order)).toEqual([10, 11, 12, 13, 14, 15, 16, 17]);
     expect(menu.find(m => m.id === 'notifications-admin-content')?.routerLink).toBe('/notifications/go/types');
+  });
+
+  // M59 #3: the menu is built once, so a viewer's entries are hidden by a class guard that answers from the roles the host holds, at once.
+  it('guards every menu entry with the class guard, which shows the entries only to a holder of an admin role, known at once', () => {
+    const menus = notificationsAdminMenus('/');
+    expect(menus.every(m => (m.canDisplay as unknown[]).length === 1 && (m.canDisplay as unknown[])[0] === NotificationsAdminMenuGuard)).toBe(true);
+    const answer = (roles: (() => readonly string[] | null) | null, adminRoles?: readonly string[]) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [
+        ...(roles ? [{ provide: NOTIFICATIONS_ADMIN_ROLES, useValue: roles }] : []),
+        ...(adminRoles ? [{ provide: NOTIFICATIONS_ADMIN_ADMIN_ROLES, useValue: adminRoles }] : []),
+      ] });
+      return TestBed.inject(NotificationsAdminMenuGuard).canDisplay();
+    };
+    expect(answer(() => ['viewer'])).toBe(false);
+    expect(answer(() => [])).toBe(false);
+    expect(answer(() => ['viewer', 'notifications-tenant-admin'])).toBe(true);
+    expect(answer(() => ['notifications-platform-admin'])).toBe(true);
+    expect(answer(() => ['org-admin'], ['org-admin'])).toBe(true);
+    // Unknown (no token yet, or no roles given by the host): shown, the pages still refuse.
+    expect(answer(() => null)).toBe(true);
+    expect(answer(null)).toBe(true);
   });
 
   it('reads an answer without a mode, pages or rights as the service with every page and right', () => {

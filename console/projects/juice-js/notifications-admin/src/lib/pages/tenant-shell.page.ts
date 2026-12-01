@@ -17,12 +17,13 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatFormFieldModule, MatSelectModule, RouterLink, RouterOutlet],
   styles: `
-    .na-tenant-bar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd); }
-    .na-tenant-bar .label { color: var(--mat-sys-on-surface-variant, #555); font-size: 13px; }
-    .na-tenant-bar .name { font-weight: 500; }
+    .na-tenant-bar { display: flex; align-items: center; gap: 12px; padding: 8px var(--na-gutter-x); font-size: var(--na-font-size);
+      border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd); }
+    .na-tenant-bar .label { color: var(--mat-sys-on-surface-variant, #555); }
+    .na-tenant-bar .name { font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
     .na-tenant-bar .platform { margin-left: auto; }
-    .na-tenant-bar mat-form-field { width: 440px; }
-    .na-tenant-page { padding: 16px; }
+    .na-tenant-bar mat-form-field { width: 440px; max-width: 100%; }
+    .na-tenant-page { padding: var(--na-gutter-y) var(--na-gutter-x) 40px; font-size: var(--na-font-size); }
   `,
   template: `
     <div class="na-tenant-bar" data-testid="tenant-bar">
@@ -34,7 +35,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
           </mat-select>
         </mat-form-field>
       } @else if (current(); as t) {
-        <span class="name" data-testid="tenant-name">{{ label(t) }}</span>
+        <span class="name" data-testid="tenant-name" [attr.title]="t.id">{{ t.name || t.id }}</span>
       }
       @if (loaded().platformAdmin) {
         <a class="platform" [routerLink]="applications" data-testid="platform-applications">Applications and their tenants</a>

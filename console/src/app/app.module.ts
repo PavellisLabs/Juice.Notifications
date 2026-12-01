@@ -29,12 +29,30 @@ function signedIn(): Observable<string> {
 
 /** The access token's own subject (never the token itself: it changes on each refresh, and isn't kept as an id); '' if unreadable. */
 function tokenSubject(token: string): string {
+  return String(tokenPayload(token)?.['sub'] ?? '');
+}
+
+function tokenPayload(token: string): Record<string, unknown> | null {
   try {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    return String((JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))) as { sub?: unknown }).sub ?? '');
+    return JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))) as Record<string, unknown>;
   } catch {
-    return '';
+    return null;
   }
+}
+
+/**
+ * The signed-in user's roles, at once, for the menu (built once, so it can't wait for the access read): the access token's `roles` claim,
+ * which the API reads its roles from too (a token of someone with no role has no such claim: none); null while there is no readable token.
+ */
+function roles(): () => readonly string[] | null {
+  const oauth = inject(OAuthService);
+  return () => {
+    const payload = tokenPayload(oauth.getAccessToken());
+    if (!payload) return null;
+    const claim = payload['roles'];
+    return (Array.isArray(claim) ? claim : [claim]).filter((r): r is string => typeof r === 'string');
+  };
 }
 
 @Component({
@@ -66,7 +84,7 @@ export class AppComponent { }
   ],
   providers: [
     provideHttpClient(withInterceptorsFromDi()),
-    provideNotificationsAdmin({ apiBase: settings.apiBase, basePath: '/', signedIn }),
+    provideNotificationsAdmin({ apiBase: settings.apiBase, basePath: '/', signedIn, roles }),
     { provide: LAYOUT_TOOLBAR_ITEMS, useValue: NotificationBellComponent, multi: true },
     provideTranslateService({ missingTranslationHandler: { provide: MissingTranslationHandler, useClass: ShowKeyHandler } }),
   ],

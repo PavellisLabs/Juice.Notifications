@@ -108,7 +108,8 @@ try {
   await tess.getByTestId('route-new').click();
   await tess.getByTestId('route-save').click();
   const noKey = await tess.locator('[data-testid=field-error][data-pointer="/key"]').innerText({ timeout: 5000 }).catch(() => '');
-  check(noKey.includes('Give the route a key'), `a route without a key is refused on its field (${noKey})`, problems);
+  // The field says what is wrong under its own label: "Key: give the route a key, 1–63 …" (M55).
+  check(noKey.startsWith('Key: give the route a key'), `a route without a key is refused on its field (${noKey})`, problems);
   await tess.getByTestId('route-key').fill(keys.route);
   await tess.getByTestId('match-types').fill(type);
   await tess.getByTestId('route-targets').click();
