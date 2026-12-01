@@ -662,8 +662,8 @@ namespace Juice.Notifications.IntegrationTests
         /// <summary>The host's own tenant names, through the admin's hook.</summary>
         private sealed class HostTenantNames : INotificationsTenantNames
         {
-            public ValueTask<string?> NameAsync(Guid tenantId, CancellationToken ct = default)
-                => ValueTask.FromResult(tenantId == Tenant ? "Host tenant" : null);
+            public ValueTask<IReadOnlyDictionary<Guid, string?>> NamesAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken ct = default)
+                => ValueTask.FromResult<IReadOnlyDictionary<Guid, string?>>(tenantIds.ToDictionary(id => id, id => id == Tenant ? "Host tenant" : null));
         }
 
         /// <summary>t3: a host that registers <see cref="INotificationsTenantNames"/> gets its tenant's name in the access answer.</summary>

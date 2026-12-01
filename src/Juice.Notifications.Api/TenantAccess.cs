@@ -154,8 +154,15 @@ namespace Juice.Notifications.Api
     /// </summary>
     internal sealed class DirectoryTenantNames(ITenantDirectory directory) : Admin.INotificationsTenantNames
     {
-        public async ValueTask<string?> NameAsync(Guid tenantId, CancellationToken ct = default)
-            => (await directory.FindAsync(tenantId, ct))?.Name is { } name && !string.IsNullOrWhiteSpace(name) ? name : null;
+        public async ValueTask<IReadOnlyDictionary<Guid, string?>> NamesAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken ct = default)
+        {
+            var names = new Dictionary<Guid, string?>(tenantIds.Count);
+            foreach (var id in tenantIds.Distinct())
+            {
+                names[id] = (await directory.FindAsync(id, ct))?.Name is { } name && !string.IsNullOrWhiteSpace(name) ? name : null;
+            }
+            return names;
+        }
     }
 
     /// <summary>The service's platform admin role (<see cref="Roles.PlatformAdmin"/>), for the access answer.</summary>
