@@ -76,7 +76,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
     @if (entries.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (entries.error()) { <p class="na-error" data-testid="allowlist-error">{{ error() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="allowlist">
-      <thead><tr><th>Destination</th><th>Ports</th><th>Updated</th><th></th></tr></thead>
+      <thead><tr><th>Destination</th><th>Ports</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (a of entries.value() ?? []; track a.destination) {
           <tr data-testid="allow-row" [attr.data-destination]="a.destination">
