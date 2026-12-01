@@ -97,8 +97,10 @@ namespace Juice.Notifications.IntegrationTests
             {
                 TenantId = Tenant, Channel = channel, IntegrationId = integration ?? (webhook ? _seed.HookA : _seed.A), DestinationKey = key,
                 DestinationSnapshot = webhook ? """{"address":"https://example.com/hook"}""" : """{"address":"a@example.com"}""", Locale = "en",
-                RendererVersion = "test", Content = """{"subject":"s","text":"t"}""", CreatedAt = _clock.GetUtcNow(), Status = DeliveryStatus.Pending,
-                NextAt = _clock.GetUtcNow(),
+                RendererVersion = "test", Content = """{"subject":"s","text":"t"}""", CreatedAt = _clock.UtcNow(), Status = DeliveryStatus.Pending,
+                // The service's now (to the microsecond), which the claim compares with: the clock's own ticks may be past it (a send's
+                // elapsed time moved it), and SQL Server keeps them, so the row would never be due.
+                NextAt = _clock.UtcNow(),
             };
             var item = new DeliveryItem { TenantId = Tenant, DeliveryId = delivery.Id, RecipientId = recipient.Id, RequestId = request.Id, DestinationKey = key, Channel = channel };
             db.AddRange(request, notification, recipient, delivery, item);
