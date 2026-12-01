@@ -55,7 +55,7 @@ import { TenantLinkPipe, problemText } from '../shared/ui';
     }
     @if (groups.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (groups.error()) { <p class="na-error" data-testid="groups-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="groups">
+    <div class="na-table-scroll"><table class="na-table" data-testid="groups">
       <thead><tr><th>Position</th><th>Group</th><th>Name</th><th>Types moved here</th><th>Updated</th><th></th></tr></thead>
       <tbody>
         @for (g of groups.value() ?? []; track g.key) {
@@ -83,7 +83,7 @@ import { TenantLinkPipe, problemText } from '../shared/ui';
           </tr>
         } @empty { @if (!groups.isLoading()) { <tr><td colspan="6" class="na-muted">No groups.</td></tr> } }
       </tbody>
-    </table>
+    </table></div>
     @if (rowError()) { <p class="na-error" data-testid="group-row-error">{{ rowError() }}</p> }`,
 })
 export class DisplayGroupsPage {

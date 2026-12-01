@@ -12,8 +12,7 @@ import { AuthModule } from '@juice-js/auth';
 import { NotificationBellComponent, NotificationsModule } from '@juice-js/notifications';
 import { provideNotificationsAdmin } from '@juice-js/notifications-admin';
 import { AppRoutingModule } from './app-routing.module';
-import { authOptions, settings } from './core/settings';
-import { ShowKeyHandler } from './core/show-key.handler';
+import { authOptions, settings } from './core/settings';import { ShowKeyHandler } from './core/show-key.handler';
 
 /**
  * Who is signed in, for the admin pages: the subject once there is a valid access token, checked on each subscription, else when sign-in
@@ -42,15 +41,20 @@ function tokenPayload(token: string): Record<string, unknown> | null {
 }
 
 /**
- * The signed-in user's roles, at once, for the menu (built once, so it can't wait for the access read): the access token's `roles` claim,
- * which the API reads its roles from too (a token of someone with no role has no such claim: none); null while there is no readable token.
+ * The signed-in user's roles, at once, for the menu (which can't wait for the access read): the access token's roles claim (`rolesClaim` in
+ * config.json, default `roles`, as the API reads them); read at each menu build, so it follows whoever is signed in. Null (unknown) while
+ * there is no readable token, or no claim and `rolesClaim` isn't set.
  */
 function roles(): () => readonly string[] | null {
   const oauth = inject(OAuthService);
   return () => {
     const payload = tokenPayload(oauth.getAccessToken());
     if (!payload) return null;
-    const claim = payload['roles'];
+    const path = settings.auth.rolesClaim;
+    // A path ('realm_access.roles') walks into the token; a claim named with a dot in it is read as written first.
+    const claim = path ? (path in payload ? payload[path] : path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], payload)) : payload['roles'];
+    // Not configured: a token without the claim is unknown (shown). Configured: the claim is where roles are, so without it there are none.
+    if (claim === undefined) return path ? [] : null;
     return (Array.isArray(claim) ? claim : [claim]).filter((r): r is string => typeof r === 'string');
   };
 }

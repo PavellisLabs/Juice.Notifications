@@ -36,7 +36,7 @@ import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <p class="na-error" data-testid="correlations-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="correlations">
+    <div class="na-table-scroll"><table class="na-table" data-testid="correlations">
       <thead><tr><th>Key</th><th>Application</th><th>State</th><th>Acknowledged</th><th>Resolved</th><th>Last notification</th></tr></thead>
       <tbody>
         @for (c of list.items(); track c.id) {
@@ -50,7 +50,7 @@ import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
           </tr>
         } @empty { @if (!list.first.isLoading()) { <tr><td colspan="6" class="na-muted">No correlations match.</td></tr> } }
       </tbody>
-    </table>
+    </table></div>
     <div class="na-more">
       <span class="na-muted">{{ list.items().length }} shown</span>
       @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }

@@ -43,7 +43,7 @@ import { Badge, TenantLinkPipe, instant, localInput, problemText, words } from '
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <p class="na-error" data-testid="notifications-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="notifications">
+    <div class="na-table-scroll"><table class="na-table" data-testid="notifications">
       <thead><tr><th>Notification</th><th>Type</th><th>Application</th><th>State</th><th>Correlation</th><th>Priority</th><th>Accepted</th><th>Actor</th></tr></thead>
       <tbody>
         @for (n of list.items(); track n.id) {
@@ -60,7 +60,7 @@ import { Badge, TenantLinkPipe, instant, localInput, problemText, words } from '
           </tr>
         } @empty { @if (!list.first.isLoading()) { <tr><td colspan="8" class="na-muted">No notifications match.</td></tr> } }
       </tbody>
-    </table>
+    </table></div>
     <div class="na-more">
       <span class="na-muted">{{ list.items().length }} shown</span>
       @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }

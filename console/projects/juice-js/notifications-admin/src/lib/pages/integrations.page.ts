@@ -32,7 +32,7 @@ import { IntegrationForm } from './integration-form';
     }
     @if (integrations.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (integrations.error() || providers.error()) { <p class="na-error" data-testid="integrations-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="integrations">
+    <div class="na-table-scroll"><table class="na-table" data-testid="integrations">
       <thead><tr><th>Integration</th><th>Channel</th><th>Provider</th><th>Priority</th><th>State</th><th>Targets</th><th>Secret reference</th><th>Updated</th></tr></thead>
       <tbody>
         @for (i of sorted(); track i.key) {
@@ -47,7 +47,7 @@ import { IntegrationForm } from './integration-form';
           </tr>
         } @empty { @if (!integrations.isLoading()) { <tr><td colspan="8" class="na-muted">No integrations yet.</td></tr> } }
       </tbody>
-    </table>`,
+    </table></div>`,
 })
 export class IntegrationsPage {
   private readonly api = inject(NotificationsAdminApi);

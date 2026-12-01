@@ -53,7 +53,7 @@ import { tenantRights } from '../shared/rights';
       </section>
       <section class="na-card">
         <h2>Attempts</h2>
-        <table class="na-table" data-testid="attempts">
+        <div class="na-table-scroll"><table class="na-table" data-testid="attempts">
           <thead><tr><th>#</th><th>At</th><th>Outcome</th><th>Integration</th><th>Status</th><th>Took</th><th>Error</th></tr></thead>
           <tbody>
             @for (a of d.attempts; track a.number) {
@@ -69,18 +69,18 @@ import { tenantRights } from '../shared/rights';
               </tr>
             } @empty { <tr><td colspan="7" class="na-muted">Not attempted yet.</td></tr> }
           </tbody>
-        </table>
+        </table></div>
       </section>
       <section class="na-card">
         <h2>Recipients carried</h2>
-        <table class="na-table" data-testid="items">
+        <div class="na-table-scroll"><table class="na-table" data-testid="items">
           <thead><tr><th>Kind</th><th>Named as</th><th>Route</th><th>Resolver</th></tr></thead>
           <tbody>
             @for (i of d.items; track i.recipientId) {
               <tr><td>{{ label(i.kind) }}</td><td class="na-mono">{{ i.namedAs }}</td><td>{{ i.route ?? '—' }}</td><td>{{ i.resolver }}</td></tr>
             }
           </tbody>
-        </table>
+        </table></div>
       </section>
     }`,
 })

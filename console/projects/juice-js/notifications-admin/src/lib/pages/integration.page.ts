@@ -103,7 +103,7 @@ import { IntegrationForm } from './integration-form';
               </div>
             </form>
           }
-          <table class="na-table" data-testid="targets">
+          <div class="na-table-scroll"><table class="na-table" data-testid="targets">
             <thead><tr><th>Target</th><th>Address</th><th>State</th><th>Updated</th><th></th></tr></thead>
             <tbody>
               @for (t of i.targets; track t.key) {
@@ -126,7 +126,7 @@ import { IntegrationForm } from './integration-form';
                 </tr>
               } @empty { <tr><td colspan="5" class="na-muted">No targets.</td></tr> }
             </tbody>
-          </table>
+          </table></div>
           @if (targetError()) { <p class="na-error" data-testid="target-error">{{ targetError() }}</p> }
         </section>
       }

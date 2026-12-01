@@ -26,7 +26,7 @@ import { TenantLinkPipe, problemText } from '../shared/ui';
     </div>
     @if (types.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (types.error()) { <p class="na-error" data-testid="types-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="types">
+    <div class="na-table-scroll"><table class="na-table" data-testid="types">
       <thead><tr><th>Type</th><th>Name</th><th>Application</th><th>Version</th><th>Templates</th></tr></thead>
       <tbody>
         @for (t of shown(); track t.application + '/' + t.key) {
@@ -43,7 +43,7 @@ import { TenantLinkPipe, problemText } from '../shared/ui';
           </tr>
         } @empty { @if (!types.isLoading()) { <tr><td colspan="5" class="na-muted">{{ find() ? 'No type matches.' : 'No types yet: an application linked to the tenant declares them.' }}</td></tr> } }
       </tbody>
-    </table>`,
+    </table></div>`,
 })
 export class TypesPage {
   private readonly api = inject(NotificationsAdminApi);

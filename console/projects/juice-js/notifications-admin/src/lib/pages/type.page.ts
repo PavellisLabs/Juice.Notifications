@@ -165,7 +165,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
       <div class="na-grid-2">
         <section class="na-card">
           <h2>Versions</h2>
-          <table class="na-table" data-testid="type-versions">
+          <div class="na-table-scroll"><table class="na-table" data-testid="type-versions">
             <thead><tr><th>Version</th><th>Name</th><th>Schema</th><th>Declared</th></tr></thead>
             <tbody>
               @for (v of newestFirst(t); track v.version) {
@@ -173,7 +173,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
                   <td class="na-nowrap">{{ v.createdAt | date: 'MMM d, y, HH:mm' }}</td></tr>
               }
             </tbody>
-          </table>
+          </table></div>
         </section>
         <section class="na-card">
           <h2>Data schema</h2>

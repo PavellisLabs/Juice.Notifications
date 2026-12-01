@@ -80,7 +80,7 @@ export const SERVICE_APPLICATION = 'notifications';
     }
     @if (apps.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (apps.error()) { <p class="na-error" data-testid="applications-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="applications">
+    <div class="na-table-scroll"><table class="na-table" data-testid="applications">
       <thead><tr><th>Application</th><th>Name</th><th>Client id</th><th>Broker user</th><th>Tenants</th><th>State</th></tr></thead>
       <tbody>
         @for (a of apps.value() ?? []; track a.key) {
@@ -95,7 +95,7 @@ export const SERVICE_APPLICATION = 'notifications';
           </tr>
         } @empty { @if (!apps.isLoading()) { <tr><td colspan="6" class="na-muted">No applications yet.</td></tr> } }
       </tbody>
-    </table>`,
+    </table></div>`,
 })
 export class ApplicationsPage {
   private readonly api = inject(NotificationsAdminApi);

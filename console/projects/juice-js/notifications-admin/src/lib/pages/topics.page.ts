@@ -55,7 +55,7 @@ const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
     }
     @if (topics.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (topics.error()) { <p class="na-error" data-testid="topics-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="topics">
+    <div class="na-table-scroll"><table class="na-table" data-testid="topics">
       <thead><tr><th>Topic</th><th>Name</th><th>Joined by</th><th>Subscribers</th><th>Updated</th><th></th></tr></thead>
       <tbody>
         @for (t of topics.value() ?? []; track t.key) {
@@ -80,7 +80,7 @@ const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
           </tr>
         } @empty { @if (!topics.isLoading()) { <tr><td colspan="6" class="na-muted">No topics yet.</td></tr> } }
       </tbody>
-    </table>
+    </table></div>
     @if (rowError()) { <p class="na-error" data-testid="topic-row-error">{{ rowError() }}</p> }
     @if (subscribers(); as s) { <na-members [tenantId]="tenantId()" [title]="'Subscribers of ' + open()" [of]="s" (changed)="topics.reload()" /> }`,
 })

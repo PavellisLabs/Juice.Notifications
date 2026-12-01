@@ -85,7 +85,7 @@ export interface MembersOf {
       <na-form-errors [errors]="errors" [shown]="['/externalId']" />
       @if (members.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
       @if (members.error()) { <p class="na-error" data-testid="members-error">{{ error() }}</p> }
-      <table class="na-table">
+      <div class="na-table-scroll"><table class="na-table">
         <thead><tr><th>Person</th><th>Identity</th><th></th></tr></thead>
         <tbody>
           @for (s of members.value() ?? []; track s.id) {
@@ -103,7 +103,7 @@ export interface MembersOf {
             </tr>
           } @empty { @if (members.hasValue()) { <tr><td colspan="3" class="na-muted">Nobody yet.</td></tr> } }
         </tbody>
-      </table>
+      </table></div>
       @if (rowError()) { <p class="na-error" data-testid="member-row-error">{{ rowError() }}</p> }
     </section>`,
 })

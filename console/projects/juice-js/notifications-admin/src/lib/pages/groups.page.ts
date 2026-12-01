@@ -49,7 +49,7 @@ import { problemText } from '../shared/ui';
     }
     @if (groups.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (groups.error()) { <p class="na-error" data-testid="groups-error">{{ error() }}</p> }
-    <table class="na-table" data-testid="groups">
+    <div class="na-table-scroll"><table class="na-table" data-testid="groups">
       <thead><tr><th>Group</th><th>Name</th><th>Members</th><th>Updated</th><th></th></tr></thead>
       <tbody>
         @for (g of groups.value() ?? []; track g.key) {
@@ -73,7 +73,7 @@ import { problemText } from '../shared/ui';
           </tr>
         } @empty { @if (!groups.isLoading()) { <tr><td colspan="5" class="na-muted">No groups yet.</td></tr> } }
       </tbody>
-    </table>
+    </table></div>
     @if (rowError()) { <p class="na-error" data-testid="group-row-error">{{ rowError() }}</p> }
     @if (members(); as m) { <na-members [tenantId]="tenantId()" [title]="'Members of ' + open()" [of]="m" (changed)="groups.reload()" /> }`,
 })
