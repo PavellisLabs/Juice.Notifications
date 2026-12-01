@@ -174,16 +174,18 @@ namespace Juice.Notifications.Tests
         /// <summary>
         /// json.encode is held to the sandbox's limits inside its one call: a value that contains itself, or one built from shared parts that
         /// would be enormous written out, fails the render instead of overflowing the stack or exhausting memory.
+        /// It is json.encode's own limit that stops it, not the render's time budget: that stop is retryable and says nothing of json.encode, so
+        /// a limit that stopped working fails here on any machine, however fast or busy (no wall-clock bound; the Timeout only catches a hang).
         /// </summary>
-        [Theory]
-        [InlineData("{{ a = {} }}{{ a.self = a }}{{ a | json.encode }}")]
-        [InlineData("{{ a = [1,2,3,4,5,6,7,8] }}{{ for i in 1..26 }}{{ a = [a, a] }}{{ end }}{{ a | json.encode | string.size }}")]
-        public async Task Json_encode_stays_within_the_limits(string template)
+        [Theory(Timeout = 60_000)]
+        [InlineData("{{ a = {} }}{{ a.self = a }}{{ a | json.encode }}", "json.encode: the value contains itself.")]
+        [InlineData("{{ a = [1,2,3,4,5,6,7,8] }}{{ for i in 1..26 }}{{ a = [a, a] }}{{ end }}{{ a | json.encode | string.size }}",
+            "json.encode would produce more than 256 KB.")]
+        public async Task Json_encode_stays_within_the_limits(string template, string limit)
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             var failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), Ct));
-            Assert.Contains("json.encode", failure.Message);
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
+            Assert.Contains(limit, failure.Message);
+            Assert.False(failure.Retryable, failure.Message);
         }
 
         /// <summary>Values come out as the template prints them and as the data had them: true not True, a 20-digit id exact.</summary>
