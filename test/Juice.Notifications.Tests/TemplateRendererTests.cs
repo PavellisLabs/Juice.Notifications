@@ -174,8 +174,10 @@ namespace Juice.Notifications.Tests
         /// <summary>
         /// json.encode is held to the sandbox's limits inside its one call: a value that contains itself, or one built from shared parts that
         /// would be enormous written out, fails the render instead of overflowing the stack or exhausting memory.
-        /// It is json.encode's own limit that stops it, not the render's time budget: that stop is retryable and says nothing of json.encode, so
-        /// a limit that stopped working fails here on any machine, however fast or busy (no wall-clock bound; the Timeout only catches a hang).
+        /// It is json.encode's own limit that stops it, not the render's time budget: that stop is retryable and says nothing of json.encode.
+        /// A stall on a busy machine can still spend the 200 ms budget before the limit is reached, so a retryable stop is tried again (as the
+        /// dispatcher would); with the limit gone every attempt ends at the budget and the test fails. No wall-clock bound; the Timeout only
+        /// catches a hang.
         /// </summary>
         [Theory(Timeout = 60_000)]
         [InlineData("{{ a = {} }}{{ a.self = a }}{{ a | json.encode }}", "json.encode: the value contains itself.")]
@@ -183,7 +185,13 @@ namespace Juice.Notifications.Tests
             "json.encode would produce more than 256 KB.")]
         public async Task Json_encode_stays_within_the_limits(string template, string limit)
         {
-            var failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), Ct));
+            RenderException failure;
+            var attempts = 0;
+            do
+            {
+                failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), Ct));
+            }
+            while (failure.Retryable && ++attempts < 5);
             Assert.Contains(limit, failure.Message);
             Assert.False(failure.Retryable, failure.Message);
         }
