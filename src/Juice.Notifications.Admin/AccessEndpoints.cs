@@ -64,7 +64,8 @@ namespace Juice.Notifications.Api
             deadline.CancelAfter(NamesTimeout);
             try
             {
-                return await names.NamesAsync(ids, deadline.Token);
+                // WaitAsync: the deadline holds even for a hook that ignores its token.
+                return await names.NamesAsync(ids, deadline.Token).AsTask().WaitAsync(deadline.Token);
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
