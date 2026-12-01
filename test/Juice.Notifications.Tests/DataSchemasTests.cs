@@ -75,26 +75,61 @@ namespace Juice.Notifications.Tests
         /// many strings cost one timeout. Wherever the pattern is: under a reference, under a <c>$schema</c> that switches the library to its own
         /// dialect, and as a property-name pattern.
         /// </summary>
-        [Theory]
+        [Theory(Timeout = 60_000)]
         [InlineData("""{ "properties": { "a": { "pattern": "^(a+)+$" } }, "additionalProperties": { "pattern": "^(a+)+$" } }""")]
         [InlineData("""{ "$schema": "https://json-schema.org/draft/2020-12/schema", "additionalProperties": { "pattern": "^(a|aa)+$" } }""")]
         [InlineData("""{ "$defs": { "s": { "pattern": "^(a*)*$" } }, "additionalProperties": { "$ref": "#/$defs/s" } }""")]
         [InlineData("""{ "additionalProperties": { "$schema": "http://json-schema.org/draft-07/schema#", "pattern": "^(\\w+\\s?)*$" } }""")]
         [InlineData("""{ "patternProperties": { "^(a+)+$": false } }""")]
-        public void A_pattern_that_backtracks_stops_at_the_short_timeout(string schema)
+        public async Task A_pattern_that_backtracks_stops_at_the_short_timeout(string schema)
         {
             Assert.Empty(Check(schema));
             var compiled = new DataSchemas().For(Type(schema));
+            // Every regex the evaluation will match carries the short timeout, not the library's 5 s (asserted, not timed: no wall-clock bound).
+            var regexes = Regexes(compiled);
+            Assert.NotEmpty(regexes);
+            Assert.All(regexes, r => Assert.Equal(PatternTimeouts.Timeout, r.MatchTimeout));
             // 40 strings that each backtrack: as values, and as property names (a different length each, so each is a property).
             var data = JsonElement.Parse(JsonSerializer.Serialize(Enumerable.Range(0, 40).ToDictionary(i => new string('a', 40 + i) + "!", i => new string('a', 40 + i) + "!")));
 
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            var errors = DataSchemas.Validate(compiled, data, "/data");
-            clock.Stop();
+            // On its own thread so the Timeout, a hang guard only, can end the test.
+            var errors = await Task.Run(() => DataSchemas.Validate(compiled, data, "/data"), TestContext.Current.CancellationToken);
 
-            Assert.Contains(errors, e => e.Message.Contains("took too long"));
-            // One timeout of 100 ms; before, 5 s for the first string alone. Room for a busy machine.
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"took {clock.Elapsed}");
+            // The first timeout ends the whole check: one error, not one per string.
+            Assert.Equal("A pattern in the schema took too long to check against this data.", Assert.Single(errors).Message);
+        }
+
+        /// <summary>The regexes of a built schema's <c>pattern</c> and <c>patternProperties</c> keywords, wherever they are in it.</summary>
+        private static List<System.Text.RegularExpressions.Regex> Regexes(Json.Schema.JsonSchema schema)
+        {
+            var found = new List<System.Text.RegularExpressions.Regex>();
+            var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            var pending = new Stack<Json.Schema.JsonSchemaNode>();
+            pending.Push(schema.Root);
+            while (pending.TryPop(out var node))
+            {
+                if (!seen.Add(node))
+                {
+                    continue;
+                }
+                foreach (var keyword in node.Keywords)
+                {
+                    switch (keyword.Value)
+                    {
+                        case System.Text.RegularExpressions.Regex regex:
+                            found.Add(regex);
+                            break;
+                        case Dictionary<string, System.Text.RegularExpressions.Regex> regexes:
+                            found.AddRange(regexes.Values);
+                            break;
+                    }
+                    foreach (var subschema in keyword.Subschemas)
+                    {
+                        pending.Push(subschema);
+                    }
+                }
+            }
+            return found;
         }
 
         /// <summary>Only the timeout changes: patterns keep the library's ECMAScript meaning, lookarounds and backreferences included.</summary>
