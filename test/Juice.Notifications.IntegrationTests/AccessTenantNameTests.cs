@@ -269,6 +269,29 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Contains(TestTenants.A.ToString(), Assert.Single(_probe.Warnings), StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>A hook that ignores its token and never answers.</summary>
+        private sealed class DeafNames : Admin.INotificationsTenantNames
+        {
+            public ValueTask<IReadOnlyDictionary<Guid, string?>> NamesAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken ct = default)
+                => new(new TaskCompletionSource<IReadOnlyDictionary<Guid, string?>>().Task);
+        }
+
+        [Fact]
+        public async Task A_hook_that_ignores_its_token_still_gives_null_names_after_the_deadline()
+        {
+            LocalStack.RequireAvailable();
+            var app = await HostAsync(more: services => services.AddScoped<Admin.INotificationsTenantNames, DeafNames>());
+            using var client = Client(app, PlatformAdmin);
+            // Without the deadline the request never ends: fail it, not the run.
+            client.Timeout = AccessEndpoints.NamesTimeout + TimeSpan.FromSeconds(15);
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            var tenants = await TenantsAsync(client);
+            Assert.True(started.Elapsed < AccessEndpoints.NamesTimeout + TimeSpan.FromSeconds(10), $"answered after {started.Elapsed}");
+            Assert.NotEmpty(tenants);
+            Assert.All(tenants, t => Assert.Equal(JsonValueKind.Null, t.Name.ValueKind));
+            Assert.Contains("longer than", Assert.Single(_probe.Warnings));
+        }
+
         [Fact]
         public async Task A_directory_that_hangs_gives_null_names_after_the_deadline()
         {
@@ -276,6 +299,7 @@ namespace Juice.Notifications.IntegrationTests
             var app = await HostAsync();
             _probe.Hang = true;
             using var client = Client(app, PlatformAdmin);
+            client.Timeout = AccessEndpoints.NamesTimeout + TimeSpan.FromSeconds(15);
             var started = System.Diagnostics.Stopwatch.StartNew();
             var tenants = await TenantsAsync(client);
             Assert.True(started.Elapsed < AccessEndpoints.NamesTimeout + TimeSpan.FromSeconds(10), $"answered after {started.Elapsed}");
