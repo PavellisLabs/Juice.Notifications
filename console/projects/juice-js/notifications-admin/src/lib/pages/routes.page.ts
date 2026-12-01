@@ -78,7 +78,7 @@ import { tenantRights } from '../shared/rights';
     @if (routes.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (routes.error()) { <p class="na-error" data-testid="routes-error">{{ error() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="routes">
-      <thead><tr><th>Route</th><th>Matches</th><th>Targets</th><th>Digest</th><th>State</th><th>Updated</th><th></th></tr></thead>
+      <thead><tr><th>Route</th><th>Matches</th><th>Targets</th><th>Digest</th><th>State</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (r of routes.value() ?? []; track r.key) {
           <tr data-testid="route-row" [attr.data-key]="r.key" [class.na-off]="!r.enabled">

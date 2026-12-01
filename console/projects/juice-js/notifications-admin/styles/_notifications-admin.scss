@@ -49,6 +49,10 @@
   .na-error { color: var(--na-bad); }
   .na-warn-text { color: var(--na-warn); }
   .na-spacer { flex: 1; }
+  // Read by screen readers, not shown (an action column's header). A copy of the shared page-header classes; switch to @juice-js/layout
+  // once it exports them.
+  .jc-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0);
+    white-space: nowrap; border: 0; }
   .na-notice { padding: 8px 12px; border-left: 3px solid var(--na-warn); background: var(--na-warn-bg); font-size: 13px; margin-bottom: 12px; }
 
   .na-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px;

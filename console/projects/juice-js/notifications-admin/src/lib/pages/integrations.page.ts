@@ -20,7 +20,7 @@ import { IntegrationForm } from './integration-form';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
   template: `
-    <div class="na-head"><h1>Integrations</h1><span class="na-spacer"></span>
+    <div class="na-head"><h1>Delivery channels</h1><span class="na-spacer"></span>
       @if (!creating()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="creating.set(true)" [disabled]="!providers.value() || !integrations.hasValue()" data-testid="integration-new">
         New integration</button> } }
       <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></div>
