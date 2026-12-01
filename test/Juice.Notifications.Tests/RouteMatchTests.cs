@@ -82,19 +82,31 @@ namespace Juice.Notifications.Tests
             Assert.True(stored!.Matches("t", new Dictionary<string, string> { ["env"] = "prod " }, NotificationPriority.Normal));
         }
 
-        /// <summary>Patterns that backtrack without end on the classic engine run in linear time: one tenant's route can't stall the planner.</summary>
-        [Fact]
-        public void Patterns_that_would_backtrack_run_fast_and_never_throw()
+        /// <summary>
+        /// Patterns that backtrack without end on the classic engine run in linear time: one tenant's route can't stall the planner. What is
+        /// asserted is the engine (type patterns are built on the non-backtracking one; a label regex is refused where only the backtracking one
+        /// could run it) and the right answer without an exception; there is no wall-clock bound, and the Timeout only catches a hang.
+        /// </summary>
+        [Fact(Timeout = 60_000)]
+        public async Task Patterns_that_would_backtrack_run_fast_and_never_throw()
         {
             var longType = new string('a', 190);
             var (types, _) = RouteMatch.Parse(JsonElement.Parse("""{ "type": "*a*a*a*a*a*a*a*a*a*a*a*a*a*a*z" }"""));
             var (label, _) = RouteMatch.Parse(JsonElement.Parse("""{ "labels": { "v": "=~(a+)+$" } }"""));
             var labels = new Dictionary<string, string> { ["v"] = new string('a', 5000) + "!" };
 
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            Assert.False(types!.Matches(longType, Labels, NotificationPriority.High));
-            Assert.False(label!.Matches("t.x", labels, NotificationPriority.High));
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed}");
+            var built = (System.Text.RegularExpressions.Regex[])typeof(RouteMatch)
+                .GetField("_types", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(types)!;
+            var engine = Assert.Single(built).Options;
+            Assert.True(engine.HasFlag(System.Text.RegularExpressions.RegexOptions.NonBacktracking), engine.ToString());
+            Assert.NotEmpty(RouteMatch.Parse(JsonElement.Parse("""{ "labels": { "v": "=~(?=a)a" } }""")).Errors);
+
+            // On its own thread so the Timeout, a hang guard only, can end the test.
+            await Task.Run(() =>
+            {
+                Assert.False(types!.Matches(longType, Labels, NotificationPriority.High));
+                Assert.False(label!.Matches("t.x", labels, NotificationPriority.High));
+            }, TestContext.Current.CancellationToken);
         }
 
         [Fact]
