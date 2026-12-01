@@ -13,7 +13,10 @@ try {
   await tess.waitForURL(new RegExp(`/tenants/${testTenant}$`), { timeout: 15000 }).catch(() => {});
   check(tess.url() === `${base}/tenants/${testTenant}`, `tess lands in her tenant (${tess.url()})`, problems);
   await tess.getByTestId('tenant-name').waitFor({ timeout: 10000 }).catch(() => {});
-  check(await tess.getByTestId('tenant-name').textContent() === testTenant, 'tess sees her tenant named', problems);
+  // The access answer names her tenant (the stack's directory: Tenancy:Tenants:0:Name); the id stays in the title.
+  const tenantName = tess.getByTestId('tenant-name');
+  check((await tenantName.textContent())?.trim() === 'Local tenant', `tess sees her tenant named (${(await tenantName.textContent())?.trim()})`, problems);
+  check(await tenantName.getAttribute('title') === testTenant, `the tenant's id is in the name's title (${await tenantName.getAttribute('title')})`, problems);
   check(await tess.getByTestId('tenant-switcher').count() === 0, 'tess has no tenant switcher', problems);
   check(await tess.locator('jn-notification-bell, [data-testid="notification-bell"], .jn-bell').count() > 0
     || await tess.getByRole('button', { name: /notification/i }).count() > 0, 'tess has the bell in the toolbar', problems);

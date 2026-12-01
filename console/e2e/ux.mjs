@@ -40,7 +40,7 @@ const overflow = page => page.evaluate(() => ({
   const groups = await tess.locator('mat-sidenav').innerText();
   check(['Delivery', 'Content', 'People'].every(g => groups.includes(g)), "tess's menu has the Delivery, Content and People groups", problems);
   const named = await tess.getByTestId('tenant-name').textContent();
-  check(named?.trim() === testTenant, `a tenant with no name is shown by its id (${named?.trim()})`, problems);
+  check(named?.trim() === 'Local tenant', `a named tenant is shown by its name (${named?.trim()})`, problems);
   const size = await tess.evaluate(() => getComputedStyle(document.querySelector('table.na-table') ?? document.querySelector('.na-tenant-page')).fontSize);
   check(size === '13px', `the page text is the core's 13px (${size})`, problems);
   await close(tess);
