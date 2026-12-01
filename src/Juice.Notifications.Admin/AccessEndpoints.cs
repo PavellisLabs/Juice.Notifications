@@ -29,37 +29,54 @@ namespace Juice.Notifications.Api
             IReadOnlyList<Guid> ids = administered.Every
                 ? await db.ApplicationTenants.AsNoTracking().Select(t => t.TenantId).Distinct().OrderBy(id => id).ToListAsync(ct)
                 : administered.Ids.Distinct().Order().ToList();
-            // The names (INotificationsTenantNames, optional): asked only about a tenant the caller has a right in, so the answer and the directory's
-            // traffic say nothing of the others.
-            var names = services.GetService<INotificationsTenantNames>();
-            var tenants = new List<AccessTenantResponse>(ids.Count);
+            var permitted = new List<(Guid Id, AdminRights Rights)>(ids.Count);
             foreach (var id in ids)
             {
                 var rights = await access.RightsAsync(user, id, ct);
                 if (rights != AdminRights.None)
                 {
-                    tenants.Add(new AccessTenantResponse(id, names is null ? null : await NameAsync(names, id, services, ct), AdminRightNames.Of(rights)));
+                    permitted.Add((id, rights));
                 }
             }
+            // The names (INotificationsTenantNames, optional): asked once, only about the tenants the caller has a right in, so the answer and the
+            // directory's traffic say nothing of the others.
+            var names = permitted.Count > 0 && services.GetService<INotificationsTenantNames>() is { } hook
+                ? await NamesAsync(hook, permitted.Select(t => t.Id).ToList(), services, ct)
+                : null;
+            var tenants = permitted.Select(t => new AccessTenantResponse(t.Id, names?.GetValueOrDefault(t.Id) is { } name && !string.IsNullOrWhiteSpace(name) ? name : null,
+                AdminRightNames.Of(t.Rights))).ToList();
             var platformAdmin = hosting.Mode == NotificationsMode.Service && services.GetService<IAdminPlatformRole>()?.IsPlatformAdmin(user) == true;
             return Results.Ok(new AccessResponse(platformAdmin, administered.Every, tenants,
                 hosting.Mode == NotificationsMode.Embedded ? AccessModes.Embedded : AccessModes.Service, pages));
         }
 
+        /// <summary>How long the names may take: past it the answer goes out without them.</summary>
+        internal static readonly TimeSpan NamesTimeout = TimeSpan.FromSeconds(2);
+
         /// <summary>
-        /// The tenant's name, or null: a lookup that fails is logged and the name left out, as the access answer is the Console's way in. The
-        /// request's own cancellation still ends the request.
+        /// The tenants' names, or none: a lookup that fails or takes longer than <see cref="NamesTimeout"/> is logged and the names left out, as
+        /// the access answer is the Console's way in. The request's own cancellation still ends the request.
         /// </summary>
-        private static async ValueTask<string?> NameAsync(INotificationsTenantNames names, Guid id, IServiceProvider services, CancellationToken ct)
+        private static async ValueTask<IReadOnlyDictionary<Guid, string?>?> NamesAsync(INotificationsTenantNames names, IReadOnlyCollection<Guid> ids,
+            IServiceProvider services, CancellationToken ct)
         {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(NamesTimeout);
             try
             {
-                return await names.NameAsync(id, ct);
+                return await names.NamesAsync(ids, deadline.Token);
             }
-            catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
-                services.GetService<ILoggerFactory>()?.CreateLogger(typeof(INotificationsTenantNames).FullName!)
-                    .LogWarning(e, "The name of tenant {TenantId} could not be looked up; the access answer leaves it out.", id);
+                var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(INotificationsTenantNames).FullName!);
+                if (e is OperationCanceledException && deadline.IsCancellationRequested)
+                {
+                    logger?.LogWarning("The names of tenants {TenantIds} took longer than {Timeout}; the access answer leaves them out.", ids, NamesTimeout);
+                }
+                else
+                {
+                    logger?.LogWarning(e, "The names of tenants {TenantIds} could not be looked up; the access answer leaves them out.", ids);
+                }
                 return null;
             }
         }

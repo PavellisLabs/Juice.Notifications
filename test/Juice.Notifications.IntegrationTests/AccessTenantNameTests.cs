@@ -81,6 +81,10 @@ namespace Juice.Notifications.IntegrationTests
                     var inner = services.Last(d => d.ServiceType == typeof(ITenantDirectory));
                     services.Remove(inner);
                     services.Add(new ServiceDescriptor(typeof(ITenantDirectory), sp => new CountingDirectory(Resolve(inner, sp), probe), inner.Lifetime));
+                    // The names hook, recorded: the ids of each call.
+                    var hook = services.Last(d => d.ServiceType == typeof(Admin.INotificationsTenantNames));
+                    services.Remove(hook);
+                    services.Add(new ServiceDescriptor(typeof(Admin.INotificationsTenantNames), sp => new RecordingNames(Resolve(hook, sp), probe), hook.Lifetime));
                     services.AddSingleton<IStartupFilter>(new AccessCompletion(probe));
                     more?.Invoke(services);
                 });
@@ -155,6 +159,8 @@ namespace Juice.Notifications.IntegrationTests
             }, tenants);
             // Each listed tenant is looked up once for its name.
             Assert.All(tenants.Keys, id => Assert.Equal(1, _probe.Lookups.Count(l => l == id)));
+            // One call to the names hook, with exactly the listed tenants.
+            Assert.Equal(tenants.Keys.Order(), Assert.Single(_probe.Calls).Order());
         }
 
         [Fact]
@@ -174,6 +180,7 @@ namespace Juice.Notifications.IntegrationTests
             }
             Assert.DoesNotContain(Missing.ToString(), body, StringComparison.OrdinalIgnoreCase);
             // The directory was asked about the caller's own tenant only.
+            Assert.Equal([TestTenants.A], Assert.Single(_probe.Calls));
             Assert.NotEmpty(_probe.Lookups);
             Assert.All(_probe.Lookups, id => Assert.Equal(TestTenants.A, id));
         }
@@ -197,6 +204,7 @@ namespace Juice.Notifications.IntegrationTests
             var tenant = Assert.Single(await TenantsAsync(client));
             Assert.Equal((TestTenants.A, "Local tenant"), (tenant.Id, Text(tenant.Name)));
             Assert.Equal([TestTenants.A], _probe.Lookups);
+            Assert.Equal([TestTenants.A], Assert.Single(_probe.Calls));
         }
 
         [Fact]
@@ -208,6 +216,7 @@ namespace Juice.Notifications.IntegrationTests
             using var client = Client(app, TestCaller.Unbound());
             Assert.Empty(await TenantsAsync(client));
             Assert.Empty(_probe.Lookups);
+            Assert.Empty(_probe.Calls);
         }
 
         [Fact]
@@ -256,7 +265,23 @@ namespace Juice.Notifications.IntegrationTests
             var tenants = await TenantsAsync(client);
             Assert.NotEmpty(tenants);
             Assert.All(tenants, t => Assert.Equal(JsonValueKind.Null, t.Name.ValueKind));
-            Assert.Contains(_probe.Warnings, w => w.Contains(TestTenants.A.ToString(), StringComparison.OrdinalIgnoreCase));
+            // One warning for the one call, naming the tenants.
+            Assert.Contains(TestTenants.A.ToString(), Assert.Single(_probe.Warnings), StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public async Task A_directory_that_hangs_gives_null_names_after_the_deadline()
+        {
+            LocalStack.RequireAvailable();
+            var app = await HostAsync();
+            _probe.Hang = true;
+            using var client = Client(app, PlatformAdmin);
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            var tenants = await TenantsAsync(client);
+            Assert.True(started.Elapsed < AccessEndpoints.NamesTimeout + TimeSpan.FromSeconds(10), $"answered after {started.Elapsed}");
+            Assert.NotEmpty(tenants);
+            Assert.All(tenants, t => Assert.Equal(JsonValueKind.Null, t.Name.ValueKind));
+            Assert.Contains("longer than", Assert.Single(_probe.Warnings));
         }
 
         [Fact]
@@ -292,12 +317,16 @@ namespace Juice.Notifications.IntegrationTests
                 Assert.Equal((tenant, name), (answered.Id, Text(answered.Name)));
             });
             await Task.WhenAll(reads);
+            // One call per request, each with the caller's own tenant only.
+            Assert.Equal(20, _probe.Calls.Count);
+            Assert.All(_probe.Calls, ids => Assert.True(ids is [var id] && (id == TestTenants.A || id == D), string.Join(",", ids)));
         }
 
         /// <summary>What the wrapped directory was asked, the warnings logged, and how the access request ended.</summary>
         private sealed class DirectoryProbe : ILoggerProvider
         {
             public ConcurrentQueue<Guid> Lookups { get; private set; } = new();
+            public ConcurrentQueue<Guid[]> Calls { get; private set; } = new();
             public ConcurrentQueue<string> Warnings { get; private set; } = new();
             public volatile bool Fail;
             public volatile bool Hang;
@@ -307,6 +336,7 @@ namespace Juice.Notifications.IntegrationTests
             public void Reset()
             {
                 Lookups = new();
+                Calls = new();
                 Warnings = new();
                 Hanging = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -331,6 +361,15 @@ namespace Juice.Notifications.IntegrationTests
                         probe.Warnings.Enqueue($"{category}: {formatter(state, exception)}");
                     }
                 }
+            }
+        }
+
+        private sealed class RecordingNames(object inner, DirectoryProbe probe) : Admin.INotificationsTenantNames
+        {
+            public ValueTask<IReadOnlyDictionary<Guid, string?>> NamesAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken ct = default)
+            {
+                probe.Calls.Enqueue([.. tenantIds]);
+                return ((Admin.INotificationsTenantNames)inner).NamesAsync(tenantIds, ct);
             }
         }
 
