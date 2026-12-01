@@ -116,6 +116,7 @@ namespace Juice.Notifications.Api
             services.AddScoped<Admin.INotificationsAdminAccess, TenantAccessAdminAccess>();
             services.AddScoped<Admin.IAdminFallbackCaller, ProducerFallbackCaller>();
             services.AddSingleton<Admin.IAdminPlatformRole, PlatformAdminRole>();
+            services.AddScoped<Admin.INotificationsTenantNames, DirectoryTenantNames>();
             // Display groups and the inbox (phase-2-plan M15).
             services.AddScoped<Inbox.DisplayGroupReader>();
             services.AddScoped<Inbox.DisplayGroupEditor>();

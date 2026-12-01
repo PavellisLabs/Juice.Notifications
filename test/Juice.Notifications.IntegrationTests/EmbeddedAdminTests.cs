@@ -211,6 +211,8 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal(AdminPages.Embedded, access.Pages);
             var tenant = Assert.Single(access.Tenants);
             Assert.Equal(Tenant, tenant.Id);
+            // No tenant-name hook registered: the name is unknown, as before the hook.
+            Assert.Null(tenant.Name);
             Assert.Equal(["read", "operate", "configure"], tenant.Rights);
 
             using var operatorClient = Client(app, "Operator");
@@ -655,6 +657,25 @@ namespace Juice.Notifications.IntegrationTests
             var access = (await (await OkAsync(admin.GetAsync($"{Prefix}/api/v1/access", Ct))).Content.ReadFromJsonAsync<AccessResponse>(Ct))!;
             Assert.Equal(AdminPages.Embedded, access.Pages);
             Assert.Equal(AdminPages.Embedded.OrderBy(p => p), MappedPages(app).OrderBy(p => p));
+        }
+
+        /// <summary>The host's own tenant names, through the admin's hook.</summary>
+        private sealed class HostTenantNames : INotificationsTenantNames
+        {
+            public ValueTask<string?> NameAsync(Guid tenantId, CancellationToken ct = default)
+                => ValueTask.FromResult(tenantId == Tenant ? "Host tenant" : null);
+        }
+
+        /// <summary>t3: a host that registers <see cref="INotificationsTenantNames"/> gets its tenant's name in the access answer.</summary>
+        [Fact]
+        public async Task A_host_with_a_tenant_name_hook_gets_its_name_in_the_access_answer()
+        {
+            LocalStack.RequireAvailable();
+            await using var app = await HostAsync(services: s => s.AddScoped<INotificationsTenantNames, HostTenantNames>());
+            using var admin = Client(app, "Admin");
+            var access = (await (await OkAsync(admin.GetAsync($"{Prefix}/api/v1/access", Ct))).Content.ReadFromJsonAsync<AccessResponse>(Ct))!;
+            var tenant = Assert.Single(access.Tenants);
+            Assert.Equal((Tenant, "Host tenant"), (tenant.Id, tenant.Name));
         }
 
         /// <summary>The pages that have a route under the tenant's path.</summary>

@@ -148,6 +148,16 @@ namespace Juice.Notifications.Api
         }
     }
 
+    /// <summary>
+    /// The tenant names in the access answer: the tenant directory's (<c>Tenancy:Tenants:{i}:Name</c> under <c>Configured</c>; none under
+    /// <c>Open</c>), as stored. An empty or blank name is no name.
+    /// </summary>
+    internal sealed class DirectoryTenantNames(ITenantDirectory directory) : Admin.INotificationsTenantNames
+    {
+        public async ValueTask<string?> NameAsync(Guid tenantId, CancellationToken ct = default)
+            => (await directory.FindAsync(tenantId, ct))?.Name is { } name && !string.IsNullOrWhiteSpace(name) ? name : null;
+    }
+
     /// <summary>The service's platform admin role (<see cref="Roles.PlatformAdmin"/>), for the access answer.</summary>
     internal sealed class PlatformAdminRole : Admin.IAdminPlatformRole
     {

@@ -4,6 +4,7 @@ using Juice.Notifications.Api.Contracts;
 using Juice.Notifications.Data;
 using Juice.Notifications.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Juice.Notifications.Api
 {
@@ -28,18 +29,39 @@ namespace Juice.Notifications.Api
             IReadOnlyList<Guid> ids = administered.Every
                 ? await db.ApplicationTenants.AsNoTracking().Select(t => t.TenantId).Distinct().OrderBy(id => id).ToListAsync(ct)
                 : administered.Ids.Distinct().Order().ToList();
+            // The names (INotificationsTenantNames, optional): asked only about a tenant the caller has a right in, so the answer and the directory's
+            // traffic say nothing of the others.
+            var names = services.GetService<INotificationsTenantNames>();
             var tenants = new List<AccessTenantResponse>(ids.Count);
             foreach (var id in ids)
             {
                 var rights = await access.RightsAsync(user, id, ct);
                 if (rights != AdminRights.None)
                 {
-                    tenants.Add(new AccessTenantResponse(id, null, AdminRightNames.Of(rights)));
+                    tenants.Add(new AccessTenantResponse(id, names is null ? null : await NameAsync(names, id, services, ct), AdminRightNames.Of(rights)));
                 }
             }
             var platformAdmin = hosting.Mode == NotificationsMode.Service && services.GetService<IAdminPlatformRole>()?.IsPlatformAdmin(user) == true;
             return Results.Ok(new AccessResponse(platformAdmin, administered.Every, tenants,
                 hosting.Mode == NotificationsMode.Embedded ? AccessModes.Embedded : AccessModes.Service, pages));
+        }
+
+        /// <summary>
+        /// The tenant's name, or null: a lookup that fails is logged and the name left out, as the access answer is the Console's way in. The
+        /// request's own cancellation still ends the request.
+        /// </summary>
+        private static async ValueTask<string?> NameAsync(INotificationsTenantNames names, Guid id, IServiceProvider services, CancellationToken ct)
+        {
+            try
+            {
+                return await names.NameAsync(id, ct);
+            }
+            catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+            {
+                services.GetService<ILoggerFactory>()?.CreateLogger(typeof(INotificationsTenantNames).FullName!)
+                    .LogWarning(e, "The name of tenant {TenantId} could not be looked up; the access answer leaves it out.", id);
+                return null;
+            }
         }
     }
 }

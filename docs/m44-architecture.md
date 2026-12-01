@@ -263,6 +263,17 @@ namespace Juice.Notifications.Admin
         // RightsAsync(user, id): id == tenantId ? RightsAsync(user) : None. TenantsAsync: [tenantId] when RightsAsync(user) != None.
     }
 
+    /// <summary>
+    /// The tenant's display name for the access answer; null when unknown (0.2.0). Optional: none registered = every name null. Asked only
+    /// about a tenant the caller has a right in (RightsAsync != None), once per tenant. A lookup that throws gives null and a warning, never a
+    /// 500; the request's own cancellation still cancels. The service registers the tenant directory's names (TenantRecord.Name, so
+    /// Tenancy:Tenants:{i}:Name under Configured, none under Open; blank = null), passed as stored. An embedded host may register its own.
+    /// </summary>
+    public interface INotificationsTenantNames
+    {
+        ValueTask<string?> NameAsync(Guid tenantId, CancellationToken ct = default);
+    }
+
     public enum NotificationsMode { Service, Embedded }
 
     public static class NotificationsAdminRegistration
