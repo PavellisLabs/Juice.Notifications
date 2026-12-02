@@ -81,6 +81,16 @@ namespace Juice.Notifications.Rendering
             return await RenderCoreAsync(body, model, Budget, ct);
         }
 
+        /// <summary>
+        /// Renders with a budget of the caller's: a test that is about something other than time passes a long one, so a slow machine can't turn
+        /// its subject (a recursion limit, say) into a timeout; one about the timeout passes a short one. The default is <see cref="Budget"/>.
+        /// </summary>
+        internal static async Task<string> RenderAsync(string body, RenderModel model, TimeSpan budget, CancellationToken ct)
+        {
+            await WarmUp.Value.WaitAsync(ct);
+            return await RenderCoreAsync(body, model, budget, ct);
+        }
+
         private static async Task<string> RenderCoreAsync(string body, RenderModel model, TimeSpan limit, CancellationToken ct)
         {
             if (body.Length > MaxTemplateChars)

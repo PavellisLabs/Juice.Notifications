@@ -271,8 +271,25 @@ namespace Juice.Notifications.Tests
             var body = string.Concat(Enumerable.Repeat(" | string.replace 'q' 'z'", 236));
             var template = "{{ func f(n) }}{{ x = (f (n - 1))" + body + " }}{{ ret x }}{{ end }}{{ f 30 }}";
             Assert.Null(TemplateRenderer.Check(template));
-            var failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), Ct));
+            // The subject is the failure's class, not the clock: a 200 ms budget let a slow runner (a cold JIT and a fresh stack to touch under
+            // 20 levels of a 236-pipe body) cancel the render before Scriban reached its recursion limit, and the stop is a timeout.
+            var failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), TimeSpan.FromMinutes(5), Ct));
             Assert.False(failure.Retryable, failure.Message);
+            Assert.Contains("recursive", failure.Message);
+        }
+
+        /// <summary>
+        /// The other side of the same template: when the budget runs out first, however the render would have ended, it is a timeout (retryable).
+        /// This is what a slow machine did to the test above with the production budget.
+        /// </summary>
+        [Fact]
+        public async Task A_budget_that_runs_out_before_the_recursion_limit_is_a_timeout()
+        {
+            var body = string.Concat(Enumerable.Repeat(" | string.replace 'q' 'z'", 236));
+            var template = "{{ func f(n) }}{{ x = (f (n - 1))" + body + " }}{{ ret x }}{{ end }}{{ f 30 }}";
+            var failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), TimeSpan.Zero, Ct));
+            Assert.True(failure.Retryable, failure.Message);
+            Assert.Contains("took longer", failure.Message);
         }
 
         /// <summary>Long ladders real templates use (a code-to-label table) are within the depth limit.</summary>
