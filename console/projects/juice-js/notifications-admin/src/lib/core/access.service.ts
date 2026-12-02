@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, finalize, map, of, shareReplay, switchMap, take, tap } from 'rxjs';
 import { NOTIFICATIONS_ADMIN_OPTIONS, NOTIFICATIONS_ADMIN_SIGNED_IN } from './options';
@@ -87,7 +87,8 @@ export class AccessService {
           this.kept = { user, access: answer, until: Date.now() + (grants(answer) ? KEEP_GRANTING_MS : KEEP_NOTHING_MS) };
         }
       }),
-      catchError(() => of({ ...EMPTY_ACCESS, unavailable: true } satisfies Access)),
+      // A refusal (401/403) is an answer: nothing to administer. Anything else (the network, a 5xx) is a failed read: nothing is known.
+      catchError((e: unknown) => of(refused(e) ? EMPTY_ACCESS : { ...EMPTY_ACCESS, unavailable: true } satisfies Access)),
       // Only this read: a newer one (another user, or one started after this was dropped) stays.
       finalize(() => { if (this.reading?.access === access) this.reading = null; }),
       shareReplay({ bufferSize: 1, refCount: true }),
@@ -141,6 +142,11 @@ export function hasPage(access: Access, page: string): boolean {
 /** Whether an answer grants anything to administer. */
 function grants(a: Access): boolean {
   return a.allTenants || a.tenants.length > 0;
+}
+
+/** Whether a failed read was the API refusing the caller (401 or 403), as opposed to not answering. */
+function refused(e: unknown): boolean {
+  return e instanceof HttpErrorResponse && (e.status === 401 || e.status === 403);
 }
 
 /** Tenant ids compare as GUIDs: case doesn't matter. */
