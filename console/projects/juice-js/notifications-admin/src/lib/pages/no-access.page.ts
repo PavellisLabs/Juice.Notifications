@@ -58,7 +58,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/o
       }
     }
     @if (failed()) { <p class="na-error" role="alert" data-testid="no-access-still">Still couldn't be read. Try again in a moment.</p> }
-    <button mat-stroked-button type="button" (click)="tryAgain()" [disabled]="busy()" data-testid="no-access-retry">{{ shown() === 'unavailable' ? 'Retry' : 'Try again' }}</button>`,
+    <button mat-stroked-button type="button" (click)="tryAgain()" [attr.aria-disabled]="busy() ? 'true' : null" [attr.aria-busy]="busy() ? 'true' : null" data-testid="no-access-retry">{{ shown() === 'unavailable' ? 'Retry' : 'Try again' }}</button>`,
 })
 export class NoAccessPage {
   private readonly access = inject(AccessService);
@@ -91,6 +91,7 @@ export class NoAccessPage {
    * stays here and says so: navigating to the same no-access link would be ignored by the router.
    */
   protected async tryAgain(): Promise<void> {
+    if (this.busy()) return;
     this.busy.set(true);
     this.failed.set(false);
     this.access.refresh();
