@@ -95,9 +95,14 @@ describe('the no-access page', () => {
     const { f, el, http, router } = await render('unavailable', status(500));
     const go = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
+    document.body.appendChild(el);
+    retry(el).focus();
+    retry(el).click();
     retry(el).click();
     f.detectChanges();
-    expect(retry(el).disabled).toBe(true);
+    expect(retry(el).getAttribute("aria-busy")).toBe("true");
+    expect(retry(el).getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(retry(el));
     status(500)(http.expectOne(URL));
     await f.whenStable();
     f.detectChanges();

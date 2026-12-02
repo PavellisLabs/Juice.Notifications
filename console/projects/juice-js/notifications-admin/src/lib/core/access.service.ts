@@ -91,7 +91,8 @@ export class AccessService {
           this.kept = { user, access: answer, until: Date.now() + (grants(answer) ? KEEP_GRANTING_MS : KEEP_NOTHING_MS) };
         }
       }),
-      // A refusal (403) is an answer (a 401 is an expired sign-in: the host re-authenticates, and this is a failed read): nothing to administer. Anything else (the network, a 5xx) is a failed read: nothing is known.
+      // A refusal (403) is an answer: nothing to administer. Anything else is a failed read, nothing known: the network, a 5xx, or a 401 (the sign-in
+      // was revoked or rejected server-side; the page shows "Couldn't load", each Retry re-reads, and the user recovers by signing in again or reloading).
       catchError((e: unknown) => of(refused(e) ? EMPTY_ACCESS : { ...EMPTY_ACCESS, unavailable: true } satisfies Access)),
       // Only this read: a newer one (another user, or one started after this was dropped) stays.
       finalize(() => { if (this.reading?.access === access) this.reading = null; }),
@@ -148,7 +149,7 @@ function grants(a: Access): boolean {
   return a.allTenants || a.tenants.length > 0;
 }
 
-/** Whether a failed read was the API refusing the caller (403; a 401 is an expired sign-in, not a verdict), as opposed to not answering. */
+/** Whether a failed read was the API refusing the caller (403; a 401 is a rejected sign-in, not a verdict), as opposed to not answering. */
 function refused(e: unknown): boolean {
   return e instanceof HttpErrorResponse && e.status === 403;
 }
