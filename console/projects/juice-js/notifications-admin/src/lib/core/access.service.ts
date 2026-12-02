@@ -80,14 +80,18 @@ export class AccessService {
 
   private read(user: string): Observable<Access> {
     const access: Observable<Access> = this.http.get<Partial<Access>>(`${this.options.apiBase}/api/v1/access`).pipe(
-      map(a => readAccess(a)),
+      // A 200 that isn't the answer (a gateway's HTML page) is a failed read, not an empty grant; an empty body is the latter.
+      map(a => {
+        if (a !== null && typeof a !== 'object') throw new Error('The access answer is not JSON.');
+        return readAccess(a);
+      }),
       // Kept only while this is the current read: one dropped (try again) or overtaken (another user) never replaces a newer answer.
       tap(answer => {
         if (this.reading?.access === access) {
           this.kept = { user, access: answer, until: Date.now() + (grants(answer) ? KEEP_GRANTING_MS : KEEP_NOTHING_MS) };
         }
       }),
-      // A refusal (401/403) is an answer: nothing to administer. Anything else (the network, a 5xx) is a failed read: nothing is known.
+      // A refusal (403) is an answer (a 401 is an expired sign-in: the host re-authenticates, and this is a failed read): nothing to administer. Anything else (the network, a 5xx) is a failed read: nothing is known.
       catchError((e: unknown) => of(refused(e) ? EMPTY_ACCESS : { ...EMPTY_ACCESS, unavailable: true } satisfies Access)),
       // Only this read: a newer one (another user, or one started after this was dropped) stays.
       finalize(() => { if (this.reading?.access === access) this.reading = null; }),
@@ -144,9 +148,9 @@ function grants(a: Access): boolean {
   return a.allTenants || a.tenants.length > 0;
 }
 
-/** Whether a failed read was the API refusing the caller (401 or 403), as opposed to not answering. */
+/** Whether a failed read was the API refusing the caller (403; a 401 is an expired sign-in, not a verdict), as opposed to not answering. */
 function refused(e: unknown): boolean {
-  return e instanceof HttpErrorResponse && (e.status === 401 || e.status === 403);
+  return e instanceof HttpErrorResponse && e.status === 403;
 }
 
 /** Tenant ids compare as GUIDs: case doesn't matter. */

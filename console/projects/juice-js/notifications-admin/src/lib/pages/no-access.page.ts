@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { PageHeader } from '../shared/page-header';
-import { of, switchMap } from 'rxjs';
+import { firstValueFrom, of, switchMap } from 'rxjs';
 import { AccessService, EMPTY_ACCESS } from '../core/access.service';
 import { NoAccessReason } from '../core/guards';
 import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/options';
@@ -17,6 +17,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/o
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PageHeader, MatButtonModule, RouterLink],
+  host: { class: 'na-page' },
   styles: `:host { display: block; max-width: 640px; padding: 32px 16px; }`,
   template: `
     <jc-page-header [title]="title()" />
@@ -56,7 +57,8 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/o
           the product you use; to administer a tenant's, ask its administrator for the tenant admin role.</p>
       }
     }
-    <button mat-stroked-button type="button" (click)="tryAgain()" data-testid="no-access-retry">{{ shown() === 'unavailable' ? 'Retry' : 'Try again' }}</button>`,
+    @if (failed()) { <p class="na-error" role="alert" data-testid="no-access-still">Still couldn't be read. Try again in a moment.</p> }
+    <button mat-stroked-button type="button" (click)="tryAgain()" [disabled]="busy()" data-testid="no-access-retry">{{ shown() === 'unavailable' ? 'Retry' : 'Try again' }}</button>`,
 })
 export class NoAccessPage {
   private readonly access = inject(AccessService);
@@ -67,21 +69,37 @@ export class NoAccessPage {
   readonly reason = input<NoAccessReason>();
   readonly returnUrl = input<string>();
 
-  // Read only for "nothing to administer", where the answer picks the text: the other reasons name it already.
-  protected readonly answer = toSignal(toObservable(this.reason).pipe(switchMap(r => r === 'none' || !r ? this.access.load() : of(EMPTY_ACCESS))),
-    { initialValue: EMPTY_ACCESS });
+  // Read for "nothing to administer" (the answer picks the text, and a failed read says so, whatever the link's reason) and for a failed
+  // read: the other reasons name theirs already.
+  protected readonly answer = toSignal(toObservable(this.reason).pipe(
+    switchMap(r => !r || r === 'none' || r === 'unavailable' ? this.access.load() : of(EMPTY_ACCESS))), { initialValue: EMPTY_ACCESS });
   protected readonly shown = computed(() => {
     const reason = this.reason();
     if (reason && reason !== 'none') return reason;
+    if (this.answer().unavailable) return 'unavailable';
     return this.answer().allTenants ? 'platform' : 'none';
   });
+  protected readonly busy = signal(false);
+  /** The last Retry read failed again. */
+  protected readonly failed = signal(false);
 
   /** A failed read is "couldn't load" (retry); only a refusal or an empty grant is "no access". */
   protected readonly title = computed(() => this.shown() === 'unavailable' ? "Couldn't load what you may administer" : 'No access here');
 
-  /** The access afresh (a tenant granted meanwhile, the API back), then the link opened; its guards decide again. */
-  protected tryAgain(): void {
+  /**
+   * The access afresh (a tenant granted meanwhile, the API back), then the link opened (its guards decide again). A read that fails again
+   * stays here and says so: navigating to the same no-access link would be ignored by the router.
+   */
+  protected async tryAgain(): Promise<void> {
+    this.busy.set(true);
+    this.failed.set(false);
     this.access.refresh();
+    try {
+      const answer = await firstValueFrom(this.access.load());
+      if (answer.unavailable) { this.failed.set(true); return; }
+    } finally {
+      this.busy.set(false);
+    }
     const back = this.returnUrl();
     // Only a path of this app (a link can't send the user elsewhere), never this page again.
     const safe = back && back.startsWith('/') && !back.startsWith('//') && !back.split('?')[0].endsWith('/no-access') ? back : this.base;

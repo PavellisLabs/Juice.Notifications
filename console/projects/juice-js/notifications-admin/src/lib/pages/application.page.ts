@@ -32,6 +32,7 @@ function blank() {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     NaFieldError, FormErrorsComponent],
+  host: { class: 'na-page' },
   styles: `:host { display: block; padding: 16px; }`,
   template: `
     <jc-page-header [title]="app.value()?.name ?? key()" [crumbs]="[{ label: 'Applications', link: listLink }]" data-testid="application-title">
