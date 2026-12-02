@@ -96,11 +96,17 @@
   // A link inside running text is told from it by more than colour (axe link-in-text-block): underlined.
   // Only inside the notifications pages (the tenant shell's page area, or a page of their own), never a host's own paragraphs; buttons and tiles stay plain.
   :is(.na-tenant-page, .na-page) a:not([mat-button], [mat-flat-button], [mat-stroked-button], .na-tile, .jc-crumb), .na-tenant-bar a { color: var(--na-accent); }
+  // On the notice's tinted background (warn-bg) the accent is under 4.5:1 in dark (3.81): its links take the text colour, underlined. Its muted text is
+  // lifted toward the text colour for the same reason (3.97 on the dark warn-bg; 4.98 at 85%).
+  :is(.na-tenant-page, .na-page) .na-notice a { color: inherit; }
+  .na-notice .na-muted { color: color-mix(in srgb, var(--na-text) 85%, transparent); }
   :is(.na-tenant-page, .na-page) :is(p, .na-hint, .na-notice, .na-prose) a:not([mat-button], [mat-flat-button], [mat-stroked-button], .na-tile) { text-decoration: underline; }
   .na-confirm { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   // A disabled or ended row: its text steps back to the muted colour (an opacity would drop links and badges under 3:1, axe color-contrast).
   .na-off td { color: var(--na-muted); }
   .na-off td .na-muted { color: inherit; }
+  // A second cue beside the colour (the State badge says so too): the name is italic.
+  .na-off td:first-child { font-style: italic; }
   .na-card { background: var(--na-surface); border: 1px solid var(--na-border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;
     h2 { margin: 0 0 8px; font-size: 16px; font-weight: 500; } }
   .na-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
