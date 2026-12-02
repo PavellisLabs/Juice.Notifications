@@ -93,6 +93,8 @@
   .na-form { display: flex; flex-direction: column; gap: 4px; container: na-form / inline-size; @include mat.form-field-density(-1);
     textarea { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; } }
   .na-hint { color: var(--na-muted); font-size: 12px; margin: 0 0 4px; }
+  // A link inside running text is told from it by more than colour (axe link-in-text-block): underlined.
+  p a, .na-hint a, .na-notice a, .na-prose a { text-decoration: underline; }
   .na-confirm { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .na-off { opacity: 0.6; }
   .na-card { background: var(--na-surface); border: 1px solid var(--na-border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;

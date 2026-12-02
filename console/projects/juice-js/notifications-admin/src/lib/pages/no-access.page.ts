@@ -19,7 +19,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/o
   imports: [PageHeader, MatButtonModule, RouterLink],
   styles: `:host { display: block; max-width: 640px; padding: 32px 16px; }`,
   template: `
-    <jc-page-header title="No access here" />
+    <jc-page-header [title]="title()" />
     @switch (shown()) {
       @case ('unavailable') {
         <p data-testid="no-access-unavailable">What you may administer couldn't be read just now.</p>
@@ -56,7 +56,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/o
           the product you use; to administer a tenant's, ask its administrator for the tenant admin role.</p>
       }
     }
-    <button mat-stroked-button type="button" (click)="tryAgain()" data-testid="no-access-retry">Try again</button>`,
+    <button mat-stroked-button type="button" (click)="tryAgain()" data-testid="no-access-retry">{{ shown() === 'unavailable' ? 'Retry' : 'Try again' }}</button>`,
 })
 export class NoAccessPage {
   private readonly access = inject(AccessService);
@@ -75,6 +75,9 @@ export class NoAccessPage {
     if (reason && reason !== 'none') return reason;
     return this.answer().allTenants ? 'platform' : 'none';
   });
+
+  /** A failed read is "couldn't load" (retry); only a refusal or an empty grant is "no access". */
+  protected readonly title = computed(() => this.shown() === 'unavailable' ? "Couldn't load what you may administer" : 'No access here');
 
   /** The access afresh (a tenant granted meanwhile, the API back), then the link opened; its guards decide again. */
   protected tryAgain(): void {
