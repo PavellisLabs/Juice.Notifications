@@ -14,11 +14,14 @@ import { Observable, firstValueFrom, isObservable, of } from 'rxjs';
  * that page. The layout's matcher is not exported, so this restates its rule (absolute path, `*` one segment, the pages under it count).
  */
 describe('the menu marks the page a go/ link lands on', () => {
-  const matches = (url: string, pattern: string) => {
+  // A faithful copy of juice-layout's patternMatch (fesm2022/juice-js-layout.mjs, not exported): the length of the part of the url matched, or -1.
+  const score = (url: string, pattern: string) => {
     const want = pattern.split('/').filter(s => !!s);
     const have = url.split('/').filter(s => !!s);
-    return have.length >= want.length && want.every((s, i) => s === '*' || s === have[i]);
+    if (want.length === 0 || have.length < want.length) return -1;
+    return want.every((s, i) => s === '*' || s === have[i]) ? have.slice(0, want.length).join('/').length + 1 : -1;
   };
+  const matches = (url: string, pattern: string) => score(url, pattern) >= 0;
   const flat = (base: string) => notificationsAdminMenus(base).flatMap(m => [m, ...(m.children ?? [])]).filter(m => !m.children?.length);
 
   for (const base of ['/', '/alerts/notifications']) {
@@ -36,6 +39,11 @@ describe('the menu marks the page a go/ link lands on', () => {
       expect(matches(`${prefix}/tenants/t1/deliveries/abc`, byId('deliveries'))).toBe(true);
       expect(matches(`${prefix}/tenants/t1/routes`, byId('deliveries'))).toBe(false);
       expect(matches(`${prefix}/tenants/t1/routes`, byId('routes'))).toBe(true);
+      // The overview's tenants/* also matches every page under it; the layout takes the longest match, so a detail page is its list's.
+      const url = `${prefix}/tenants/t1/deliveries/abc`;
+      const best = entries.map(m => ({ id: m.id, s: score(url, m.activePaths![0]) })).sort((a, b) => b.s - a.s)[0];
+      expect(score(url, byId('overview'))).toBeGreaterThan(0);
+      expect(best.id).toBe('deliveries');
     });
   }
 });
