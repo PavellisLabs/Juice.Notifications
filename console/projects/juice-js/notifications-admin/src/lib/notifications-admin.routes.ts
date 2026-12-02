@@ -75,29 +75,32 @@ export const NOTIFICATIONS_ADMIN_ROUTES: Routes = [
  */
 export function notificationsAdminMenus(basePath = '/', order = 1, pages?: readonly string[]): Menus {
   const menus: Menus = [
-    { id: 'overview', label: 'Overview', icon: 'dashboard', routerLink: under(basePath, ''), shortcut: 'g o' },
-    { id: 'deliveries', label: 'Deliveries', icon: 'outbox', routerLink: goLink(basePath, 'deliveries'), shortcut: 'g d' },
-    { id: 'notifications', label: 'Notifications', icon: 'notifications', routerLink: goLink(basePath, 'notifications'), shortcut: 'g n' },
-    { id: 'correlations', label: 'Correlations', icon: 'link', routerLink: goLink(basePath, 'correlations'), shortcut: 'g c' },
-    { id: 'storms', label: 'Storms', icon: 'thunderstorm', routerLink: goLink(basePath, 'storms') },
+    // The home leads to the tenant's overview (the home guard); the `go/…` links to `tenants/{id}/…` (the go guard): each entry lists the page
+    // it lands on (`activePaths`, absolute, `*` = the tenant id), else the menu never marks it nor opens its group. Detail pages
+    // (deliveries/:id…) sit under the path.
+    { id: 'overview', label: 'Overview', icon: 'dashboard', routerLink: under(basePath, ''), activePaths: [landing(basePath, '')], shortcut: 'g o' },
+    { id: 'deliveries', label: 'Deliveries', icon: 'outbox', routerLink: goLink(basePath, 'deliveries'), activePaths: [landing(basePath, 'deliveries')], shortcut: 'g d' },
+    { id: 'notifications', label: 'Notifications', icon: 'notifications', routerLink: goLink(basePath, 'notifications'), activePaths: [landing(basePath, 'notifications')], shortcut: 'g n' },
+    { id: 'correlations', label: 'Correlations', icon: 'link', routerLink: goLink(basePath, 'correlations'), activePaths: [landing(basePath, 'correlations')], shortcut: 'g c' },
+    { id: 'storms', label: 'Storms', icon: 'thunderstorm', routerLink: goLink(basePath, 'storms'), activePaths: [landing(basePath, 'storms')] },
     group('notifications-admin-delivery', 'Delivery', 'send', [
-      { id: 'integrations', label: 'Delivery channels', icon: 'cable', routerLink: goLink(basePath, 'integrations'), shortcut: 'g i' },
-      { id: 'routes', label: 'Routes', icon: 'alt_route', routerLink: goLink(basePath, 'routes'), shortcut: 'g r' },
-      { id: 'mutes', label: 'Mutes', icon: 'notifications_paused', routerLink: goLink(basePath, 'mutes') },
-      { id: 'escalation-policies', label: 'Escalation policies', icon: 'escalator_warning', routerLink: goLink(basePath, 'escalation-policies') },
-      { id: 'allowlist', label: 'Destination allowlist', icon: 'shield', routerLink: goLink(basePath, 'allowlist') },
+      { id: 'integrations', label: 'Delivery channels', icon: 'cable', routerLink: goLink(basePath, 'integrations'), activePaths: [landing(basePath, 'integrations')], shortcut: 'g i' },
+      { id: 'routes', label: 'Routes', icon: 'alt_route', routerLink: goLink(basePath, 'routes'), activePaths: [landing(basePath, 'routes')], shortcut: 'g r' },
+      { id: 'mutes', label: 'Mutes', icon: 'notifications_paused', routerLink: goLink(basePath, 'mutes'), activePaths: [landing(basePath, 'mutes')] },
+      { id: 'escalation-policies', label: 'Escalation policies', icon: 'escalator_warning', routerLink: goLink(basePath, 'escalation-policies'), activePaths: [landing(basePath, 'escalation-policies')] },
+      { id: 'allowlist', label: 'Destination allowlist', icon: 'shield', routerLink: goLink(basePath, 'allowlist'), activePaths: [landing(basePath, 'allowlist')] },
     ]),
     group('notifications-admin-content', 'Content', 'article', [
-      { id: 'types', label: 'Types', icon: 'category', routerLink: goLink(basePath, 'types'), shortcut: 'g t' },
-      { id: 'display-groups', label: 'Display groups', icon: 'tab', routerLink: goLink(basePath, 'display-groups') },
+      { id: 'types', label: 'Types', icon: 'category', routerLink: goLink(basePath, 'types'), activePaths: [landing(basePath, 'types')], shortcut: 'g t' },
+      { id: 'display-groups', label: 'Display groups', icon: 'tab', routerLink: goLink(basePath, 'display-groups'), activePaths: [landing(basePath, 'display-groups')] },
     ]),
     group('notifications-admin-people', 'People', 'groups', [
-      { id: 'subscribers', label: 'Subscribers', icon: 'person', routerLink: goLink(basePath, 'subscribers'), shortcut: 'g s' },
-      { id: 'groups', label: 'Groups', icon: 'group', routerLink: goLink(basePath, 'groups') },
-      { id: 'topics', label: 'Topics', icon: 'campaign', routerLink: goLink(basePath, 'topics') },
-      { id: 'resolvers', label: 'Resolvers', icon: 'person_search', routerLink: goLink(basePath, 'resolvers') },
+      { id: 'subscribers', label: 'Subscribers', icon: 'person', routerLink: goLink(basePath, 'subscribers'), activePaths: [landing(basePath, 'subscribers')], shortcut: 'g s' },
+      { id: 'groups', label: 'Groups', icon: 'group', routerLink: goLink(basePath, 'groups'), activePaths: [landing(basePath, 'groups')] },
+      { id: 'topics', label: 'Topics', icon: 'campaign', routerLink: goLink(basePath, 'topics'), activePaths: [landing(basePath, 'topics')] },
+      { id: 'resolvers', label: 'Resolvers', icon: 'person_search', routerLink: goLink(basePath, 'resolvers'), activePaths: [landing(basePath, 'resolvers')] },
     ]),
-    { id: 'settings', label: 'Settings', icon: 'settings', routerLink: goLink(basePath, 'settings') },
+    { id: 'settings', label: 'Settings', icon: 'settings', routerLink: goLink(basePath, 'settings'), activePaths: [landing(basePath, 'settings')] },
   ];
   return guarded(keep(menus, pages).map((menu, index) => ({ ...menu, order: order + index })));
 }
@@ -123,6 +126,11 @@ function keep(menus: Menus, pages: readonly string[] | undefined): Menus {
  */
 function group(id: string, label: string, icon: string, children: Menus): Menus[number] {
   return { id, label, icon, routerLink: children[0].routerLink, replaceChildRouterLink: false, children };
+}
+
+// The page a `go/…` link lands on, for `MenuItem.activePaths`: landing('/', 'routes') is '/tenants/<any one segment>/routes'.
+function landing(basePath: string, page: string): string {
+  return under(basePath, page ? `tenants/*/${page}` : 'tenants/*');
 }
 
 /** The menu's link to a tenant page: `go(base, 'deliveries')` → `/go/deliveries`. */
