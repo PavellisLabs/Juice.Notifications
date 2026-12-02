@@ -39,6 +39,7 @@ export const SERVICE_APPLICATION = 'notifications';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PageHeader, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
     FormErrorsComponent],
+  host: { class: 'na-page' },
   styles: `:host { display: block; padding: 16px; }`,
   template: `
     <jc-page-header title="Applications">
