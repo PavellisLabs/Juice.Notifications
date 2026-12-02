@@ -9,6 +9,37 @@ import {
 } from '@juice-js/notifications-admin';
 import { Observable, firstValueFrom, isObservable, of } from 'rxjs';
 
+/**
+ * juice-layout 2.5's `MenuItem.activePaths`: a `go/…` link redirects to `tenants/{id}/…`, so it never matches the page it leads to; each entry names
+ * that page. The layout's matcher is not exported, so this restates its rule (absolute path, `*` one segment, the pages under it count).
+ */
+describe('the menu marks the page a go/ link lands on', () => {
+  const matches = (url: string, pattern: string) => {
+    const want = pattern.split('/').filter(s => !!s);
+    const have = url.split('/').filter(s => !!s);
+    return have.length >= want.length && want.every((s, i) => s === '*' || s === have[i]);
+  };
+  const flat = (base: string) => notificationsAdminMenus(base).flatMap(m => [m, ...(m.children ?? [])]).filter(m => !m.children?.length);
+
+  for (const base of ['/', '/alerts/notifications']) {
+    it(`gives every entry its page, and the pages under it (base ${base})`, () => {
+      const prefix = base === '/' ? '' : base;
+      const entries = flat(base);
+      expect(entries.length).toBe(17);
+      for (const m of entries) {
+        expect(m.activePaths?.length, m.id).toBe(1);
+        const page = m.id === 'overview' ? '' : `/${m.id}`;
+        expect(m.activePaths![0]).toBe(`${prefix}/tenants/*${page}`);
+        expect(matches(`${prefix}/tenants/t1${page}`, m.activePaths![0]), m.id).toBe(true);
+      }
+      const byId = (id: string) => entries.find(m => m.id === id)!.activePaths![0];
+      expect(matches(`${prefix}/tenants/t1/deliveries/abc`, byId('deliveries'))).toBe(true);
+      expect(matches(`${prefix}/tenants/t1/routes`, byId('deliveries'))).toBe(false);
+      expect(matches(`${prefix}/tenants/t1/routes`, byId('routes'))).toBe(true);
+    });
+  }
+});
+
 /** The library's mode-following parts (phase 5, M44-4): the menu per mode, the page guard, and an older access answer read as the service. */
 describe('notifications admin, per hosting mode', () => {
   const embedded: Access = readAccess({ platformAdmin: false, allTenants: false, tenants: [], mode: 'embedded', pages: NOTIFICATIONS_ADMIN_PAGES.embedded });
