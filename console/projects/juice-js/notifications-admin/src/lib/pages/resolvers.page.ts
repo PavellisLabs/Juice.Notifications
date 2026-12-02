@@ -12,7 +12,7 @@ import { Resolver } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, SECRET_REF_HINT, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /** What each kind's `settings` hold, as a new resolver's starting point. */
 const RESOLVER_SETTINGS: Record<string, Record<string, unknown>> = { identity: { directory: '' }, local: {}, topic: {} };

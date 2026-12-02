@@ -11,7 +11,7 @@ import { DisplayGroup } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, isBlankNumber, keyIssue, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /**
  * The tenant's inbox display groups (design D12): the tabs people's inboxes sort items into, in order of position. Every tenant has three

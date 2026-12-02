@@ -11,7 +11,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { NOTIFICATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
 import { Badge, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /** The tenant's notifications, newest first (phase-4c-plan I52): by type, application, correlation, state and time, the filter in the URL. */
 @Component({

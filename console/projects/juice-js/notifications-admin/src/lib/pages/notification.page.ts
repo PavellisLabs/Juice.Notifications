@@ -7,7 +7,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { Recipient, RecipientOutcome } from '../core/models';
 import { apiResource, cursorList } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /** Why a recipient got what they got (deferred #36): one sentence per outcome. */
 const WHY: Record<RecipientOutcome, string> = {

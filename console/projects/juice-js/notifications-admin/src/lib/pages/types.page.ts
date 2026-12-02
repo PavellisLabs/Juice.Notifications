@@ -8,7 +8,7 @@ import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /**
  * The types the tenant receives (phase-4c-plan §4, M39): each application's types linked to the tenant, at their latest version, and the

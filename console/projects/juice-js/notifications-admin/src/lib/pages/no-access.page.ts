@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 import { firstValueFrom, of, switchMap } from 'rxjs';
 import { AccessService, EMPTY_ACCESS } from '../core/access.service';
 import { NoAccessReason } from '../core/guards';

@@ -11,7 +11,7 @@ import { TenantSettings } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
 /** The API's bounds (TenantSettingsHandler). */

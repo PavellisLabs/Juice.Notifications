@@ -15,7 +15,7 @@ import { ESCALATION_RECIPIENT_KINDS, EscalationPolicy, EscalationRecipient, Esca
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, isBlankNumber, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
 /** A recipient as the form edits it: every field there, the ones its kind doesn't take left out when saved. */

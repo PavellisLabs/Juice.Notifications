@@ -61,14 +61,15 @@ describe('ux2 labels', () => {
     });
   }
 
-  // UX-2 item 3: every page's title is the shared page header's h1 (jc-page-header, the core Console's copy); no page writes its own h1.
+  // UX-2 item 3: every page's title is the shared page header's h1 (jc-page-header, @juice-js/layout's); no page writes its own h1.
   // The tenant shell is the bar around a tenant's pages, not a page with a title.
   it('Library_EveryPage_TitlesWithThePageHeader_NoneKeepsABareH1', async () => {
     const files = await sources();
     const pages = files.filter(f => /^pages[\\/].*\.page\.ts$/.test(f.file) && !f.file.endsWith('tenant-shell.page.ts'));
     expect(pages.length).toBeGreaterThan(20);
     expect(pages.filter(f => (f.text.match(/<jc-page-header[\s>/]/g) ?? []).length !== 1).map(f => f.file)).toEqual([]);
-    expect(files.filter(f => /<h1[\s>]/.test(f.text) && !/^shared[\\/]page-header\.ts$/.test(f.file)).map(f => f.file)).toEqual([]);
+    expect(pages.filter(f => !/import \{[^}]*\bPageHeader\b[^}]*\} from '@juice-js\/layout';/.test(f.text)).map(f => f.file)).toEqual([]);
+    expect(files.filter(f => /<h1[\s>]/.test(f.text)).map(f => f.file)).toEqual([]);
     expect(files.filter(f => f.text.includes('class="na-head"><h1') || /class="na-head">\s*<h1/.test(f.text)).map(f => f.file)).toEqual([]);
   });
 

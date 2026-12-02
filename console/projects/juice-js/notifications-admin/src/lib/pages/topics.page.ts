@@ -12,7 +12,7 @@ import { FormErrors, FormErrorsComponent, NaFieldError, Pending, rowAction, subm
 import { MembersComponent, MembersOf } from '../shared/people';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /** A topic's key, as the API takes it: `observability.service:billing`. */
 const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';

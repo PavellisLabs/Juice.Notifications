@@ -11,7 +11,7 @@
 @use '@angular/material' as mat;
 @use 'sass:color';
 @use 'sass:map';
-@use 'page-header';
+@use '@juice-js/layout/page-header';
 
 @function _hue($palette, $light, $dark, $is-dark) {
   @return mat.m2-get-color-from-palette($palette, if(sass($is-dark): $dark; else: $light));
@@ -50,7 +50,7 @@
   .na-error { color: var(--na-bad); }
   .na-warn-text { color: var(--na-warn); }
   .na-spacer { flex: 1; }
-  // .jc-sr-only (read by screen readers, not shown: an action column's header) is in _page-header.scss, with the page header.
+  // .jc-sr-only (read by screen readers, not shown: an action column's header) comes with the page header, from @juice-js/layout/page-header.
   // A page title that is an id or a key, in the monospace face, broken anywhere.
   .na-title-mono .jc-page-title { font-family: 'JetBrains Mono', Consolas, monospace; word-break: break-all; }
   .na-notice { padding: 8px 12px; border-left: 3px solid var(--na-warn); background: var(--na-warn-bg); font-size: 13px; margin-bottom: 12px; }
@@ -161,11 +161,10 @@
   @include _defaults((surface: #424242, border: rgba(255, 255, 255, .12), text: #fff, muted: rgba(255, 255, 255, .7), accent: #c5cae9,
     ok: #81c784, ok-bg: #4d5e4e, warn: #ffd54f, warn-bg: #6b6143, bad: #ef9a9a, bad-bg: #6b4d4d, none: #bdbdbd, none-bg: #555));
 }
-// The copied page header (_page-header.scss) reads --jc-* tokens. Its type sizes fall back to the core Console's values, so none is set
-// here; its rule and crumbs take the pages' own divider and muted colours, set on the header only (never globally, so a host that also
-// loads the core Console keeps the core's own --jc-* everywhere else). --na-* follow the theme, so dark mode follows too. The subtitle's
-// .jc-muted is the core's class, scoped here to the header.
+// The layout's page header (@juice-js/layout/page-header) reads --jc-border/--jc-muted, else --juice-border/--juice-muted. A host without
+// layout.theme() (colors() only) has no --juice-* tokens, so the header's rule and crumbs take the pages' own divider and muted colours, set
+// on the header only (never globally, so a host that also loads the core Console keeps the core's own --jc-* everywhere else). --na-*
+// follow the theme, so dark mode follows too. Its type sizes come from layout's --jc-font-* scale, each with a fallback.
 .jc-page-header { --jc-border: var(--na-border); --jc-muted: var(--na-muted); }
-.jc-page-header .jc-muted { color: var(--jc-muted, inherit); }
 
 @include _layout();

@@ -12,7 +12,7 @@ import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, validat
 import { LOCAL_SOURCE, personName } from '../shared/people';
 import { cursorList } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /** Subscribers per page; a full page may have more after it. */
 const PAGE = 50;
