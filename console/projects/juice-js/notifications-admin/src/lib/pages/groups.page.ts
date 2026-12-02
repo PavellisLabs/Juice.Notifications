@@ -11,7 +11,7 @@ import { FormErrors, FormErrorsComponent, NaFieldError, Pending, keyIssue, rowAc
 import { MembersComponent, MembersOf } from '../shared/people';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /**
  * The tenant's local groups (phase-2-plan M11): a request naming `{ "kind": "group", "id": "sre" }` through the `local` resolver reaches its

@@ -11,7 +11,7 @@ import { DeliveryFilter, NotificationsAdminApi } from '../core/api.service';
 import { DELIVERY_STATUSES } from '../core/models';
 import { cursorList } from '../shared/resource';
 import { Badge, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
 /**

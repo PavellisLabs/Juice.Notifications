@@ -15,7 +15,7 @@ import { TemplatePreview, TenantTypeDetail } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
 /** The locale every type has; others only as the type declares them (the API refuses a tenant's own in any other). */

@@ -11,7 +11,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { CORRELATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /** The tenant's correlations, newest first (phase-4c-plan I52): open, acknowledged, resolved, cancelled; keys are per application. */
 @Component({

@@ -14,7 +14,7 @@ import { FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFi
   matchOf, matchText, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { cursorList } from '../shared/resource';
 import { Badge, instant, problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
 const PAGE = 50;

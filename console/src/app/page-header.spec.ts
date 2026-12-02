@@ -1,7 +1,9 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { PageCrumb, PageHeader } from '../../projects/juice-js/notifications-admin/src/lib/shared/page-header';
+import { PageHeader } from '@juice-js/layout';
+
+type PageCrumb = { label: string; link?: readonly unknown[] | string };
 
 @Component({
   imports: [PageHeader],
@@ -24,7 +26,7 @@ async function render(change: (h: Host) => void = () => {}): Promise<HTMLElement
   return fixture.nativeElement as HTMLElement;
 }
 
-// The copy of the core Console's page header (UX-2): the same markup and class names, so the switch to @juice-js/layout's changes no page.
+// @juice-js/layout's page header (2.5): the markup and class names the pages' templates and styles rely on.
 describe('jc-page-header', () => {
   it('Renders_TheTitleAsTheH1_TheSubtitle_AndTheProjectedActions_AfterTheSpacer', async () => {
     const el = await render();

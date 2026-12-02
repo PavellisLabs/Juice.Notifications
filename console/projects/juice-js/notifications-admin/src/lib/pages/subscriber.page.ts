@@ -12,7 +12,7 @@ import { Check, FormErrors, FormErrorsComponent, KEY_PATTERN, NaFieldError, Pend
 import { LOCAL_SOURCE, personName } from '../shared/people';
 import { apiResource } from '../shared/resource';
 import { TenantLinkPipe, problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /** A local user's fields, as the form holds them (empty for none). */
 function blankLocal() {

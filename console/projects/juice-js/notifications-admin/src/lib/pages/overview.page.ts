@@ -8,7 +8,7 @@ import { interval } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /**
  * A tenant's home (phase-4c-plan p4c-d6): deliveries of the last 24 hours by channel and status, the integrations that failed, the open

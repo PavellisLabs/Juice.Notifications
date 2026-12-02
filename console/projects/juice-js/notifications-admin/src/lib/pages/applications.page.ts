@@ -10,7 +10,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, validateAll } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 
 /** What an application's name, client id and broker user must be (the API's rules, said on their fields before anything is sent). */
 export function applicationIssues(d: { name: string; clientId: string; brokerUser: string }): FieldIssue[] {

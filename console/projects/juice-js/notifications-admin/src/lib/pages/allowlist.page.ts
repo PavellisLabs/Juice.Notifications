@@ -10,7 +10,7 @@ import { AllowlistEntry } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { problemText } from '../shared/ui';
-import { PageHeader } from '../shared/page-header';
+import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
 /** A value as a message quotes it: short, so a long paste doesn't fill the form (the template escapes it). */
