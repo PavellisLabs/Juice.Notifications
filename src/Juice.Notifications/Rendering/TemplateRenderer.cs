@@ -60,13 +60,22 @@ namespace Juice.Notifications.Rendering
         /// </summary>
         private static readonly Lazy<Task> WarmUp = new(WarmAsync);
 
+        /// <summary>
+        /// The warm-up template: common builtins, and the ordinal text functions with a culture comparison mode (their first use parses the mode
+        /// and binds Scriban's dynamic function, which a first delivery would otherwise pay for inside its budget).
+        /// </summary>
+        internal const string WarmUpBody = """{{ for x in [1, 2] }}{{ x | string.upcase }}{{ math.round 1.5 }}{{ html.escape data.a }}{{ array.size labels }}{{ end }}"""
+            + """{{ data.a | string.index_of 'B' 0 null 'CurrentCultureIgnoreCase' }}{{ data.a | string.index_of 'b' 1 }}{{ data.a | string.starts_with '<' }}"""
+            + """{{ data.a | string.ends_with '>' }}{{ data.a | string.equals_ignore_case '<B>' }}""";
+
+        internal static RenderModel WarmUpModel() => new("t", 1, "t", NotificationPriority.Normal, JsonElement.Parse("""{ "a": "<b>" }"""),
+            new Dictionary<string, string>(), new Dictionary<string, string>());
+
         private static async Task WarmAsync()
         {
             try
             {
-                await RenderCoreAsync("""{{ for x in [1, 2] }}{{ x | string.upcase }}{{ math.round 1.5 }}{{ html.escape data.a }}{{ array.size labels }}{{ end }}""",
-                    new RenderModel("t", 1, "t", NotificationPriority.Normal, JsonElement.Parse("""{ "a": "<b>" }"""), new Dictionary<string, string>(),
-                        new Dictionary<string, string>()), TimeSpan.FromSeconds(30), CancellationToken.None);
+                await RenderCoreAsync(WarmUpBody, WarmUpModel(), TimeSpan.FromSeconds(30), CancellationToken.None);
             }
             catch (RenderException)
             {
