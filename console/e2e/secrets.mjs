@@ -36,7 +36,7 @@ try {
     // walk opens the overview again).
     await page.getByTestId('overview-tiles').waitFor({ timeout: 15000 }).catch(() => {});
     await page.waitForLoadState('networkidle').catch(() => {});
-    const collected = collectAnswers(page);
+    const collected = collectAnswers(page, user);
     let leaked = [];
     const routes = [...tenantPages(testTenant, ids).map(p => p.route), ...extra];
     for (const route of routes) {
@@ -56,11 +56,11 @@ try {
     }
     check(leaked.length === 0, `${user}: no secret on any of ${routes.length} pages (${leaked.join('; ') || 'none'})`, problems);
     // Every body read before searching, and none from the API left unread.
-    const { answers, unread } = await collected.read();
+    const { answers, unread, replays } = await collected.read();
     const api = answers.filter(a => a.url.includes('/api/'));
     const inAnswers = answers.flatMap(a => found(a.text ?? '').map(s => `${a.url.replace(base, '')}: ${s.slice(0, 3)}…`));
     check(api.length > routes.length && unread.length === 0 && inAnswers.length === 0,
-      `${user}: no secret in any of ${answers.length} answers (${api.length} from the API, ${answers.filter(a => a.pushed).length} pushed by the hubs) (${inAnswers.join('; ') || 'none'}; unread ${unread.map(a => a.url).join(', ') || 'none'})`, problems);
+      `${user}: no secret in any of ${answers.length} answers (${api.length} from the API, ${answers.filter(a => a.pushed).length} pushed by the hubs) (${inAnswers.join('; ') || 'none'}; unread ${unread.map(a => `${a.method} ${a.url} (${a.error})`).join(', ') || 'none'}; ${answers.filter(a => a.replayed).length} read again as ${user}, ${replays} replays)`, problems);
     await close(page);
   }
 } finally {

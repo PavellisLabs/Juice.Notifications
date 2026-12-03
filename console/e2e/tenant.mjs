@@ -65,7 +65,7 @@ try {
   await shot(tess, 'tenant-other');
 
   // Her own tenant's lists: every answer read, none names cara's rows.
-  const collected = collectAnswers(tess);
+  const collected = collectAnswers(tess, 'tess');
   for (const { route } of tenantPages(testTenant, {}).filter(p => !p.route.includes('undefined'))) {
     await tess.goto(`${base}${route}`);
     await tess.waitForLoadState('networkidle').catch(() => {});
@@ -79,7 +79,7 @@ try {
   const api = answers.filter(a => a.url.includes('/api/'));
   const seen = api.flatMap(a => leaks(a.text ?? ''));
   check(api.length > 20 && unread.length === 0 && seen.length === 0,
-    `none of the ${api.length} answers she read names cara's rows (${seen.join(', ') || 'none'}; unread ${unread.map(a => a.url).join(', ') || 'none'})`, problems);
+    `none of the ${api.length} answers she read names cara's rows (${seen.join(', ') || 'none'}; unread ${unread.map(a => `${a.method} ${a.url} (${a.error})`).join(', ') || 'none'}; ${answers.filter(a => a.replayed).length} read again as tess)`, problems);
   await close(tess);
 } finally {
   await browser.close();
