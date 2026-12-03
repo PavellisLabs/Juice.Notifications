@@ -1,6 +1,6 @@
 // M36 (phase-4c-plan): an admin signs in and lands in a tenant. tess (tenant admin of the tests' tenant) sees only it, by name, with no
 // switcher; paul (platform admin) lands in a tenant and, with more than one, switches tenants on the same page. Both have the bell.
-import { launch, signIn, close, check, shot, finish, base, testTenant, adminApi } from './lib.mjs';
+import { launch, signIn, close, check, shot, finish, base, testTenant, adminApi, optionsClosed } from './lib.mjs';
 
 // A second tenant for paul to switch to: cara's (…b2), linked to the stack's sample application (idempotent).
 const otherTenant = '0193f0aa-0000-7000-8000-0000000000b2';
@@ -45,7 +45,7 @@ try {
     }
     await paul.waitForURL(u => u.toString() !== from, { timeout: 10000 }).catch(() => {});
     check(paul.url() !== from && /\/tenants\/[0-9a-f-]{36}$/.test(paul.url()), `paul switches tenant (${paul.url()})`, problems);
-    await paul.locator('.cdk-overlay-pane').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+    await optionsClosed(paul);
   } else {
     console.log('note paul administers one tenant here: no switcher to try');
   }

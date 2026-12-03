@@ -107,6 +107,43 @@ export function check(ok, message, problems) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
 }
 
+/**
+ * The one place the journeys name the UI shell's own elements (Angular Material today, the layout's own components after the move to
+ * layout 3). Journeys use roles, labels and test ids; where a measurement needs the shell's structure (a form field's box, a checkbox's
+ * control, the content area that scrolls, the menu's entries) they take it from here, so a change of shell edits this object and the
+ * helpers below, nothing else. Plain strings, so they pass into `page.evaluate` as an argument.
+ */
+export const shell = {
+  field: 'mat-form-field',
+  fieldLabel: 'mat-form-field label',
+  fieldLabelText: 'mat-label',
+  /** The field's filled box (what rows of fields line up on). */
+  fieldFill: '.mdc-text-field',
+  /** The field's input area: the input, the select, or the area itself. */
+  fieldInput: '.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix',
+  /** An error the shell draws inside a field. */
+  fieldError: 'mat-error',
+  checkbox: 'mat-checkbox',
+  checkboxControl: '.mdc-checkbox__background',
+  checkboxLabel: '.mdc-label',
+  /** The layout's content area, which scrolls sideways when a table is wider than the screen. */
+  content: 'mat-sidenav-content',
+  menu: 'mat-sidenav',
+  menuEntry: 'mat-sidenav mat-list-item',
+};
+
+/** The layout's menu (its container), as a locator. */
+export const menuOf = page => page.locator(shell.menu);
+
+/** How many entries the menu lists now. */
+export const menuEntryCount = page => page.locator(shell.menuEntry).count();
+
+/** Waits (up to `timeout` ms) for the menu's first entry; resolves quietly when none shows. */
+export const firstMenuEntry = (page, timeout = 15000) => page.locator(shell.menuEntry).first().waitFor({ timeout }).catch(() => {});
+
+/** Waits for an open select's option list to close (it detaches). */
+export const optionsClosed = (page, timeout = 5000) => page.getByRole('listbox').waitFor({ state: 'detached', timeout }).catch(() => {});
+
 /** A screenshot under e2e/shots. */
 export async function shot(page, name) {
   await page.screenshot({ path: `${shots}${name}.png`, fullPage: true });

@@ -83,10 +83,22 @@ export async function submitForm(f: ComponentFixture<unknown>, id: string): Prom
   await settle(f);
 }
 
-/** Every field error the form shows: its text and pointer, and whether it sits inside its own `mat-form-field`. */
+/** The one place these specs name the UI shell's elements (Angular Material today); the specs themselves go through the helpers below. */
+const shell = { field: 'mat-form-field', fieldLabel: 'mat-label', fieldError: 'mat-error' };
+
+/** The form field an element sits in (its control, label or error), or null. */
+export const fieldOf = (el: Element | null): HTMLElement | null => el?.closest<HTMLElement>(shell.field) ?? null;
+
+/** The label text element of a form field. */
+export const labelOf = (field: HTMLElement): HTMLElement | null => field.querySelector<HTMLElement>(shell.fieldLabel);
+
+/** How many errors the shell itself draws under fields. */
+export const shellErrorCount = (f: ComponentFixture<unknown>) => root(f).querySelectorAll(shell.fieldError).length;
+
+/** Every field error the form shows: its text and pointer, whether it sits inside its own form field, and whether the shell drew it as a field error (`slot`). */
 export function fieldErrors(f: ComponentFixture<unknown>) {
   return [...root(f).querySelectorAll<HTMLElement>('[data-testid="field-error"]')].map(e => ({
-    text: (e.textContent ?? '').trim(), pointer: e.getAttribute('data-pointer') ?? '', inField: !!e.closest('mat-form-field'), tag: e.tagName.toLowerCase(),
+    text: (e.textContent ?? '').trim(), pointer: e.getAttribute('data-pointer') ?? '', inField: !!fieldOf(e), slot: e.matches(shell.fieldError),
   }));
 }
 

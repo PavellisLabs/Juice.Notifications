@@ -12,7 +12,7 @@ describe('settings form', () => {
     expect(putSettings).not.toHaveBeenCalled();
     const errors = fieldErrors(f);
     expect(errors.map(e => e.pointer)).toEqual(['/stormThreshold', '/requestRetentionDays']);
-    expect(errors.every(e => e.inField && e.tag === 'mat-error')).toBe(true);
+    expect(errors.every(e => e.inField && e.slot)).toBe(true);
     expect(errors[0].text).toBe('Storm threshold: a whole number of notifications a minute, 0 (never storms) to 100000; empty for the default.');
     expect(errors[1].text).toBe('Requests and deliveries: whole days, 1 to 3650; empty for the default.');
     expect(formError(f)?.textContent).toContain('Fix the 2 marked fields.');
