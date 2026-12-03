@@ -19,6 +19,18 @@ namespace Juice.Notifications.Tests
         /// <summary>For a test about the budget: the caller says how long.</summary>
         private static Task<string> Render(string body, RenderModel model, TimeSpan budget, CancellationToken ct) => TemplateRenderer.RenderAsync(body, model, budget, ct);
 
+        /// <summary>The warm-up renders (a warm-up that fails warms nothing) and covers the text functions with a culture comparison mode.</summary>
+        [Fact]
+        public async Task The_warm_up_template_renders_and_covers_the_text_functions()
+        {
+            Assert.Contains("string.index_of 'B' 0 null 'CurrentCultureIgnoreCase'", TemplateRenderer.WarmUpBody);
+            Assert.Contains("string.equals_ignore_case", TemplateRenderer.WarmUpBody);
+            Assert.Null(TemplateRenderer.Check(TemplateRenderer.WarmUpBody));
+            // index_of 'B' ignoring case in "<b>" is 1, index_of 'b' from 1 is 1, then starts_with, ends_with and equals_ignore_case are true.
+            var output = await Render(TemplateRenderer.WarmUpBody, TemplateRenderer.WarmUpModel(), Ct);
+            Assert.EndsWith("11truetruetrue", output);
+        }
+
         private static RenderModel Model(string data ="""{ "subject": "Disk full", "host": "db-1", "items": [ 1, 2, 3 ], "nested": { "a": "b" } }""")
             => new("observability.alert.firing", 3, "Alert firing", NotificationPriority.High, JsonElement.Parse(data),
                 new Dictionary<string, string> { ["env"] = "prod" }, new Dictionary<string, string> { ["self"] = "https://example.com/a" });
