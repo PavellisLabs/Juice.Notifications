@@ -296,7 +296,28 @@ export async function seedTenant(tenant, run, hook) {
   const at = path => `/api/v1/tenants/${tenant}/${path}`;
   await adminApi('POST', '/api/v1/applications', { key: 'sample', name: 'Sample', clientId: 'sample-producer' }, { allow: [409] });
   await adminApi('PUT', `/api/v1/applications/sample/tenants/${tenant}`);
+  // What the tenant's allowlist held for the receiver's address before (the PUT replaces that entry's ports): unseed puts it back.
+  const before = (await adminApi('GET', at('allowlist'))).find(a => a.destination === hook.address);
+  const allowlist = { destination: hook.address, ports: before ? [...before.ports] : null };
   await adminApi('PUT', at('allowlist'), { destination: hook.address, ports: [hook.port] });
+  try {
+    return await seedRows(tenant, run, hook, allowlist);
+  } catch (e) {
+    // The rows didn't all get made: the allowlist, at least, is not left changed over the original failure.
+    await restoreAllowlist(tenant, allowlist).catch(() => {});
+    throw e;
+  }
+}
+
+/** The allowlist entry as {@link seedTenant} found it: its ports put back, or the entry removed when there was none. */
+async function restoreAllowlist(tenant, { destination, ports }) {
+  const path = `/api/v1/tenants/${tenant}/allowlist`;
+  if (ports) await adminApi('PUT', path, { destination, ports });
+  else await adminApi('DELETE', `${path}?destination=${encodeURIComponent(destination)}`, undefined, { allow: [404] });
+}
+
+async function seedRows(tenant, run, hook, allowlist) {
+  const at = path => `/api/v1/tenants/${tenant}/${path}`;
   const integration = `e2e-seed-${run}`;
   await adminApi('PUT', at(`integrations/${integration}`), { channel: 'webhook', kind: 'webhook', secretRef: 'env:NOTIFICATIONS_SECRET_TEST_HOOK' });
   await adminApi('PUT', at(`integrations/${integration}/targets/${integration}`), { address: hook.url });
@@ -309,7 +330,7 @@ export async function seedTenant(tenant, run, hook) {
     { type, idempotencyKey: `seed-${run}`, correlationKey: correlation, data: { run } })).id;
   const deliveries = await until(async () => (await adminApi('GET', at(`notifications/${notification}`))).deliveries, ds => ds.length > 0, 30);
   const user = await adminApi('PUT', at(`local-users/e2e-seed-${run}`), { name: `Seed ${run}` });
-  return { delivery: deliveries[0]?.id, notification, correlation, integration, type, subscriber: user.id };
+  return { delivery: deliveries[0]?.id, notification, correlation, integration, type, subscriber: user.id, allowlist };
 }
 
 /**
@@ -365,10 +386,18 @@ export function collectAnswers(page, user, replay = async (u, method, path, body
   };
 }
 
-/** The rows {@link seedTenant} made stop sending: its route removed and its integration disabled (one that has sent can't be deleted). */
+/**
+ * The rows {@link seedTenant} made stop sending: its route removed and its integration disabled (one that has sent can't be deleted), and the
+ * allowlist entry back as it was found (its ports as they were, or the entry removed when there was none; repeated runs would otherwise
+ * pile up entries). Each step runs even if another failed; the first failure is thrown at the end.
+ */
 export async function unseed(tenant, ids) {
   const at = path => `/api/v1/tenants/${tenant}/${path}`;
-  await adminApi('DELETE', at(`routes/${ids.integration}`), undefined, { allow: [404] });
-  await adminApi('PUT', at(`integrations/${ids.integration}`), { channel: 'webhook', kind: 'webhook', secretRef: 'env:NOTIFICATIONS_SECRET_TEST_HOOK',
-    enabled: false });
+  const errors = [];
+  const attemptStep = async step => { try { await step(); } catch (e) { errors.push(e); } };
+  await attemptStep(() => adminApi('DELETE', at(`routes/${ids.integration}`), undefined, { allow: [404] }));
+  await attemptStep(() => adminApi('PUT', at(`integrations/${ids.integration}`), { channel: 'webhook', kind: 'webhook', secretRef: 'env:NOTIFICATIONS_SECRET_TEST_HOOK',
+    enabled: false }));
+  if (ids.allowlist) await attemptStep(() => restoreAllowlist(tenant, ids.allowlist));
+  if (errors.length) throw errors[0];
 }
