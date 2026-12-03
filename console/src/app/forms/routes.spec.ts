@@ -1,6 +1,6 @@
 import { of, throwError } from 'rxjs';
 import { RoutesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/routes.page';
-import { byId, click, fieldErrors, formError, inner, refused, render, settle, submitForm, type } from './harness';
+import { byId, click, fieldErrors, fieldOf, labelOf, formError, inner, refused, render, settle, submitForm, type } from './harness';
 
 const now = '2026-11-28T00:00:00Z';
 const integration = { key: 'hooks', channel: 'webhook', kind: 'webhook', settings: {}, secretRef: null, priority: 0, enabled: true, managedBy: 'api', updatedAt: now,
@@ -25,7 +25,7 @@ describe('route form', () => {
     expect(putRoute).not.toHaveBeenCalled();
     const errors = fieldErrors(f);
     expect(errors.map(e => e.pointer).sort()).toEqual(['/digestSeconds', '/key', '/match/labels//1', '/targets']);
-    expect(errors.every(e => e.inField && e.tag === 'mat-error')).toBe(true);
+    expect(errors.every(e => e.inField && e.slot)).toBe(true);
     // The digest window's own message says what and how much.
     expect(errors.find(e => e.pointer === '/digestSeconds')!.text).toBe('Digest window: a whole number of seconds, 0 to 3600.');
     expect(formError(f)?.textContent).toContain('Fix the 4 marked fields.');
@@ -33,7 +33,7 @@ describe('route form', () => {
 
   it('RouteForm_DigestWindow_LabelIsNotClipped_NoUnitSqueezedIntoIt', async () => {
     const { f } = await open();
-    const label = byId(f, 'route-digest').closest('mat-form-field')!.querySelector('mat-label')!;
+    const label = labelOf(fieldOf(byId(f, 'route-digest'))!)!;
     expect(label.textContent!.trim()).toBe('Digest window');
   });
 
@@ -46,7 +46,7 @@ describe('route form', () => {
     await submitForm(f, 'route-form');
     expect(put).toHaveBeenCalledTimes(1);
     const errors = fieldErrors(f);
-    expect(errors.find(e => e.pointer === '/match/type')).toMatchObject({ inField: true, tag: 'mat-error' });
+    expect(errors.find(e => e.pointer === '/match/type')).toMatchObject({ inField: true, slot: true });
     expect(errors.find(e => e.pointer === '/other')).toMatchObject({ inField: false });
     expect(errors.find(e => e.pointer === '/other')!.text).toContain('/other');
   });
@@ -120,7 +120,7 @@ describe('route form', () => {
     const errors = fieldErrors(f);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatchObject({ pointer: '/match/labels/env', text: 'Not a matcher.', inField: true });
-    expect(byId(f, 'match-label-name').closest('mat-form-field')!.contains((f.nativeElement as HTMLElement).querySelector('[data-testid="field-error"]'))).toBe(true);
+    expect(fieldOf(byId(f, 'match-label-name'))!.contains((f.nativeElement as HTMLElement).querySelector('[data-testid="field-error"]'))).toBe(true);
     expect(formError(f)!.textContent!.trim()).toBe('Fix the 1 marked field.');
   });
 

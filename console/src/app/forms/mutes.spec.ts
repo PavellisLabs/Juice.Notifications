@@ -29,7 +29,7 @@ describe('mutes form', () => {
     expect(addMute).not.toHaveBeenCalled();
     const errors = fieldErrors(f);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({ pointer: '/match', text: 'Name a type or a label, or choose Mute everything.', inField: true, tag: 'mat-error' });
+    expect(errors[0]).toMatchObject({ pointer: '/match', text: 'Name a type or a label, or choose Mute everything.', inField: true, slot: true });
     expect(formError(f)?.textContent).toContain('Fix the 1 marked field.');
   });
 

@@ -1,11 +1,11 @@
 // M55 slice B: the admin forms' layout, in a browser. For the integration, route, mute, allowlist and settings forms, at 1440, 1024 and 390 px,
 // light and dark (30 shots, e2e/shots/forms-<form>-<width>-<theme>.png): the form is opened, filled with long values (300 characters, a 40-entry
 // ports list) that every rule refuses, submitted, and measured:
-//   - each field error lies inside its own mat-form-field, and the summary is the same size as the errors;
+//   - each field error lies inside its own form field, and the summary is the same size as the errors;
 //   - no two fields overlap, nor a field and a button; the form and the page don't scroll sideways; no label is clipped;
 //   - the first row's fields keep their top edge between pristine and errored;
 //   - error text is at least 4.5:1 against its card, from the resolved colours.
-// And the failure path: with the API unreachable, a form shows one sentence and no empty mat-error.
+// And the failure path: with the API unreachable, a form shows one sentence and no empty field error.
 //
 //   BASE=http://localhost:4300 node e2e/forms-layout.mjs        (ng serve of this console, the local stack up)
 //
@@ -21,7 +21,7 @@ try {
 } catch (e) {
   skip(`the local stack's deploy/local/.env can't be read (${e.code ?? e.message})`);
 }
-const { launch, signIn, close, check, shot, finish, base, keycloak, testTenant } = lib;
+const { launch, signIn, close, check, shot, finish, base, keycloak, testTenant, shell } = lib;
 const reachable = async url => { try { return (await fetch(url, { signal: AbortSignal.timeout(4000) })).status < 500; } catch { return false; } };
 if (!await reachable(`${keycloak}/realms/juice`) || !await reachable(base)) skip(`the local stack or the Console at ${base} isn't up`);
 
@@ -77,11 +77,11 @@ const forms = {
 };
 
 /** Measured in the page: boxes, clipping, overlap, sizes and contrast of one form (a function body, run with the form's test id). */
-const measure = formId => {
+const measure = ({ formId, shell }) => {
   const form = document.querySelector(`[data-testid="${formId}"]`);
   const box = el => { const r = el.getBoundingClientRect(); return { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY }; };
   const visible = el => el.getClientRects().length > 0;
-  const fields = [...form.querySelectorAll('mat-form-field')].filter(visible);
+  const fields = [...form.querySelectorAll(shell.field)].filter(visible);
   const buttons = [...form.querySelectorAll('button')].filter(visible);
   const overlaps = (a, b) => a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1;
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -111,17 +111,17 @@ const measure = formId => {
   }
   const firstGrid = form.querySelector('.na-form-grid');
   return {
-    tops: [...(firstGrid?.querySelectorAll('mat-form-field') ?? [])].filter(visible).map(f => Math.round(box(f).t)),
-    outside: errors.filter(e => e.tagName === 'MAT-ERROR' && !(() => { const f = e.closest('mat-form-field'); if (!f) return false; const a = box(e), b = box(f);
+    tops: [...(firstGrid?.querySelectorAll(shell.field) ?? [])].filter(visible).map(f => Math.round(box(f).t)),
+    outside: errors.filter(e => e.matches(shell.fieldError) && !(() => { const f = e.closest(shell.field); if (!f) return false; const a = box(e), b = box(f);
       return a.l >= b.l - 1 && a.r <= b.r + 1 && a.t >= b.t - 1 && a.b <= b.b + 1; })()).map(e => e.textContent.trim().slice(0, 60)),
     errorCount: errors.length,
-    matErrors: form.querySelectorAll('mat-error').length,
-    emptyMatErrors: [...form.querySelectorAll('mat-error')].filter(e => !e.textContent.trim()).length,
+    matErrors: form.querySelectorAll(shell.fieldError).length,
+    emptyMatErrors: [...form.querySelectorAll(shell.fieldError)].filter(e => !e.textContent.trim()).length,
     overlaps: pairs,
     formOverflow: form.scrollWidth > form.clientWidth + 1,
     // The page is the document and the layout's content area (the area is what scrolls sideways when a table is wider than the screen).
-    pageOverflow: [document.documentElement, ...document.querySelectorAll('mat-sidenav-content')].some(el => el.scrollWidth > el.clientWidth + 1),
-    clippedLabels: [...form.querySelectorAll('mat-form-field label')].filter(l => visible(l) && l.scrollWidth > l.clientWidth + 1).map(l => l.textContent.trim()),
+    pageOverflow: [document.documentElement, ...document.querySelectorAll(shell.content)].some(el => el.scrollWidth > el.clientWidth + 1),
+    clippedLabels: [...form.querySelectorAll(shell.fieldLabel)].filter(l => visible(l) && l.scrollWidth > l.clientWidth + 1).map(l => l.textContent.trim()),
     minContrast: errors.length ? Math.min(...errors.map(contrast)) : null,
     summaryFont: summary ? getComputedStyle(summary).fontSize : null,
     errorFonts: [...new Set(errors.map(e => getComputedStyle(e).fontSize))],
@@ -175,14 +175,14 @@ try {
       for (const theme of THEMES) {
         const at = `${name} at ${width}px, ${theme}`;
         await openForm(name, width, theme);
-        const pristine = await page.evaluate(measure, f.form);
+        const pristine = await page.evaluate(measure, { formId: f.form, shell });
         check(pristine.errorCount === 0 && pristine.matErrors === 0, `${at}: no error before a submit`, problems);
         await f.fill(page);
         // Enter in a field, as a keyboard user submits (the Save button may sit below the fold at 390 px).
         await page.getByTestId(f.form).evaluate(form => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
         await page.getByTestId('form-error').first().waitFor({ timeout: 10000 }).catch(() => {});
         await page.waitForTimeout(400);
-        const m = await page.evaluate(measure, f.form);
+        const m = await page.evaluate(measure, { formId: f.form, shell });
 
         check(m.errorCount > 1, `${at}: shows every error at once (${m.errorCount})`, problems);
         check(m.outside.length === 0, `${at}: every field error lies inside its field${m.outside.length ? ` (outside: ${m.outside.join(' | ')})` : ''}`, problems);
@@ -217,11 +217,11 @@ try {
     allowlist: { path: 'allowlist', open: 'allow-new', form: 'allow-form' },
     settings: { path: 'settings', open: null, form: 'settings-form' },
   };
-  const rowOffsets = ({ withErrors, formId }) => {
+  const rowOffsets = ({ withErrors, formId, shell }) => {
     const form = document.querySelector(`[data-testid="${formId}"]`);
     const visible = el => el.getClientRects().length > 0;
-    const boxes = [...form.querySelectorAll('mat-checkbox')].filter(visible);
-    const fields = [...form.querySelectorAll('mat-form-field')].filter(visible);
+    const boxes = [...form.querySelectorAll(shell.checkbox)].filter(visible);
+    const fields = [...form.querySelectorAll(shell.field)].filter(visible);
     if (withErrors) {
       for (const f of fields) {
         if (f.querySelector(':scope > .probe-error')) continue;
@@ -234,12 +234,12 @@ try {
     }
     const out = [];
     for (const cb of boxes) {
-      const control = cb.querySelector('.mdc-checkbox__background') ?? cb.querySelector('input');
+      const control = cb.querySelector(shell.checkboxControl) ?? cb.querySelector('input');
       const c = control.getBoundingClientRect();
       const cell = cb.parentElement;
       for (const f of fields) {
         if (f.parentElement !== cell) continue; // a field in the same grid or flex container as the checkbox
-        const input = f.querySelector('.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix') ?? f;
+        const input = f.querySelector(shell.fieldInput) ?? f;
         const r = input.getBoundingClientRect();
         // The same row: the field's input and the checkbox's touch target share some height.
         const t = cb.getBoundingClientRect();
@@ -251,10 +251,10 @@ try {
   };
   // Every field box in a row starts at the same top: the fill containers (not the hints or errors under them) of the fields that share a
   // row (the same parent, overlapping vertically) are within 2 px of each other. Run with the probe errors in place, after rowOffsets added them.
-  const rowSpread = ({ formId }) => {
+  const rowSpread = ({ formId, shell }) => {
     const form = document.querySelector(`[data-testid="${formId}"]`);
-    const fills = [...form.querySelectorAll('mat-form-field')].filter(f => f.getClientRects().length > 0)
-      .map(f => ({ f, parent: f.parentElement, r: (f.querySelector('.mdc-text-field') ?? f).getBoundingClientRect(), label: f.querySelector('mat-label')?.textContent.trim() }))
+    const fills = [...form.querySelectorAll(shell.field)].filter(f => f.getClientRects().length > 0)
+      .map(f => ({ f, parent: f.parentElement, r: (f.querySelector(shell.fieldFill) ?? f).getBoundingClientRect(), label: f.querySelector(shell.fieldLabelText)?.textContent.trim() }))
       .sort((a, b) => a.r.top - b.r.top);
     const rows = [];
     for (const x of fills) {
@@ -273,24 +273,24 @@ try {
       for (const theme of THEMES) {
         await openForm(name, width, theme, alignForms);
         // A checkbox's label (its first line, when it wraps) sits level with the box.
-        const labels = await page.evaluate(id => [...document.querySelector(`[data-testid="${id}"]`).querySelectorAll('mat-checkbox')]
+        const labels = await page.evaluate(({ id, shell }) => [...document.querySelector(`[data-testid="${id}"]`).querySelectorAll(shell.checkbox)]
           .filter(cb => cb.getClientRects().length > 0).map(cb => {
-            const box = cb.querySelector('.mdc-checkbox__background').getBoundingClientRect();
-            const walker = document.createTreeWalker(cb.querySelector('.mdc-label'), NodeFilter.SHOW_TEXT);
+            const box = cb.querySelector(shell.checkboxControl).getBoundingClientRect();
+            const walker = document.createTreeWalker(cb.querySelector(shell.checkboxLabel), NodeFilter.SHOW_TEXT);
             let text;
             while ((text = walker.nextNode()) && !text.textContent.trim()) { /* skip whitespace */ }
             const range = document.createRange();
             range.selectNodeContents(text);
             const line = [...range.getClientRects()].find(r => r.width > 0);
             return { text: cb.textContent.trim().slice(0, 30), delta: Math.round((line.top + line.height / 2 - (box.top + box.height / 2)) * 10) / 10 };
-          }), f.form);
+          }), { id: f.form, shell });
         const off = labels.filter(l => Math.abs(l.delta) > 2);
         check(off.length === 0, `${name} at ${width}px, ${theme}: ${labels.length} checkbox label(s) level with their box${off.length ? ` (off: ${off.map(l => `${l.text} ${l.delta}px`).join(', ')})` : ''}`, problems);
         for (const withErrors of [false, true]) {
-          const rows = await page.evaluate(rowOffsets, { withErrors, formId: f.form });
+          const rows = await page.evaluate(rowOffsets, { withErrors, formId: f.form, shell });
           const bad = rows.filter(r => Math.abs(r.delta) > 2);
           pairs += rows.length;
-          const spreads = await page.evaluate(rowSpread, { formId: f.form });
+          const spreads = await page.evaluate(rowSpread, { formId: f.form, shell });
           const ragged = spreads.filter(s => s.spread > 2);
           rowsChecked += spreads.length;
           check(ragged.length === 0, `${name} at ${width}px, ${theme}${withErrors ? ', with errors' : ''}: ${spreads.length} row(s) of fields start at one top${ragged.length ? ` (ragged: ${ragged.map(s => `${s.tops}`).join(' | ')})` : ''}`, problems);
@@ -302,7 +302,7 @@ try {
   check(pairs > 0, `a checkbox shared a row with a field (${pairs} pairs)`, problems);
   check(rowsChecked > 0, `fields shared a row (${rowsChecked} rows)`, problems);
 
-  // The failure path: the API unreachable gives the form one sentence and no empty mat-error.
+  // The failure path: the API unreachable gives the form one sentence and no empty field error.
   await page.setViewportSize({ width: 1024, height: 900 });
   for (const theme of THEMES) {
     await openForm('allowlist', 1024, theme);
@@ -311,10 +311,10 @@ try {
     await page.route(/\/api\/v1\/tenants\/[^/]+\/allowlist/, route => (route.request().method() === 'PUT' ? route.abort('connectionrefused') : route.continue()));
     await page.getByTestId('allow-save').click();
     await page.getByTestId('form-error').waitFor({ timeout: 10000 }).catch(() => {});
-    const down = await page.evaluate(measure, 'allow-form');
+    const down = await page.evaluate(measure, { formId: 'allow-form', shell });
     await page.unroute(/\/api\/v1\/tenants\/[^/]+\/allowlist/);
     check(down.summaryText?.includes("couldn't be reached") && down.errorCount === 0 && down.matErrors === 0 && down.emptyMatErrors === 0,
-      `API down (${theme}): one sentence (${down.summaryText}), no field error, no empty mat-error`, problems);
+      `API down (${theme}): one sentence (${down.summaryText}), no field error, no empty field error`, problems);
   }
   await close(page);
 } finally {

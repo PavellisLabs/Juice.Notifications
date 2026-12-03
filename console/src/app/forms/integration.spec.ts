@@ -1,6 +1,6 @@
 import { of, throwError } from 'rxjs';
 import { IntegrationForm } from '../../../projects/juice-js/notifications-admin/src/lib/pages/integration-form';
-import { byId, fieldErrors, formError, inner, refused, render, settle, submitForm, type } from './harness';
+import { byId, fieldErrors, formError, inner, refused, render, settle, shellErrorCount, submitForm, type } from './harness';
 
 const providers = [{ channel: 'webhook', kind: 'webhook', signs: true, registersCallbacks: false }];
 const integration = { key: 'hooks', channel: 'webhook', kind: 'webhook', settings: { a: 1 }, secretRef: 'env:HOOK', priority: 1, enabled: true, managedBy: 'api',
@@ -21,7 +21,7 @@ describe('integration form', () => {
     expect(putIntegration).not.toHaveBeenCalled();
     const errors = fieldErrors(f);
     expect(errors.map(e => e.pointer).sort()).toEqual(['/channel', '/key', '/kind', '/priority', '/settings']);
-    expect(errors.every(e => e.inField && e.tag === 'mat-error')).toBe(true);
+    expect(errors.every(e => e.inField && e.slot)).toBe(true);
     expect(errors.find(e => e.pointer === '/settings')!.text).toMatch(/^Settings: not JSON/);
     expect(errors.find(e => e.pointer === '/priority')!.text).toContain('Priority');
     // Each control says so: invalid, and described by its error.
@@ -81,7 +81,7 @@ describe('integration form', () => {
       await submitForm(f, 'integration-form');
       expect(put).toHaveBeenCalledTimes(1);
       expect(fieldErrors(f)).toHaveLength(0);
-      expect((f.nativeElement as HTMLElement).querySelectorAll('mat-error')).toHaveLength(0);
+      expect(shellErrorCount(f)).toBe(0);
       expect(formError(f)?.textContent).toMatch(failure.status === 0 ? /couldn't be reached/ : /store is down/);
     }
   });

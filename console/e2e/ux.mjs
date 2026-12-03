@@ -4,7 +4,7 @@
 //
 //   BASE=http://localhost:4300 node e2e/ux.mjs        (ng serve of this console, the local stack up)
 import { readFileSync } from 'node:fs';
-import { launch, signIn, close, check, shot, finish, testTenant, base, env } from './lib.mjs';
+import { launch, signIn, close, check, shot, finish, testTenant, base, env, shell, menuOf, menuEntryCount, firstMenuEntry } from './lib.mjs';
 
 const problems = [];
 
@@ -22,22 +22,22 @@ const browser = await launch();
 const TABLE_PAGES = ['deliveries', 'notifications', 'integrations', 'correlations', 'routes', 'mutes', 'storms', 'types', 'subscribers', 'allowlist'];
 
 /** The page's own sideways scroll: the document, and the layout's content area (what scrolls when a table is wider than the screen). */
-const overflow = page => page.evaluate(() => ({
+const overflow = page => page.evaluate(contentSel => ({
   document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  content: Math.max(0, ...[...document.querySelectorAll('mat-sidenav-content')].map(el => el.scrollWidth - el.clientWidth)),
+  content: Math.max(0, ...[...document.querySelectorAll(contentSel)].map(el => el.scrollWidth - el.clientWidth)),
   // The table stays a table, in a box of its own that scrolls.
   tables: [...document.querySelectorAll('table.na-table')].map(t => ({ own: t.parentElement.classList.contains('na-table-scroll') && getComputedStyle(t.parentElement).overflowX === 'auto' && getComputedStyle(t).display === 'table',
     scrolls: t.parentElement.scrollWidth > t.parentElement.clientWidth + 1 })),
-}));
+}), shell.content);
 
 // The menu: tess (a tenant admin) has the entries, ann (no admin role) has none.
 {
   const tess = await signIn(browser, 'tess', problems, { path: `/tenants/${testTenant}` });
   await tess.getByTestId('tenant-bar').waitFor({ timeout: 15000 });
-  await tess.locator('mat-sidenav mat-list-item').first().waitFor({ timeout: 15000 }).catch(() => {});
-  const entries = await tess.locator('mat-sidenav mat-list-item').count();
+  await firstMenuEntry(tess);
+  const entries = await menuEntryCount(tess);
   check(entries >= 7, `tess's menu has the notifications entries (${entries})`, problems);
-  const groups = await tess.locator('mat-sidenav').innerText();
+  const groups = await menuOf(tess).innerText();
   check(['Delivery', 'Content', 'People'].every(g => groups.includes(g)), "tess's menu has the Delivery, Content and People groups", problems);
   const named = await tess.getByTestId('tenant-name').textContent();
   check(named?.trim() === 'Local tenant', `a named tenant is shown by its name (${named?.trim()})`, problems);
@@ -48,7 +48,7 @@ const overflow = page => page.evaluate(() => ({
   const ann = await signIn(browser, 'ann', problems, { path: '/' });
   await ann.waitForURL(/\/no-access/, { timeout: 15000 }).catch(() => {});
   await ann.waitForTimeout(2500);
-  const hidden = await ann.locator('mat-sidenav mat-list-item').count();
+  const hidden = await menuEntryCount(ann);
   check(viewerHidden(hidden), `ann's menu has no notifications entries (${hidden}${coreFilters ? '' : `; core ${coreVersion} keeps root entries, so ${CORE_FILTERS}+ is needed`})`, problems);
   await close(ann);
 }
@@ -59,9 +59,9 @@ const overflow = page => page.evaluate(() => ({
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const page = await context.newPage();
   const entries = async () => {
-    await page.locator('mat-sidenav').waitFor({ timeout: 15000 });
+    await menuOf(page).waitFor({ timeout: 15000 });
     await page.waitForTimeout(2500);
-    return page.locator('mat-sidenav mat-list-item').count();
+    return menuEntryCount(page);
   };
   const login = async user => {
     await page.goto(`${base}/`);

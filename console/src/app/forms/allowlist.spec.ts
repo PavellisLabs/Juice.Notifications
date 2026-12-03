@@ -16,7 +16,7 @@ describe('allowlist form', () => {
     expect(putAllowlistEntry).not.toHaveBeenCalled();
     const errors = fieldErrors(f);
     expect(errors.map(e => e.pointer)).toEqual(['/destination', '/ports', '/ports']);
-    expect(errors.every(e => e.inField && e.tag === 'mat-error')).toBe(true);
+    expect(errors.every(e => e.inField && e.slot)).toBe(true);
     expect(errors[1].text).toBe('Port 99999 (entry 2): a whole number from 1 to 65535.');
     expect(errors[2].text).toBe('Port abc (entry 3): a whole number from 1 to 65535.');
     expect(formError(f)?.textContent).toContain('Fix the 2 marked fields.');
