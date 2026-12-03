@@ -316,20 +316,28 @@ export async function seedTenant(tenant, run, hook) {
  * Every answer `page` gets from the Console's origin from now on, with its body, for the proof points that search them. `read()` waits for
  * the bodies still being read, then gives the answers and those whose body couldn't be read (an API answer among them is a check's
  * blind spot, so the proof points fail on it).
+ *
+ * A body the browser can't hand over (Playwright rejects `text()` when the page navigated on while the request was still in flight, e.g. the
+ * type page's template preview) is not skipped: with `user` given, a side-effect-free call (any GET, and the POST of templates/preview, which only
+ * renders) is made again as that user and ITS body is scanned in the answer's place (`replayed`). Any other unread API answer stays unread, and the
+ * proof point fails on it; `error` says why the read failed, `replays` how many were made. A replay that itself fails (a 5xx, no token, a body
+ * that isn't JSON) leaves the answer unread. `replay` is the call made again (tests give their own).
  */
-export function collectAnswers(page) {
+export function collectAnswers(page, user, replay = async (u, method, path, body) => attempt(await personToken(u), method, path, body)) {
   const answers = [];
   const reading = [];
+  let replays = 0;
   page.on('response', r => {
     if (!r.url().startsWith(base)) return;
-    const answer = { url: r.url(), status: r.status(), text: null };
+    const req = r.request();
+    const answer = { url: r.url(), status: r.status(), text: null, error: null, method: req.method(), post: req.postData() };
     answers.push(answer);
     // Nothing to read: no content, or a redirect.
     if (r.status() === 204 || (r.status() >= 300 && r.status() < 400)) {
       answer.text = '';
       return;
     }
-    reading.push(r.text().then(t => { answer.text = t; }, () => {}));
+    reading.push(r.text().then(t => { answer.text = t; }, e => { answer.error = String(e?.message ?? e).split('\n')[0]; }));
   });
   // What the hubs push (the bell's inbox over SignalR) is read too: not an HTTP answer, but the Console shows it.
   const host = new URL(base).host;
@@ -338,10 +346,21 @@ export function collectAnswers(page) {
     ws.on('framereceived', f => answers.push({ url: `${ws.url().split('?')[0]} (pushed)`, status: 101, pushed: true,
       text: typeof f.payload === 'string' ? f.payload : f.payload.toString('utf8') }));
   });
+  const replayable = a => user && (a.method === 'GET' || (a.method === 'POST' && /\/api\/v1\/tenants\/[^/]+\/templates\/preview$/.test(new URL(a.url).pathname)));
   return {
     async read() {
       await Promise.all(reading);
-      return { answers, unread: answers.filter(a => a.text === null && a.url.includes('/api/')) };
+      for (const a of answers.filter(a => a.text === null && a.url.includes('/api/') && replayable(a))) {
+        let body;
+        try { body = a.post ? JSON.parse(a.post) : undefined; } catch { continue; }
+        try {
+          replays++;
+          const again = await replay(user, a.method, a.url.slice(base.length), body);
+          if (again.status < 500) { a.text = again.text; a.replayed = true; }
+          else a.error = `${a.error}; read again: ${again.status}`;
+        } catch (e) { a.error = `${a.error}; read again: ${String(e?.message ?? e).split('\n')[0]}`; }
+      }
+      return { answers, replays, unread: answers.filter(a => a.text === null && a.url.includes('/api/')) };
     },
   };
 }
