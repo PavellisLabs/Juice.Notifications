@@ -27,9 +27,10 @@ const ids = await seedTenant(testTenant, run, hook);
 await new Promise(r => setTimeout(r, 1000));
 check(hook.received.some(r => r.signature), `the seeded webhook arrived signed (${hook.received.length} received)`, problems);
 
-const browser = await launch();
+let browser;
 const refused = [];
 try {
+  browser = await launch();
   for (const [user, extra] of [['tess', []], ['paul', ['/applications', '/applications/sample', `/applications/notifications`]]]) {
     const page = await signIn(browser, user, problems, { path: `/tenants/${testTenant}`, onRefused: e => refused.push(e) });
     // The page signed in on (the overview) loaded first, so the walk doesn't cut its answers off; from here on every answer is read (the
@@ -64,7 +65,7 @@ try {
     await close(page);
   }
 } finally {
-  await browser.close();
+  await browser?.close();
   await hook.close();
   await unseed(testTenant, ids).catch(e => problems.push(`unseed: ${e.message}`));
 }

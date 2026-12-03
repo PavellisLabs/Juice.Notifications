@@ -27,8 +27,9 @@ for (const { api } of [...pages, { api: '/api/v1/applications' }, { api: '/api/v
   check(r.status === 403, `ann is refused GET ${api.replace(`/api/v1/tenants/${testTenant}/`, '…a1/')} (${r.status})`, problems);
 }
 
-const browser = await launch();
+let browser;
 try {
+  browser = await launch();
   for (const [path, reason, text] of [['/', 'none', 'no-access'], [`/tenants/${testTenant}`, 'tenant', 'no-access-tenant'], ['/go/deliveries', 'none', 'no-access']]) {
     const page = await signIn(browser, 'ann', problems, { path, onRefused: e => refused.push(e) });
     await page.waitForURL(/\/no-access\?reason=/, { timeout: 15000 }).catch(() => {});
@@ -66,7 +67,7 @@ try {
   }
   await close(ann);
 } finally {
-  await browser.close();
+  await browser?.close();
   await hook.close();
   await unseed(testTenant, seeded).catch(e => problems.push(`unseed: ${e.message}`));
 }
