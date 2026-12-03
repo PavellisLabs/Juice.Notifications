@@ -238,9 +238,9 @@ export async function personToken(user) {
 }
 
 /** A call with `token` that never throws: its status and text (a refusal is what the proof points look for). */
-export async function attempt(token, method, path, body) {
+export async function attempt(token, method, path, body, signal) {
   const r = await fetch(`${base}${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body) });
+    body: body === undefined ? undefined : JSON.stringify(body), signal });
   return { status: r.status, text: await r.text() };
 }
 
@@ -320,10 +320,10 @@ export async function seedTenant(tenant, run, hook) {
  * A body the browser can't hand over (Playwright rejects `text()` when the page navigated on while the request was still in flight, e.g. the
  * type page's template preview) is not skipped: with `user` given, a side-effect-free call (any GET, and the POST of templates/preview, which only
  * renders) is made again as that user and ITS body is scanned in the answer's place (`replayed`). Any other unread API answer stays unread, and the
- * proof point fails on it; `error` says why the read failed, `replays` how many were made. A replay that itself fails (a 5xx, no token, a body
- * that isn't JSON) leaves the answer unread. `replay` is the call made again (tests give their own).
+ * proof point fails on it; `error` says why the read failed, `replays` how many were made. A replay that itself fails (not a 2xx, a throw or timeout of 15 s, no token, a body
+ * that isn't JSON) leaves the answer unread: an error answer says nothing of what the original held. `replay` is the call made again (tests give their own).
  */
-export function collectAnswers(page, user, replay = async (u, method, path, body) => attempt(await personToken(u), method, path, body)) {
+export function collectAnswers(page, user, replay = async (u, method, path, body) => attempt(await personToken(u), method, path, body, AbortSignal.timeout(15000))) {
   const answers = [];
   const reading = [];
   let replays = 0;
@@ -352,12 +352,12 @@ export function collectAnswers(page, user, replay = async (u, method, path, body
       await Promise.all(reading);
       for (const a of answers.filter(a => a.text === null && a.url.includes('/api/') && replayable(a))) {
         let body;
-        try { body = a.post ? JSON.parse(a.post) : undefined; } catch { continue; }
+        try { body = a.post ? JSON.parse(a.post) : undefined; } catch { a.error = `${a.error}; not replayable: non-JSON body`; continue; }
         try {
           replays++;
           const again = await replay(user, a.method, a.url.slice(base.length), body);
-          if (again.status < 500) { a.text = again.text; a.replayed = true; }
-          else a.error = `${a.error}; read again: ${again.status}`;
+          if (again.status >= 200 && again.status < 300) { a.text = again.text; a.replayed = true; }
+          else a.error = `${a.error}; read again: status ${again.status}`;
         } catch (e) { a.error = `${a.error}; read again: ${String(e?.message ?? e).split('\n')[0]}`; }
       }
       return { answers, replays, unread: answers.filter(a => a.text === null && a.url.includes('/api/')) };
