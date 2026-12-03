@@ -44,9 +44,10 @@ for (const [method, path, body] of [
   check(r.status === 403, `tess is refused ${method} …b2/${path} (${r.status})`, problems);
 }
 
-const browser = await launch();
+let browser;
 const refused = [];
 try {
+  browser = await launch();
   const tess = await signIn(browser, 'tess', problems, { path: `/tenants/${testTenant}`, onRefused: e => refused.push(e) });
   await tess.getByTestId('tenant-name').waitFor({ timeout: 15000 });
   for (const { route } of pages) {
@@ -82,7 +83,7 @@ try {
     `none of the ${api.length} answers she read names cara's rows (${seen.join(', ') || 'none'}; unread ${unread.map(a => `${a.method} ${a.url} (${a.error})`).join(', ') || 'none'}; ${answers.filter(a => a.replayed).length} read again as tess)`, problems);
   await close(tess);
 } finally {
-  await browser.close();
+  await browser?.close();
   await hook.close();
   // cara's seeded rows stop sending (the receiver is gone).
   await unseed(otherTenant, ids).catch(e => problems.push(`unseed: ${e.message}`));

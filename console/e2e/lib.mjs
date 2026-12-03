@@ -296,10 +296,11 @@ export async function seedTenant(tenant, run, hook) {
   const at = path => `/api/v1/tenants/${tenant}/${path}`;
   await adminApi('POST', '/api/v1/applications', { key: 'sample', name: 'Sample', clientId: 'sample-producer' }, { allow: [409] });
   await adminApi('PUT', `/api/v1/applications/sample/tenants/${tenant}`);
-  // What the tenant's allowlist held for the receiver's address before (the PUT replaces that entry's ports): unseed puts it back.
-  const before = (await adminApi('GET', at('allowlist'))).find(a => a.destination === hook.address);
-  const allowlist = { destination: hook.address, ports: before ? [...before.ports] : null };
-  await adminApi('PUT', at('allowlist'), { destination: hook.address, ports: [hook.port] });
+  // What the tenant's allowlist held for the receiver's address before (the PUT replaces that entry's ports): unseed puts it back. The server
+  // stores a lone address as a network (`10.0.0.5/32`) and lists it so: found by either form, and its own form used for the PUT and the DELETE.
+  const before = (await adminApi('GET', at('allowlist'))).find(a => a.destination === hook.address || a.destination === `${hook.address}/32`);
+  const allowlist = { destination: before?.destination ?? hook.address, ports: before ? [...before.ports] : null };
+  await adminApi('PUT', at('allowlist'), { destination: allowlist.destination, ports: [hook.port] });
   try {
     return await seedRows(tenant, run, hook, allowlist);
   } catch (e) {
