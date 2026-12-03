@@ -8,7 +8,18 @@ namespace Juice.Notifications.Tests
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-        private static RenderModel Model(string data = """{ "subject": "Disk full", "host": "db-1", "items": [ 1, 2, 3 ], "nested": { "a": "b" } }""")
+        /// <summary>
+        /// The budget a test that isn't about time renders with. The production 200 ms is the machine's to decide (a cold runner, ICU loading on
+        /// first use, a starved pool), so no test of anything else may depend on it; only a test of the timeout itself passes a short budget.
+        /// </summary>
+        private static readonly TimeSpan Patient = TimeSpan.FromSeconds(30);
+
+        private static Task<string> Render(string body, RenderModel model, CancellationToken ct) => TemplateRenderer.RenderAsync(body, model, Patient, ct);
+
+        /// <summary>For a test about the budget: the caller says how long.</summary>
+        private static Task<string> Render(string body, RenderModel model, TimeSpan budget, CancellationToken ct) => TemplateRenderer.RenderAsync(body, model, budget, ct);
+
+        private static RenderModel Model(string data ="""{ "subject": "Disk full", "host": "db-1", "items": [ 1, 2, 3 ], "nested": { "a": "b" } }""")
             => new("observability.alert.firing", 3, "Alert firing", NotificationPriority.High, JsonElement.Parse(data),
                 new Dictionary<string, string> { ["env"] = "prod" }, new Dictionary<string, string> { ["self"] = "https://example.com/a" });
 
@@ -22,7 +33,7 @@ namespace Juice.Notifications.Tests
         [InlineData("[{{ data.missing }}][{{ data.missing.deeper }}]", "[][]")]
         [InlineData("{{ data.items | array.size }}", "3")]
         public async Task Templates_see_the_model_and_the_allowed_builtins(string template, string expected)
-            => Assert.Equal(expected, await TemplateRenderer.RenderAsync(template, Model(), Ct));
+            => Assert.Equal(expected, await Render(template, Model(), Ct));
 
         /// <summary>
         /// Text comparisons are ordinal (deferred #12): under ICU a culture comparison ignores the soft hyphens (U+00AD) in the subject, so the same
@@ -48,7 +59,7 @@ namespace Juice.Notifications.Tests
         {
             const char softHyphen = (char)0xAD;
             var data = JsonSerializer.Serialize(new { subject = $"Dis{softHyphen}k ful{softHyphen}l" });
-            Assert.Equal(expected, await TemplateRenderer.RenderAsync(template, Model(data), Ct));
+            Assert.Equal(expected, await Render(template, Model(data), Ct));
         }
 
         /// <summary>
@@ -93,7 +104,7 @@ namespace Juice.Notifications.Tests
                   ]
                 }
                 """;
-            Assert.Equal(expected, await TemplateRenderer.RenderAsync(template, Model(data), Ct));
+            Assert.Equal(expected, await Render(template, Model(data), Ct));
         }
 
         [Theory]
@@ -105,7 +116,7 @@ namespace Juice.Notifications.Tests
         public async Task Sorting_what_doesnt_compare_or_too_much_fails_the_render_and_says_why(string template, string why)
         {
             var data = $$"""{ "people": [ { "home": { "city": "Oslo" } }, { "home": { "city": "Hue" } } ], "many": [ {{string.Join(", ", Enumerable.Range(0, 1001))}} ] }""";
-            var failed = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(data), Ct));
+            var failed = await Assert.ThrowsAsync<RenderException>(() => Render(template, Model(data), Ct));
             Assert.Contains(why, failed.Message);
         }
 
@@ -114,7 +125,7 @@ namespace Juice.Notifications.Tests
         [InlineData("nope")]
         [InlineData("9")]
         public async Task A_comparison_that_isnt_one_fails_the_render(string comparison)
-            => await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync($"{{{{ 'abc' | string.index_of 'b' null null '{comparison}' }}}}", Model(), Ct));
+            => await Assert.ThrowsAsync<RenderException>(() => Render($"{{{{ 'abc' | string.index_of 'b' null null '{comparison}' }}}}", Model(), Ct));
 
         /// <summary>The declaration check refuses what the sandbox withholds wherever it appears, including branches data may never reach.</summary>
         [Theory]
@@ -147,7 +158,7 @@ namespace Juice.Notifications.Tests
         [InlineData("{{ while true }}x{{ end }}")]
         [InlineData("{{ func f; ret f; end; f }}")]
         public async Task A_render_that_wouldnt_end_is_refused(string template)
-            => Assert.False((await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), Ct))).Retryable);
+            => Assert.False((await Assert.ThrowsAsync<RenderException>(() => Render(template, Model(), Ct))).Retryable);
 
         /// <summary>A render stopped because the worker is stopping is a cancellation, never a template failure recorded as render_failed.</summary>
         [Fact]
@@ -155,7 +166,7 @@ namespace Juice.Notifications.Tests
         {
             using var stop = new CancellationTokenSource();
             stop.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => TemplateRenderer.RenderAsync("{{ for i in 1..10 }}{{ i }}{{ end }}", Model(), stop.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Render("{{ for i in 1..10 }}{{ i }}{{ end }}", Model(), stop.Token));
         }
 
         /// <summary>A webhook template builds JSON safely: a data value can't close a string and add fields.</summary>
@@ -163,7 +174,7 @@ namespace Juice.Notifications.Tests
         public async Task Json_functions_keep_data_inside_the_json()
         {
             var model = Model("""{ "text": "a\",\"admin\":true,\"x\":\"", "n": 2, "list": [ 1, "b" ] }""");
-            var output = await TemplateRenderer.RenderAsync("{\"msg\":\"{{ data.text | json.escape }}\",\"data\":{{ data | json.encode }}}", model, Ct);
+            var output = await Render("{\"msg\":\"{{ data.text | json.escape }}\",\"data\":{{ data | json.encode }}}", model, Ct);
             using var json = JsonDocument.Parse(output);
             Assert.Equal("a\",\"admin\":true,\"x\":\"", json.RootElement.GetProperty("msg").GetString());
             Assert.False(json.RootElement.TryGetProperty("admin", out _));
@@ -189,7 +200,7 @@ namespace Juice.Notifications.Tests
             var attempts = 0;
             do
             {
-                failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), Ct));
+                failure = await Assert.ThrowsAsync<RenderException>(() => Render(template, Model(), Ct));
             }
             while (failure.Retryable && ++attempts < 5);
             Assert.Contains(limit, failure.Message);
@@ -201,18 +212,18 @@ namespace Juice.Notifications.Tests
         public async Task Json_functions_keep_values_as_they_were()
         {
             var model = Model("""{ "ok": true, "id": 12345678901234567890 }""");
-            Assert.Equal("true", await TemplateRenderer.RenderAsync("{{ data.ok | json.escape }}", model, Ct));
-            Assert.Equal("""{"ok":true,"id":12345678901234567890}""", await TemplateRenderer.RenderAsync("{{ data | json.encode }}", model, Ct));
+            Assert.Equal("true", await Render("{{ data.ok | json.escape }}", model, Ct));
+            Assert.Equal("""{"ok":true,"id":12345678901234567890}""", await Render("{{ data | json.encode }}", model, Ct));
         }
 
         /// <summary>Nothing reads the host clock: date isn't in the sandbox (the check refuses it; a render shows nothing).</summary>
         [Fact]
         public async Task There_is_no_clock_in_the_sandbox()
-            => Assert.Equal("[]", await TemplateRenderer.RenderAsync("[{{ date.now }}]", Model(), Ct));
+            => Assert.Equal("[]", await Render("[{{ date.now }}]", Model(), Ct));
 
         [Fact]
         public async Task Output_over_the_limit_is_refused()
-            => await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(
+            => await Assert.ThrowsAsync<RenderException>(() => Render(
                 "{{ for i in 1..1000 }}" + new string('x', 400) + "{{ end }}", Model(), Ct));
 
         [Fact]
@@ -245,7 +256,7 @@ namespace Juice.Notifications.Tests
             {
                 Assert.Contains("nests too deeply", TemplateRenderer.Check(template));
             }
-            await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), Ct));
+            await Assert.ThrowsAsync<RenderException>(() => Render(template, Model(), Ct));
         }
 
         /// <summary>
@@ -258,7 +269,7 @@ namespace Juice.Notifications.Tests
             var pipes = string.Concat(Enumerable.Repeat(" | string.upcase", 60));
             var template = "{{ func f(n) }}{{ if n > 0 }}{{ ret (f (n - 1))" + pipes + " }}{{ end }}{{ ret 'a' }}{{ end }}{{ f 15 }}";
             Assert.Null(TemplateRenderer.Check(template));
-            Assert.Equal("A", await TemplateRenderer.RenderAsync(template, Model(), Ct));
+            Assert.Equal("A", await Render(template, Model(), Ct));
         }
 
         /// <summary>
@@ -273,7 +284,7 @@ namespace Juice.Notifications.Tests
             Assert.Null(TemplateRenderer.Check(template));
             // The subject is the failure's class, not the clock: a 200 ms budget let a slow runner (a cold JIT and a fresh stack to touch under
             // 20 levels of a 236-pipe body) cancel the render before Scriban reached its recursion limit, and the stop is a timeout.
-            var failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), TimeSpan.FromMinutes(5), Ct));
+            var failure = await Assert.ThrowsAsync<RenderException>(() => Render(template, Model(), TimeSpan.FromMinutes(5), Ct));
             Assert.False(failure.Retryable, failure.Message);
             Assert.Contains("recursive", failure.Message);
         }
@@ -287,7 +298,7 @@ namespace Juice.Notifications.Tests
         {
             var body = string.Concat(Enumerable.Repeat(" | string.replace 'q' 'z'", 236));
             var template = "{{ func f(n) }}{{ x = (f (n - 1))" + body + " }}{{ ret x }}{{ end }}{{ f 30 }}";
-            var failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), TimeSpan.Zero, Ct));
+            var failure = await Assert.ThrowsAsync<RenderException>(() => Render(template, Model(), TimeSpan.Zero, Ct));
             Assert.True(failure.Retryable, failure.Message);
             Assert.Contains("took longer", failure.Message);
         }
@@ -298,7 +309,7 @@ namespace Juice.Notifications.Tests
         {
             var template = "{{ if data.code == 0 }}zero" + string.Concat(Enumerable.Range(1, 120).Select(i => $"{{{{ else if data.code == {i} }}}}c{i}")) + "{{ end }}";
             Assert.Null(TemplateRenderer.Check(template));
-            Assert.Equal("c120", await TemplateRenderer.RenderAsync(template, Model("""{ "code": 120 }"""), Ct));
+            Assert.Equal("c120", await Render(template, Model("""{ "code": 120 }"""), Ct));
         }
 
         /// <summary>The host's culture doesn't reach the output: the render runs in the invariant culture, and array.sort compares ordinally.</summary>
@@ -309,8 +320,8 @@ namespace Juice.Notifications.Tests
             try
             {
                 System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("sv-SE");
-                Assert.Equal("z,ä", await TemplateRenderer.RenderAsync("""{{ ["z","ä"] | array.sort | array.join "," }}""", Model(), Ct));
-                Assert.Equal("1.5", await TemplateRenderer.RenderAsync("{{ 1.5 }}", Model(), Ct));
+                Assert.Equal("z,ä", await Render("""{{ ["z","ä"] | array.sort | array.join "," }}""", Model(), Ct));
+                Assert.Equal("1.5", await Render("{{ 1.5 }}", Model(), Ct));
             }
             finally
             {
@@ -323,7 +334,7 @@ namespace Juice.Notifications.Tests
         {
             var template = "{{ data" + string.Concat(Enumerable.Repeat(".a", 20)) + " }}";
             Assert.Null(TemplateRenderer.Check(template));
-            Assert.Equal("", await TemplateRenderer.RenderAsync(template, Model(), Ct));
+            Assert.Equal("", await Render(template, Model(), Ct));
         }
 
         /// <summary>Running out of time is retryable, also when the time runs out inside a built-in (Scriban wraps what it throws).</summary>
@@ -331,7 +342,7 @@ namespace Juice.Notifications.Tests
         [InlineData("{{ s = 'x' | string.pad_left 30000 }}{{ a = [s,s,s,s,s,s,s,s] }}{{ for i in 1..1000 }}{{ a | json.encode | string.size }}{{ end }}")]
         public async Task A_slow_template_runs_out_of_time_as_a_retryable_failure(string template)
         {
-            var failure = await Assert.ThrowsAsync<RenderException>(() => TemplateRenderer.RenderAsync(template, Model(), Ct));
+            var failure = await Assert.ThrowsAsync<RenderException>(() => Render(template, Model(), TemplateRenderer.Budget, Ct));
             Assert.True(failure.Retryable, failure.Message);
         }
 
@@ -350,7 +361,7 @@ namespace Juice.Notifications.Tests
         {
             try
             {
-                return await TemplateRenderer.RenderAsync(template, Model(), Ct);
+                return await Render(template, Model(), Ct);
             }
             catch (RenderException ex)
             {
@@ -362,7 +373,7 @@ namespace Juice.Notifications.Tests
         public async Task A_tiny_number_is_not_rounded_to_zero()
         {
             var model = Model("""{ "tiny": 1e-30, "exact": 0.10, "big": 12345678901234567890 }""");
-            Assert.Equal("""{"tiny":1E-30,"exact":0.10,"big":12345678901234567890}""", await TemplateRenderer.RenderAsync("{{ data | json.encode }}", model, Ct));
+            Assert.Equal("""{"tiny":1E-30,"exact":0.10,"big":12345678901234567890}""", await Render("{{ data | json.encode }}", model, Ct));
         }
 
         [Fact]
@@ -428,10 +439,10 @@ namespace Juice.Notifications.Tests
         {
             var id = Guid.CreateVersion7();
             var model = Model() with { Delivery = new RenderDelivery(id), Escalation = new RenderEscalation(2, "paging") };
-            Assert.Equal($"{id} 2 paging", await TemplateRenderer.RenderAsync("{{ delivery.id }} {{ escalation.step }} {{ escalation.policy }}", model, Ct));
-            Assert.Equal($"\"{id}\" 2", await TemplateRenderer.RenderAsync("{{ delivery.id | json.encode }} {{ escalation.step | json.encode }}", model, Ct));
+            Assert.Equal($"{id} 2 paging", await Render("{{ delivery.id }} {{ escalation.step }} {{ escalation.policy }}", model, Ct));
+            Assert.Equal($"\"{id}\" 2", await Render("{{ delivery.id | json.encode }} {{ escalation.step | json.encode }}", model, Ct));
             // Not an escalation: escalation is empty, so a template can tell.
-            Assert.Equal("plain", await TemplateRenderer.RenderAsync("{{ if escalation }}step{{ else }}plain{{ end }}", Model() with { Delivery = new RenderDelivery(id) }, Ct));
+            Assert.Equal("plain", await Render("{{ if escalation }}step{{ else }}plain{{ end }}", Model() with { Delivery = new RenderDelivery(id) }, Ct));
             Assert.Null(TemplateRenderer.Check("{{ delivery.id }}{{ escalation.step }}{{ escalation.policy }}"));
         }
 
