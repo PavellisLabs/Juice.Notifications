@@ -85,6 +85,8 @@ The console library calls the API over HTTP, so record which versions work toget
 |---|---|
 | 0.1.x | 0.1.x |
 
+From 0.3.0 the library's `@juice-js/layout` and `@juice-js/core` peers are `^2.5.0 || ^3.0.0-alpha.0`: it works on layout 2.5 and accepts layout 3.0 alphas and later 3.x.
+
 ## Run the service
 
 ```bash
