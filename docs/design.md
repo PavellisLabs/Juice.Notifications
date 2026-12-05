@@ -727,6 +727,10 @@ Ported from `Juice.Observability.Webhooks` (`DestinationPolicy`, the dispatcher'
   and `notifications.stage.{planner,delivery-planner,dispatcher}`. An idle poll leaves no trace, so a host that traces the database gets no root
   trace per poll; a poll that fails leaves one error span, `poll {worker}`. The device sweep's fetch is its delete: a sweep that removed rows
   records no database span either, and shows as `result=work`.
+  `poll.cycles` counts **queries, not loop passes**: one pass of some workers is several polls under the same name. An idle failure-events pass
+  is 2 (the delivery page and the settled recipients); a retention pass is 1 for the redaction pick, plus, on purge passes, 1 for the tenant pick,
+  about 6 per tenant and 1 for the link codes; a device sweep is 1 per batch of device deletes plus 1 for the codes. Compare a worker's rate with
+  itself over time, not with its pass interval.
 - **Traces:** carried from the producer through each stage to the provider call.
 - **Health:** readiness needs the database (and the bus if used). A provider being down shows as a degraded integration, not as an unready service.
 - **Alerting:** alert on the metrics above (failed deliveries, `requests` refused by code, `dispatch_delay`, `due_backlog`, `lease_lost`) and
