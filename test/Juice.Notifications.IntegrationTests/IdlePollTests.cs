@@ -307,6 +307,26 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         [Fact]
+        public async Task A_purge_with_nothing_to_delete_leaves_no_span()
+        {
+            LocalStack.RequirePostgres("the probe listens to Npgsql");
+            await using (var db = _database.Context())
+            {
+                db.Add(Seed.Request(TwoTenantDatabase.TenantA, _seed.App, _seed.Type, Guid.NewGuid().ToString("N"))); // a tenant with a request that is not old enough
+                await db.SaveChangesAsync(Ct);
+            }
+            var retention = new RetentionWorker(Scopes, Microsoft.Extensions.Options.Options.Create(new RetentionOptions()), TimeProvider.System, NullLogger<RetentionWorker>.Instance);
+            using var probe = new PollProbe();
+
+            Assert.Equal((0, 0, 0), await retention.PurgeAsync(Ct));
+
+            Assert.Empty(probe.Spans);
+            Assert.All(probe.Cycles, c => Assert.Equal(Polls.Retention, c.Worker));
+            Assert.Equal(1, probe.Cycles.Count(c => c.Result == "work")); // the pick found the tenant
+            Assert.True(probe.Cycles.Count(c => c.Result == "empty") >= 7, "each delete of the tenant, and the link codes, polled empty");
+        }
+
+        [Fact]
         public async Task A_poll_that_fails_leaves_one_error_span_and_the_loop_goes_on()
         {
             LocalStack.RequirePostgres("the probe listens to Npgsql");
@@ -316,19 +336,20 @@ namespace Juice.Notifications.IntegrationTests
             using var probe = new PollProbe();
 
             await relay.StartAsync(Ct);
-            for (var i = 0; i < 100 && probe.Cycles.Count < 3; i++)
+            for (var i = 0; i < 100 && logs.Count < 3; i++)
             {
                 await Task.Delay(100, Ct);
             }
             await relay.StopAsync(Ct);
 
-            Assert.True(probe.Cycles.Count >= 3, "the relay polled again after a failure");
+            Assert.True(logs.Count >= 3, "the relay polled again after a failure");
             Assert.All(probe.Cycles, c => Assert.Equal((Polls.ProducerEvents, "error"), (c.Worker, c.Result)));
             Assert.DoesNotContain(probe.Cycles, c => c.ErrorType!.Contains("OperationCanceled") || c.ErrorType.Contains("TaskCanceled")); // stopping is quiet
             var polls = probe.Spans.Where(a => a.OperationName.StartsWith("poll ", StringComparison.Ordinal)).ToList();
             Assert.Equal(probe.Cycles.Count, polls.Count);
             Assert.All(polls, a => Assert.Equal(("poll " + Polls.ProducerEvents, ActivityStatusCode.Error), (a.OperationName, a.Status)));
-            Assert.Equal(probe.Cycles.Count, logs.Count); // one warning for each, none for the stop
+            // One warning for each failure; a poll that failed as the stop landed may have none (the loop's filter sees the stop), but none for the stop itself.
+            Assert.InRange(probe.Cycles.Count - logs.Count, 0, 1);
             Assert.Empty(probe.Database); // nothing else was exported
         }
 

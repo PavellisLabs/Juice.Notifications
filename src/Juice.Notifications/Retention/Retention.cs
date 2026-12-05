@@ -223,7 +223,8 @@ namespace Juice.Notifications.Retention
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             var now = clock.GetUtcNow();
             var batch = options.Value.Batch;
-            // The pick of the tenants to purge is the poll; the deletes are work.
+            Task<int> Poll(Func<CancellationToken, Task<int>> delete) => Polling.PollAsync(Polls.Retention, delete, removed => removed > 0, ct);
+            // The pick of the tenants to purge is a poll, and so is each delete below.
             var (settings, tenants) = await Polling.PollAsync(Polls.Retention, async token =>
                 (await db.TenantSettings.AsNoTracking().ToDictionaryAsync(s => s.TenantId, token),
                     await db.Requests.AsNoTracking().Select(r => r.TenantId).Distinct().ToListAsync(token)),
@@ -236,22 +237,23 @@ namespace Juice.Notifications.Retention
                 var content = now.AddDays(-(own?.ContentRetentionDays ?? options.Value.ContentDays));
                 var finished = new[] { DeliveryStatus.Delivered, DeliveryStatus.Accepted, DeliveryStatus.Failed, DeliveryStatus.Bounced, DeliveryStatus.Expired,
                     DeliveryStatus.Cancelled, DeliveryStatus.WouldSend };
-                deliveries += await InBatchesAsync(() => db.Deliveries.Where(d => d.TenantId == tenant && d.CreatedAt < keep && finished.Contains(d.Status))
-                    .OrderBy(d => d.Id).Take(batch).ExecuteDeleteAsync(ct));
+                // Each delete is its own poll (the delete is the fetch): one that removed nothing leaves no trace, as the device sweep's.
+                deliveries += await InBatchesAsync(() => Poll(token => db.Deliveries.Where(d => d.TenantId == tenant && d.CreatedAt < keep && finished.Contains(d.Status))
+                    .OrderBy(d => d.Id).Take(batch).ExecuteDeleteAsync(token)));
                 // A request goes once nothing of it is left to do: its notification isn't still working, and none of its deliveries is unfinished.
-                requests += await InBatchesAsync(() => db.Requests.Where(r => r.TenantId == tenant && r.AcceptedAt < keep
+                requests += await InBatchesAsync(() => Poll(token => db.Requests.Where(r => r.TenantId == tenant && r.AcceptedAt < keep
                         && !db.Notifications.Any(n => n.TenantId == tenant && n.RequestId == r.Id
                             && (n.State == NotificationState.Planning || n.State == NotificationState.Running))
                         && !db.DeliveryItems.Any(i => i.TenantId == tenant && i.RequestId == r.Id))
-                    .OrderBy(r => r.Id).Take(batch).ExecuteDeleteAsync(ct));
-                contents += await InBatchesAsync(() => db.Deliveries.Where(d => d.TenantId == tenant && d.CreatedAt < content && finished.Contains(d.Status)
+                    .OrderBy(r => r.Id).Take(batch).ExecuteDeleteAsync(token)));
+                contents += await InBatchesAsync(() => Poll(token => db.Deliveries.Where(d => d.TenantId == tenant && d.CreatedAt < content && finished.Contains(d.Status)
                         && d.Content != "")
-                    .OrderBy(d => d.Id).Take(batch).ExecuteUpdateAsync(s => s.SetProperty(d => d.Content, ""), ct));
-                await db.Digests.Where(d => d.TenantId == tenant && d.State != DigestState.Open && d.ClosesAt < keep).ExecuteDeleteAsync(ct);
-                await db.Storms.Where(s => s.TenantId == tenant && s.EndedAt != null && s.EndedAt < keep).ExecuteDeleteAsync(ct);
-                await db.ProviderEvents.Where(e => e.TenantId == tenant && e.ReceivedAt < keep).ExecuteDeleteAsync(ct);
+                    .OrderBy(d => d.Id).Take(batch).ExecuteUpdateAsync(s => s.SetProperty(d => d.Content, ""), token)));
+                await Poll(token => db.Digests.Where(d => d.TenantId == tenant && d.State != DigestState.Open && d.ClosesAt < keep).ExecuteDeleteAsync(token));
+                await Poll(token => db.Storms.Where(s => s.TenantId == tenant && s.EndedAt != null && s.EndedAt < keep).ExecuteDeleteAsync(token));
+                await Poll(token => db.ProviderEvents.Where(e => e.TenantId == tenant && e.ReceivedAt < keep).ExecuteDeleteAsync(token));
             }
-            await db.LinkCodes.Where(l => l.ExpiresAt < now.AddDays(-1)).ExecuteDeleteAsync(ct);
+            await Poll(token => db.LinkCodes.Where(l => l.ExpiresAt < now.AddDays(-1)).ExecuteDeleteAsync(token));
             if (deliveries + requests + contents > 0)
             {
                 logger.LogInformation("Retention removed {Deliveries} deliveries and {Requests} requests, and cleared the content of {Contents}.", deliveries,
