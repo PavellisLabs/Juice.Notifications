@@ -168,8 +168,10 @@ namespace Juice.Notifications.Events
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             var outbox = scope.ServiceProvider.GetRequiredService<IOutboxService<NotificationsDbContext>>();
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var rows = await db.Sql().ProducerEventsLockBatchAsync(db, Batch, ct);
+            // The transaction's begin and the lock query are the poll: an idle relay leaves no trace. The outbox add, delete and commit are work.
+            var taken = await Polls.LockBatchAsync(Polls.ProducerEvents, db, token => db.Sql().ProducerEventsLockBatchAsync(db, Batch, token), ct);
+            await using var transaction = taken.Transaction;
+            var rows = taken.Rows;
             if (rows.Count == 0)
             {
                 return 0;

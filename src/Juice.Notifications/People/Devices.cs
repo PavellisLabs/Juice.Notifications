@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Juice.Messaging.Diagnostics;
 using Juice.Notifications.Data;
 using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
@@ -192,11 +193,13 @@ namespace Juice.Notifications.People
             int devices = 0, removed;
             do
             {
-                removed = await db.Sql().DeviceSweepAsync(db, unseen, Batch, ct);
+                // The delete is the poll: no separate fetch. A delete that removed rows records no database span either; poll.cycles{work} and the log do.
+                removed = await Polling.PollAsync(Polls.DeviceSweep, token => db.Sql().DeviceSweepAsync(db, unseen, Batch, token), n => n > 0, ct);
                 devices += removed;
             }
             while (removed == Batch);
-            var codes = await db.ContactVerifications.Where(v => v.ExpiresAt < now - TimeSpan.FromDays(1)).ExecuteDeleteAsync(ct);
+            var codes = await Polling.PollAsync(Polls.DeviceSweep,
+                token => db.ContactVerifications.Where(v => v.ExpiresAt < now - TimeSpan.FromDays(1)).ExecuteDeleteAsync(token), n => n > 0, ct);
             if (devices > 0 || codes > 0)
             {
                 logger.LogInformation("Removed {Devices} device registrations unseen since {Unseen} and {Codes} expired verification codes", devices, unseen, codes);

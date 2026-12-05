@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Juice.Messaging.Diagnostics;
 using Juice.Notifications.Data;
 using Juice.Notifications.Planning;
 using Microsoft.EntityFrameworkCore;
@@ -43,12 +44,17 @@ namespace Juice.Notifications.Stages
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             var now = clock.UtcNow();
-            _latest =
-            [
-                Measure(PlannerStage.StageName, await Due(db.Notifications, now).CountAsync(ct)),
-                Measure(DeliveryStageNames.DeliveryPlanner, await Due(db.Recipients, now).CountAsync(ct)),
-                Measure(DeliveryStageNames.Dispatcher, await Due(db.Deliveries, now).CountAsync(ct)),
-            ];
+            // The three counts are one poll: a backlog of none leaves no trace.
+            _latest = await Polling.PollAsync(Polls.Backlog, async token =>
+            {
+                IReadOnlyList<Measurement<long>> counts =
+                [
+                    Measure(PlannerStage.StageName, await Due(db.Notifications, now).CountAsync(token)),
+                    Measure(DeliveryStageNames.DeliveryPlanner, await Due(db.Recipients, now).CountAsync(token)),
+                    Measure(DeliveryStageNames.Dispatcher, await Due(db.Deliveries, now).CountAsync(token)),
+                ];
+                return counts;
+            }, counts => counts.Any(c => c.Value > 0), ct);
         }
 
         // The claim's own condition (PostgresClaimStore), but on the application clock: close enough for a gauge.

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Juice.Messaging.Diagnostics;
 using Juice.Notifications.Data;
 using Juice.Notifications.Data.Dialect;
 using Microsoft.EntityFrameworkCore;
@@ -129,6 +130,32 @@ namespace Juice.Notifications.Retention
         /// </summary>
         private static readonly DeliveryStatus[] InFlight = [DeliveryStatus.Pending, DeliveryStatus.Sending, DeliveryStatus.Retrying];
 
+        private sealed record Ready(Guid TenantId, Guid Id, string Data, string[] Redact);
+
+        /// <summary>One batch of finished requests of the types that redact, oldest first; none when no type redacts.</summary>
+        private async Task<List<Ready>> ReadyAsync(NotificationsDbContext db, CancellationToken ct)
+        {
+            var redacting = await db.Types.AsNoTracking().Where(t => t.Redact.Length > 0).Select(t => t.Id).ToListAsync(ct);
+            if (redacting.Count == 0)
+            {
+                return [];
+            }
+            return await (from r in db.Requests
+                          join t in db.Types on r.TypeId equals t.Id
+                          where r.RedactedAt == null && redacting.Contains(r.TypeId)
+                                && !db.Notifications.Any(n => n.TenantId == r.TenantId && n.RequestId == r.Id
+                                    && (n.State == NotificationState.Planning || n.State == NotificationState.Running
+                                        || db.Recipients.Any(x => x.TenantId == n.TenantId && x.NotificationId == n.Id
+                                            && (RecipientPlanning.StillPlannedOutcomes.Contains(x.Outcome) || x.NextAt != null))
+                                        || db.Escalations.Any(e => e.TenantId == n.TenantId && e.NotificationId == n.Id && e.State == EscalationState.Running)))
+                                // And every delivery of it settled: an inbox item is written when its delivery is sent, after planning.
+                                && !db.DeliveryItems.Any(i => i.TenantId == r.TenantId && i.RequestId == r.Id
+                                    && db.Deliveries.Any(d => d.TenantId == i.TenantId && d.Id == i.DeliveryId
+                                        && InFlight.Contains(d.Status)))
+                          orderby r.AcceptedAt
+                          select new Ready(r.TenantId, r.Id, r.Data, t.Redact)).Take(options.Value.Batch).ToListAsync(ct);
+        }
+
         /// <summary>Redacts finished requests, a batch at a time, until none is left; the number redacted.</summary>
         public async Task<int> RedactAsync(CancellationToken ct)
         {
@@ -138,25 +165,8 @@ namespace Juice.Notifications.Retention
                 await using var scope = scopes.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
                 var now = clock.GetUtcNow();
-                var redacting = await db.Types.AsNoTracking().Where(t => t.Redact.Length > 0).Select(t => t.Id).ToListAsync(ct);
-                if (redacting.Count == 0)
-                {
-                    return total;
-                }
-                var ready = await (from r in db.Requests
-                                   join t in db.Types on r.TypeId equals t.Id
-                                   where r.RedactedAt == null && redacting.Contains(r.TypeId)
-                                         && !db.Notifications.Any(n => n.TenantId == r.TenantId && n.RequestId == r.Id
-                                             && (n.State == NotificationState.Planning || n.State == NotificationState.Running
-                                                 || db.Recipients.Any(x => x.TenantId == n.TenantId && x.NotificationId == n.Id
-                                                     && (RecipientPlanning.StillPlannedOutcomes.Contains(x.Outcome) || x.NextAt != null))
-                                                 || db.Escalations.Any(e => e.TenantId == n.TenantId && e.NotificationId == n.Id && e.State == EscalationState.Running)))
-                                         // And every delivery of it settled: an inbox item is written when its delivery is sent, after planning.
-                                         && !db.DeliveryItems.Any(i => i.TenantId == r.TenantId && i.RequestId == r.Id
-                                             && db.Deliveries.Any(d => d.TenantId == i.TenantId && d.Id == i.DeliveryId
-                                                 && InFlight.Contains(d.Status)))
-                                   orderby r.AcceptedAt
-                                   select new { r.TenantId, r.Id, r.Data, t.Redact }).Take(options.Value.Batch).ToListAsync(ct);
+                // The pick is the poll: an idle one leaves no trace. The redaction below is work.
+                var ready = await Polling.PollAsync(Polls.Retention, token => ReadyAsync(db, token), found => found.Count > 0, ct);
                 if (ready.Count == 0)
                 {
                     return total;
@@ -213,8 +223,11 @@ namespace Juice.Notifications.Retention
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
             var now = clock.GetUtcNow();
             var batch = options.Value.Batch;
-            var settings = await db.TenantSettings.AsNoTracking().ToDictionaryAsync(s => s.TenantId, ct);
-            var tenants = await db.Requests.AsNoTracking().Select(r => r.TenantId).Distinct().ToListAsync(ct);
+            // The pick of the tenants to purge is the poll; the deletes are work.
+            var (settings, tenants) = await Polling.PollAsync(Polls.Retention, async token =>
+                (await db.TenantSettings.AsNoTracking().ToDictionaryAsync(s => s.TenantId, token),
+                    await db.Requests.AsNoTracking().Select(r => r.TenantId).Distinct().ToListAsync(token)),
+                picked => picked.Item2.Count > 0, ct);
             int deliveries = 0, requests = 0, contents = 0;
             foreach (var tenant in tenants)
             {

@@ -43,7 +43,9 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
             // Juice's messaging spans: the RabbitMQ intake's consumer span, which continues the producer's trace.
             .AddSource(Juice.Messaging.Diagnostics.JuiceActivitySource.Name))
         // Not the System.Net.Http meter either: it tags every series with the webhook's host (server.address), part of the same secret.
-        .WithMetrics(metrics => metrics.AddMeter(Telemetry.Name).AddAspNetCoreInstrumentation())
+        // Juice's own meter: juice.messaging.poll.cycles / .duration (the loops' polls, by worker and result), and the outbox's and the intake's
+        // counters. Their attributes are bounded names (worker, publisher, exchange, queue, message type, result, error type): no URL or secret.
+        .WithMetrics(metrics => metrics.AddMeter(Telemetry.Name).AddMeter(Juice.Messaging.Diagnostics.JuiceMeter.Name).AddAspNetCoreInstrumentation())
         .UseOtlpExporter();
 }
 

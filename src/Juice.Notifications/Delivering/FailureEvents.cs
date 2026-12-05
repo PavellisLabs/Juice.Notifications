@@ -89,10 +89,11 @@ namespace Juice.Notifications.Delivering
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var from = after ?? Guid.Empty;
-            // In id order, as the partial index ix_deliveries_failure_check gives them.
-            var marked = await db.Sql().FailureEventMarkedDeliveriesAsync(db, from, Batch, ct);
+            // In id order, as the partial index ix_deliveries_failure_check gives them. The begin and the query are the poll (an idle drain leaves no trace).
+            var taken = await Polls.LockBatchAsync(Polls.FailureEvents, db, token => db.Sql().FailureEventMarkedDeliveriesAsync(db, from, Batch, token), ct);
+            await using var transaction = taken.Transaction;
+            var marked = taken.Rows;
             if (marked.Count == 0)
             {
                 return new Page(0, 0, null);
@@ -164,10 +165,11 @@ namespace Juice.Notifications.Delivering
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             // Settled recipients whose check waited for them: the partial index's own predicate, as literals (constants of this code, no input),
             // so the index serves the query.
-            var due = await db.Sql().FailureEventDueRecipientsAsync(db, RecipientPlanning.SettledSql, Batch, ct);
+            var taken = await Polls.LockBatchAsync(Polls.FailureEvents, db, token => db.Sql().FailureEventDueRecipientsAsync(db, RecipientPlanning.SettledSql, Batch, token), ct);
+            await using var transaction = taken.Transaction;
+            var due = taken.Rows;
             if (due.Count == 0)
             {
                 return (0, 0);

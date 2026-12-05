@@ -17,7 +17,7 @@ Phases 1 to 4 are accepted ([`docs/phase-4-acceptance.md`](docs/phase-4-acceptan
 - the pipeline: planner, delivery planner and dispatcher, as claim-based workers (PostgreSQL `SKIP LOCKED`, version fencing);
 - delivery by email (SMTP servers from the deployment) and signed webhooks (SSRF policy), with retries and every attempt recorded.
 - delivery history (`GET …/deliveries`, `GET …/deliveries/{id}`) and dead-letter retry (`POST …/deliveries/{id}/retry`);
-- metrics and traces (`Juice.Notifications` meter and activity source), exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; a Dockerfile.
+- metrics and traces (`Juice.Notifications` meter and activity source), exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with the loops' poll metrics (`juice.messaging.poll.cycles` and `.duration` by worker; idle polls leave no trace); a Dockerfile.
 
 - RabbitMQ intake: `NotificationRequested` (`Juice.Notifications.Messaging`) accepted like an HTTP request, for the application whose
   `brokerUser` published it (`Intake:RabbitMQ`, off by default; [`deploy/local/README.md`](deploy/local/README.md#rabbitmq-intake)).
