@@ -721,6 +721,12 @@ Ported from `Juice.Observability.Webhooks` (`DestinationPolicy`, the dispatcher'
   - `due_backlog` by stage;
   - `lease_lost`;
   - `escalations` by outcome.
+- **Poll metrics** (`Juice` meter, from Juice 10.17; the App exports it): `juice.messaging.poll.cycles{juice.worker,result}` counts the polls of each
+  loop (`result` is `work`, `empty` or `error`), and `juice.messaging.poll.duration` times their fetch. The workers are a fixed set:
+  `notifications.producer-events`, `notifications.failure-events`, `notifications.retention`, `notifications.backlog`, `notifications.device-sweep`,
+  and `notifications.stage.{planner,delivery-planner,dispatcher}`. An idle poll leaves no trace, so a host that traces the database gets no root
+  trace per poll; a poll that fails leaves one error span, `poll {worker}`. The device sweep's fetch is its delete: a sweep that removed rows
+  records no database span either, and shows as `result=work`.
 - **Traces:** carried from the producer through each stage to the provider call.
 - **Health:** readiness needs the database (and the bus if used). A provider being down shows as a degraded integration, not as an unready service.
 - **Alerting:** alert on the metrics above (failed deliveries, `requests` refused by code, `dispatch_delay`, `due_backlog`, `lease_lost`) and

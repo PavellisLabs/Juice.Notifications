@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
+using Juice.Messaging.Diagnostics;
 using Juice.Notifications.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -148,7 +149,10 @@ namespace Juice.Notifications.Stages
             await using (var scope = scopes.CreateAsyncScope())
             {
                 stageName = StageName(scope.ServiceProvider);
-                claims = await scope.ServiceProvider.GetRequiredService<IClaimStore>().ClaimAsync<T>(worker, options.Batch, options.Lease, clock.UtcNow(), ct);
+                var store = scope.ServiceProvider.GetRequiredService<IClaimStore>();
+                // The claim is the poll: an idle one leaves no trace. The steps run outside it, so each continues its producer's trace.
+                claims = await Polling.PollAsync(Polls.Stage(stageName), token => store.ClaimAsync<T>(worker, options.Batch, options.Lease, clock.UtcNow(), token),
+                    found => found.Count > 0, ct);
             }
             int completed = 0, lost = 0, failed = 0;
             for (var i = 0; i < claims.Count; i++)
