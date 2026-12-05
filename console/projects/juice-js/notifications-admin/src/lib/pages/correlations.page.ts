@@ -10,13 +10,13 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { CORRELATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
-import { Badge, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, LoadError, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** The tenant's correlations, newest first (phase-4c-plan I52): open, acknowledged, resolved, cancelled; keys are per application. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
     <jc-page-header title="Correlations">
@@ -36,7 +36,7 @@ import { PageHeader } from '@juice-js/layout';
       <button mat-button type="button" (click)="clear()">Clear</button>
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (list.first.error()) { <p class="na-error" data-testid="correlations-error">{{ error() }}</p> }
+    @if (list.first.error()) { <na-load-error data-testid="correlations-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="correlations">
       <thead><tr><th>Key</th><th>Application</th><th>State</th><th>Acknowledged</th><th>Resolved</th><th>Last notification</th></tr></thead>
       <tbody>
@@ -49,7 +49,7 @@ import { PageHeader } from '@juice-js/layout';
             <td>@if (c.resolvedAt) { {{ c.outcome ?? '' }} <span class="na-muted na-small">{{ c.resolvedAt | date: 'MMM d, HH:mm' }}</span> } @else { — }</td>
             <td class="na-nowrap">{{ c.lastRequestAt | date: 'MMM d, HH:mm:ss' }}</td>
           </tr>
-        } @empty { @if (!list.first.isLoading()) { <tr><td colspan="6" class="na-muted">No correlations match.</td></tr> } }
+        } @empty { @if (!list.first.isLoading() && !list.first.error()) { <tr><td colspan="6" class="na-muted">No correlations match.</td></tr> } }
       </tbody>
     </table></div>
     <div class="na-more">

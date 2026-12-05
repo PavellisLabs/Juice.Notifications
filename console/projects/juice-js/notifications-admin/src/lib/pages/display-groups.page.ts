@@ -10,7 +10,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { DisplayGroup } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, isBlankNumber, keyIssue, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /**
@@ -20,7 +20,7 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Display groups">
@@ -55,7 +55,7 @@ import { PageHeader } from '@juice-js/layout';
       </form>
     }
     @if (groups.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (groups.error()) { <p class="na-error" data-testid="groups-error">{{ error() }}</p> }
+    @if (groups.error()) { <na-load-error data-testid="groups-error" [message]="error()" (retry)="reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="groups">
       <thead><tr><th>Position</th><th>Group</th><th>Name</th><th>Types moved here</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
@@ -82,7 +82,7 @@ import { PageHeader } from '@juice-js/layout';
               }
             </td>
           </tr>
-        } @empty { @if (!groups.isLoading()) { <tr><td colspan="6" class="na-muted">No groups.</td></tr> } }
+        } @empty { @if (!groups.isLoading() && !groups.error()) { <tr><td colspan="6" class="na-muted">No groups.</td></tr> } }
       </tbody>
     </table></div>
     @if (rowError()) { <p class="na-error" data-testid="group-row-error">{{ rowError() }}</p> }`,

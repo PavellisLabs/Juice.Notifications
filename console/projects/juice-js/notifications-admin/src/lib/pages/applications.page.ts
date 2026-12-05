@@ -9,7 +9,7 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { NotificationsAdminApi } from '../core/api.service';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, validateAll } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/ui';
+import { LoadError, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** What an application's name, client id and broker user must be (the API's rules, said on their fields before anything is sent). */
@@ -37,7 +37,7 @@ export const SERVICE_APPLICATION = 'notifications';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
+  imports: [PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
     FormErrorsComponent],
   host: { class: 'na-page' },
   styles: `:host { display: block; padding: 16px; }`,
@@ -81,7 +81,7 @@ export const SERVICE_APPLICATION = 'notifications';
       </form>
     }
     @if (apps.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (apps.error()) { <p class="na-error" data-testid="applications-error">{{ error() }}</p> }
+    @if (apps.error()) { <na-load-error data-testid="applications-error" [message]="error()" (retry)="reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="applications">
       <thead><tr><th>Application</th><th>Name</th><th>Client id</th><th>Broker user</th><th>Tenants</th><th>State</th></tr></thead>
       <tbody>
@@ -95,7 +95,7 @@ export const SERVICE_APPLICATION = 'notifications';
             <td>{{ a.tenants.length }}</td>
             <td>{{ a.enabled ? 'enabled' : 'disabled' }}</td>
           </tr>
-        } @empty { @if (!apps.isLoading()) { <tr><td colspan="6" class="na-muted">No applications yet.</td></tr> } }
+        } @empty { @if (!apps.isLoading() && !apps.error()) { <tr><td colspan="6" class="na-muted">No applications yet.</td></tr> } }
       </tbody>
     </table></div>`,
 })

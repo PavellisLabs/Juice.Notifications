@@ -9,7 +9,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { AllowlistEntry } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/ui';
+import { LoadError, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -47,7 +47,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent],
+  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Destination allowlist">
       @if (!editing()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!entries.hasValue()" data-testid="allow-new">Allow a destination</button> } }
@@ -75,7 +75,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
       </form>
     }
     @if (entries.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (entries.error()) { <p class="na-error" data-testid="allowlist-error">{{ error() }}</p> }
+    @if (entries.error()) { <na-load-error data-testid="allowlist-error" [message]="error()" (retry)="reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="allowlist">
       <thead><tr><th>Destination</th><th>Ports</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
@@ -96,7 +96,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
               } @else { <span class="na-muted na-small" [title]="note(a)">read only</span> }
             </td>
           </tr>
-        } @empty { @if (!entries.isLoading()) { <tr><td colspan="4" class="na-muted">No private destinations are allowed.</td></tr> } }
+        } @empty { @if (!entries.isLoading() && !entries.error()) { <tr><td colspan="4" class="na-muted">No private destinations are allowed.</td></tr> } }
       </tbody>
     </table></div>
     @if (rowError()) { <p class="na-error" data-testid="allow-row-error">{{ rowError() }}</p> }`,

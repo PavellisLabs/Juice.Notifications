@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, Pipe, PipeTransform, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Pipe, PipeTransform, computed, inject, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { Problem } from '../core/models';
 
@@ -18,6 +19,22 @@ export class Badge {
   readonly state = input.required<string>();
   protected readonly tone = computed(() => OK.has(this.state()) ? 'ok' : WARN.has(this.state()) ? 'warn' : BAD.has(this.state()) ? 'bad' : 'none');
   protected readonly label = computed(() => words(this.state()));
+}
+
+/**
+ * A failed read: what went wrong and a Retry. A page shows it instead of the list's empty row, so a list that could not be read never
+ * says "none yet". An alert is announced when it appears; Retry is a plain button in the tab order and takes no focus by itself.
+ */
+@Component({
+  selector: 'na-load-error',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MatButtonModule],
+  template: `<p class="na-error na-load-error" role="alert">{{ message() }}
+    <button mat-button type="button" (click)="retry.emit()" data-testid="retry-load">Retry</button></p>`,
+})
+export class LoadError {
+  readonly message = input.required<string>();
+  readonly retry = output<void>();
 }
 
 /** `optedOut` → `opted out`, `resolverUnavailable` → `resolver unavailable`. */

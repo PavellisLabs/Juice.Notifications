@@ -36,7 +36,8 @@ export async function render<T>(page: Type<T>, api: Record<string, unknown> = {}
   });
   const fixture = TestBed.createComponent(page);
   if (!('tenantId' in inputs)) fixture.componentRef.setInput('tenantId', TENANT);
-  for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+  // An input given as `undefined` is not set (a page with no tenant input).
+  for (const [name, value] of Object.entries(inputs)) if (value !== undefined) fixture.componentRef.setInput(name, value);
   fixture.autoDetectChanges();
   await settle(fixture);
   return fixture;

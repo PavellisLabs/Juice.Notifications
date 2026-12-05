@@ -11,7 +11,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, validateAll, whenChanged } from '../shared/forms';
 import { LOCAL_SOURCE, personName } from '../shared/people';
 import { cursorList } from '../shared/resource';
-import { TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** Subscribers per page; a full page may have more after it. */
@@ -26,7 +26,7 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Subscribers">
@@ -73,7 +73,7 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
       <button mat-button type="button" (click)="clear()">Clear</button>
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (list.first.error()) { <p class="na-error" data-testid="subscribers-error">{{ error() }}</p> }
+    @if (list.first.error()) { <na-load-error data-testid="subscribers-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="subscribers">
       <thead><tr><th>Person</th><th>Identity</th><th>Linked identities</th><th>Locale</th><th>Time zone</th><th>First seen</th></tr></thead>
       <tbody>
@@ -88,7 +88,7 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
             <td>{{ s.timeZone ?? '—' }}</td>
             <td class="na-nowrap">{{ s.createdAt | date: 'MMM d, y, HH:mm' }}</td>
           </tr>
-        } @empty { @if (!list.first.isLoading()) { <tr><td colspan="6" class="na-muted">No subscribers match.</td></tr> } }
+        } @empty { @if (!list.first.isLoading() && !list.first.error()) { <tr><td colspan="6" class="na-muted">No subscribers match.</td></tr> } }
       </tbody>
     </table></div>
     <div class="na-more">

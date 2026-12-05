@@ -7,7 +7,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
-import { TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /**
@@ -16,7 +16,7 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
+  imports: [PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
   template: `
     <jc-page-header title="Types">
       <button mat-stroked-button type="button" (click)="types.reload()" data-testid="refresh">Refresh</button></jc-page-header>
@@ -26,7 +26,7 @@ import { PageHeader } from '@juice-js/layout';
         <input matInput [ngModel]="find()" (ngModelChange)="find.set($event)" placeholder="key, name or application" data-testid="types-find"></mat-form-field>
     </div>
     @if (types.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (types.error()) { <p class="na-error" data-testid="types-error">{{ error() }}</p> }
+    @if (types.error()) { <na-load-error data-testid="types-error" [message]="error()" (retry)="types.reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="types">
       <thead><tr><th>Type</th><th>Name</th><th>Application</th><th>Version</th><th>Templates</th></tr></thead>
       <tbody>
@@ -42,7 +42,7 @@ import { PageHeader } from '@juice-js/layout';
               } @empty { <span class="na-muted">none</span> }
             </td>
           </tr>
-        } @empty { @if (!types.isLoading()) { <tr><td colspan="5" class="na-muted">{{ find() ? 'No type matches.' : 'No types yet: an application linked to the tenant declares them.' }}</td></tr> } }
+        } @empty { @if (!types.isLoading() && !types.error()) { <tr><td colspan="5" class="na-muted">{{ find() ? 'No type matches.' : 'No types yet: an application linked to the tenant declares them.' }}</td></tr> } }
       </tbody>
     </table></div>`,
 })
