@@ -10,13 +10,13 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { NOTIFICATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
-import { Badge, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
+import { Badge, LoadError, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** The tenant's notifications, newest first (phase-4c-plan I52): by type, application, correlation, state and time, the filter in the URL. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
     <jc-page-header title="Notifications">
@@ -43,7 +43,7 @@ import { PageHeader } from '@juice-js/layout';
       <button mat-button type="button" (click)="clear()">Clear</button>
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (list.first.error()) { <p class="na-error" data-testid="notifications-error">{{ error() }}</p> }
+    @if (list.first.error()) { <na-load-error data-testid="notifications-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="notifications">
       <thead><tr><th>Notification</th><th>Type</th><th>Application</th><th>State</th><th>Correlation</th><th>Priority</th><th>Accepted</th><th>Actor</th></tr></thead>
       <tbody>
@@ -59,7 +59,7 @@ import { PageHeader } from '@juice-js/layout';
             <td class="na-nowrap">{{ n.acceptedAt | date: 'MMM d, HH:mm:ss' }}</td>
             <td>{{ n.actor }}</td>
           </tr>
-        } @empty { @if (!list.first.isLoading()) { <tr><td colspan="8" class="na-muted">No notifications match.</td></tr> } }
+        } @empty { @if (!list.first.isLoading() && !list.first.error()) { <tr><td colspan="8" class="na-muted">No notifications match.</td></tr> } }
       </tbody>
     </table></div>
     <div class="na-more">

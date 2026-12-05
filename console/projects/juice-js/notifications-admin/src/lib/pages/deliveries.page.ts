@@ -10,7 +10,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DeliveryFilter, NotificationsAdminApi } from '../core/api.service';
 import { DELIVERY_STATUSES } from '../core/models';
 import { cursorList } from '../shared/resource';
-import { Badge, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
+import { Badge, LoadError, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -21,7 +21,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
     <jc-page-header title="Deliveries">
@@ -71,7 +71,7 @@ import { tenantRights } from '../shared/rights';
     }
 
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (list.first.error()) { <p class="na-error" data-testid="deliveries-error">{{ error() }}</p> }
+    @if (list.first.error()) { <na-load-error data-testid="deliveries-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="deliveries">
       <thead><tr><th>Delivery</th><th>Status</th><th>Channel</th><th>Integration</th><th>Type</th><th>Attempts</th><th>Created</th><th>Last error</th></tr></thead>
       <tbody>
@@ -86,7 +86,7 @@ import { tenantRights } from '../shared/rights';
             <td class="na-nowrap">{{ d.createdAt | date: 'MMM d, HH:mm:ss' }}</td>
             <td class="na-small">{{ d.lastError }}</td>
           </tr>
-        } @empty { @if (!list.first.isLoading()) { <tr><td colspan="8" class="na-muted">No deliveries match.</td></tr> } }
+        } @empty { @if (!list.first.isLoading() && !list.first.error()) { <tr><td colspan="8" class="na-muted">No deliveries match.</td></tr> } }
       </tbody>
     </table></div>
     <div class="na-more">

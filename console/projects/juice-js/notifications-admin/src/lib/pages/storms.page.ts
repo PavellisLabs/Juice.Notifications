@@ -6,7 +6,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/ui';
+import { LoadError, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /**
@@ -15,13 +15,13 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, MatProgressBarModule, MatSlideToggleModule],
+  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatProgressBarModule, MatSlideToggleModule],
   template: `
     <jc-page-header title="Storms">
       <mat-slide-toggle [ngModel]="all()" (ngModelChange)="all.set($event)" data-testid="storms-all">Past ones too</mat-slide-toggle>
       <button mat-stroked-button type="button" (click)="storms.reload()">Refresh</button></jc-page-header>
     @if (storms.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (storms.error()) { <p class="na-error" data-testid="storms-error">{{ error() }}</p> }
+    @if (storms.error()) { <na-load-error data-testid="storms-error" [message]="error()" (retry)="storms.reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="storms">
       <thead><tr><th>Route</th><th>Started</th><th>Ended</th><th>Peak a minute</th><th>Sent to digests</th></tr></thead>
       <tbody>
@@ -33,7 +33,7 @@ import { PageHeader } from '@juice-js/layout';
             <td>{{ s.peak }}</td>
             <td>{{ s.digested }}</td>
           </tr>
-        } @empty { @if (!storms.isLoading()) { <tr><td colspan="5" class="na-muted">{{ all() ? 'No storms recorded.' : 'No storm now.' }}</td></tr> } }
+        } @empty { @if (!storms.isLoading() && !storms.error()) { <tr><td colspan="5" class="na-muted">{{ all() ? 'No storms recorded.' : 'No storm now.' }}</td></tr> } }
       </tbody>
     </table></div>`,
 })

@@ -15,7 +15,7 @@ import {
   matchOf, matchText, rowAction, submit, validateAll, whenChanged,
 } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -25,7 +25,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, Badge, TenantLinkPipe, NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
     <jc-page-header title="Routes">
@@ -77,7 +77,7 @@ import { tenantRights } from '../shared/rights';
       </form>
     }
     @if (routes.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (routes.error()) { <p class="na-error" data-testid="routes-error">{{ error() }}</p> }
+    @if (routes.error()) { <na-load-error data-testid="routes-error" [message]="error()" (retry)="routes.reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="routes">
       <thead><tr><th>Route</th><th>Matches</th><th>Targets</th><th>Digest</th><th>State</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
@@ -101,7 +101,7 @@ import { tenantRights } from '../shared/rights';
               } @else { <span class="na-muted na-small" [title]="note(r)">read only</span> }
             </td>
           </tr>
-        } @empty { @if (!routes.isLoading()) { <tr><td colspan="7" class="na-muted">No routes yet.</td></tr> } }
+        } @empty { @if (!routes.isLoading() && !routes.error()) { <tr><td colspan="7" class="na-muted">No routes yet.</td></tr> } }
       </tbody>
     </table></div>
     @if (rowError()) { <p class="na-error" data-testid="route-row-error">{{ rowError() }}</p> }`,

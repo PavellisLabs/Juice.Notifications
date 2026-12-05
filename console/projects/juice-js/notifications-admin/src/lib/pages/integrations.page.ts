@@ -8,7 +8,7 @@ import { Integration } from '../core/models';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 import { IntegrationForm } from './integration-form';
@@ -19,7 +19,7 @@ import { IntegrationForm } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
+  imports: [PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
   template: `
     <jc-page-header title="Delivery channels">
       @if (!creating()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="creating.set(true)" [disabled]="!providers.value() || !integrations.hasValue()" data-testid="integration-new">
@@ -32,7 +32,7 @@ import { IntegrationForm } from './integration-form';
       </section>
     }
     @if (integrations.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (integrations.error() || providers.error()) { <p class="na-error" data-testid="integrations-error">{{ error() }}</p> }
+    @if (integrations.error() || providers.error()) { <na-load-error data-testid="integrations-error" [message]="error()" (retry)="refresh()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="integrations">
       <thead><tr><th>Integration</th><th>Channel</th><th>Provider</th><th>Priority</th><th>State</th><th>Targets</th><th>Secret reference</th><th>Updated</th></tr></thead>
       <tbody>
@@ -46,7 +46,7 @@ import { IntegrationForm } from './integration-form';
             <td class="na-mono">{{ i.secretRef ?? '—' }}</td>
             <td class="na-nowrap">{{ i.updatedAt | date: 'MMM d, HH:mm' }}</td>
           </tr>
-        } @empty { @if (!integrations.isLoading()) { <tr><td colspan="8" class="na-muted">No integrations yet.</td></tr> } }
+        } @empty { @if (!integrations.isLoading() && !integrations.error()) { <tr><td colspan="8" class="na-muted">No integrations yet.</td></tr> } }
       </tbody>
     </table></div>`,
 })

@@ -13,7 +13,7 @@ import { Mute, Page } from '../core/models';
 import { FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFieldError, Pending, everyNotification, matchDraft, matchIssues,
   matchOf, matchText, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { cursorList } from '../shared/resource';
-import { Badge, instant, problemText } from '../shared/ui';
+import { Badge, LoadError, instant, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -27,7 +27,7 @@ const REASON_MAX = 500;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
+  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
     NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
     <jc-page-header title="Mutes">
@@ -77,7 +77,7 @@ const REASON_MAX = 500;
       </form>
     }
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (list.first.error()) { <p class="na-error" data-testid="mutes-error">{{ error() }}</p> }
+    @if (list.first.error()) { <na-load-error data-testid="mutes-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll"><table class="na-table" data-testid="mutes">
       <thead><tr><th>Matches</th><th>State</th><th>From</th><th>Until</th><th>Reason</th><th>By</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
@@ -102,7 +102,7 @@ const REASON_MAX = 500;
               }
             </td>
           </tr>
-        } @empty { @if (!list.first.isLoading()) { <tr><td colspan="7" class="na-muted">{{ all() ? 'No mutes.' : 'Nothing is muted.' }}</td></tr> } }
+        } @empty { @if (!list.first.isLoading() && !list.first.error()) { <tr><td colspan="7" class="na-muted">{{ all() ? 'No mutes.' : 'Nothing is muted.' }}</td></tr> } }
       </tbody>
     </table></div>
     <div class="na-more">

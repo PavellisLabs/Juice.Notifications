@@ -11,7 +11,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { Resolver } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, SECRET_REF_HINT, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { problemText } from '../shared/ui';
+import { LoadError, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** What each kind's `settings` hold, as a new resolver's starting point. */
@@ -30,7 +30,7 @@ const KIND_HINTS: Record<string, string> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, JsonPipe, FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [PageHeader, DatePipe, JsonPipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Resolvers">
@@ -92,7 +92,7 @@ const KIND_HINTS: Record<string, string> = {
       </form>
     }
     @if (resolvers.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
-    @if (resolvers.error()) { <p class="na-error" data-testid="resolvers-error">{{ error() }}</p> }
+    @if (resolvers.error()) { <na-load-error data-testid="resolvers-error" [message]="error()" (retry)="reload()" /> }
     @if (kinds.error()) { <p class="na-error" data-testid="resolver-kinds-error">The deployment's resolver kinds couldn't be read, so none can be added: {{ kindsError() }}</p> }
     <div class="na-table-scroll"><table class="na-table" data-testid="resolvers">
       <thead><tr><th>Resolver</th><th>Kind</th><th>Handles</th><th>Settings</th><th>Secret</th><th>State</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
@@ -119,7 +119,7 @@ const KIND_HINTS: Record<string, string> = {
               } @else { <span class="na-muted na-small" [title]="note(r)">read only</span> }
             </td>
           </tr>
-        } @empty { @if (!resolvers.isLoading()) { <tr><td colspan="8" class="na-muted">No resolvers yet: requests can name routes and addresses only.</td></tr> } }
+        } @empty { @if (!resolvers.isLoading() && !resolvers.error()) { <tr><td colspan="8" class="na-muted">No resolvers yet: requests can name routes and addresses only.</td></tr> } }
       </tbody>
     </table></div>
     @if (rowError()) { <p class="na-error" data-testid="resolver-row-error">{{ rowError() }}</p> }`,
