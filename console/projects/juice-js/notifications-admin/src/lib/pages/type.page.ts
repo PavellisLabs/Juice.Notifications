@@ -14,7 +14,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { TemplatePreview, TenantTypeDetail } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, DisabledInteractive, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -33,7 +33,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
-    NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent],
+    DisabledInteractive, NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header class="na-title-mono" [title]="key()" [crumbs]="[{ label: 'Types', link: (['types'] | naTenant: tenantId()) }]"
       data-testid="type-title">
@@ -121,9 +121,9 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
               @if (!t.serviceType) {
                 <div class="na-actions">
                   <button mat-flat-button type="button" (click)="save()" [disabled]="busy() || !dirty() || !body().trim() || !can.configure()"
-                    [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-save">Save</button>
+                    disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-save">Save</button>
                   <button mat-button type="button" (click)="revert()" [disabled]="busy() || !dirty() || !can.configure()"
-                    [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-revert">Revert</button>
+                    disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-revert">Revert</button>
                   @if (tpl.tenant !== null) {
                     @if (confirmingRemove()) {
                       <span class="na-confirm">Use the application's again{{ tpl.application === null ? ' (it has none here: nothing would be sent on this channel by a template)' : '' }}?
@@ -131,7 +131,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
                         <button mat-button type="button" (click)="confirmingRemove.set(false)">Keep ours</button></span>
                     } @else {
                       <button mat-button type="button" (click)="confirmingRemove.set(true)" [disabled]="busy() || dirty() || !can.configure()"
-                        [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-remove">Use the application's…</button>
+                        disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-remove">Use the application's…</button>
                     }
                   }
                   @if (saved()) { <span role="status" data-testid="template-saved">{{ saved() }}</span> }
