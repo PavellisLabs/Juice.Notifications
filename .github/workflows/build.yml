@@ -7,10 +7,14 @@ name: Build
 #   @juice-js/notifications-admin → <version>-alpha.<run> on npmjs, dist-tag "alpha" (npm i @juice-js/notifications-admin@alpha)
 #                                  ("version" in console/projects/juice-js/notifications-admin/package.json)
 # Run it by hand on a release/* branch to publish both. Beta and stable packages come only from a release tag
-# (release.yml).
+# (release.yml). A pull request into main or a release branch builds and tests only.
 on:
   push:
     branches: [ "main", "release/**", "dev/**" ]
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    branches: [ "main", "release/**" ]
     paths-ignore:
       - '**.md'
   workflow_dispatch:
@@ -80,7 +84,7 @@ jobs:
 
   alpha-nuget:
     needs: [ changes, dotnet, console ]
-    if: startsWith(github.ref, 'refs/heads/release/') && needs.changes.outputs.nuget == 'true'
+    if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/heads/release/') && needs.changes.outputs.nuget == 'true'
     uses: PavellisLabs/shared-workflows/.github/workflows/shared-pack.yml@net8
     with:
        Stage: alpha
@@ -90,7 +94,7 @@ jobs:
 
   alpha-npm:
     needs: [ changes, dotnet, console ]
-    if: startsWith(github.ref, 'refs/heads/release/') && needs.changes.outputs.npm == 'true'
+    if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/heads/release/') && needs.changes.outputs.npm == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
