@@ -7,7 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Route } from '../core/models';
 import {
@@ -108,6 +108,7 @@ import { tenantRights } from '../shared/rights';
 })
 export class RoutesPage {
   private readonly api = inject(NotificationsAdminApi);
+  private readonly router = inject(Router);
   readonly tenantId = input.required<string>();
   /** The user's rights here: controls they may not use are hidden (the API refuses them anyway). */
   protected readonly can = tenantRights(() => this.tenantId());
@@ -159,6 +160,8 @@ export class RoutesPage {
       if (!target || this.handedOff || !this.can.configure() || !this.routes.hasValue() || !this.integrations.hasValue()) return;
       this.handedOff = true;
       untracked(() => {
+        // A reload must not open New route again.
+        void this.router.navigate([], { queryParams: { target: null }, queryParamsHandling: 'merge', replaceUrl: true });
         this.edit(null);
         this.draft = { ...this.blank(), key: `alerts-to-${target}`, match: matchDraft({ type: 'alert.*' }), targets: [target] };
       });

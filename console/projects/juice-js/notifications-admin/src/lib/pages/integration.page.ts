@@ -190,6 +190,8 @@ export class IntegrationPage {
       if (!this.pending || !this.integration.value()) return;
       const { problem, ...target } = this.pending;
       this.pending = undefined;
+      // Back, Forward and a reload replay a page's history state: the refused target is shown once.
+      history.replaceState({ ...history.state, pendingTarget: undefined }, '');
       untracked(() => {
         this.edit(null);
         this.target = { ...target, address: target.address ?? '', addressRef: target.addressRef ?? '', enabled: true };

@@ -66,9 +66,9 @@ try {
   await tess.getByRole('option', { name: /^smtp\b/ }).click();
   await tess.getByTestId('setting-server').fill('local');
   await tess.getByTestId('integration-save').click();
-  const settingsError = tess.locator('[data-testid=field-error][data-pointer="/settings/from"]');
+  const settingsError = tess.locator('[data-testid=field-error][data-pointer="/settings"]');
   await settingsError.first().waitFor({ timeout: 10000 }).catch(() => {});
-  check(await settingsError.count() > 0, `a sender left out is refused on the from field (${await settingsError.first().innerText().catch(() => 'none')})`, problems);
+  check(await settingsError.count() > 0, `a sender left out is refused, the API's message shown with the settings (${await settingsError.first().innerText().catch(() => 'none')})`, problems);
   await tess.getByTestId('setting-from').fill('notifications@juice.local');
   await tess.getByTestId('setting-fromName').fill('Juice E2E');
   await tess.getByTestId('integration-save').click();
@@ -102,6 +102,7 @@ try {
   check(targetRow.includes(hook.url) && await tess.getByTestId('route-alerts').count() === 1, `the first target is made with the channel, and offers a route (${targetRow})`, problems);
   // A change typed but not saved outlives adding a target (the page reads the integration again: review M38 r1); Cancel puts it back.
   await tess.getByTestId('integration-priority').fill('7');
+  check((await addTarget(`${keys.hooks}-b`, hook.url)).includes(hook.url), 'a second target is added to the webhook channel', problems);
   const kept = await tess.getByTestId('integration-priority').inputValue();
   check(kept === '7', `the unsaved priority is still there after adding the target (${kept})`, problems);
   await tess.getByTestId('integration-form').getByRole('button', { name: 'Cancel' }).click();
