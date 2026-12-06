@@ -77,7 +77,8 @@ try {
   });
   await operator.goto(`${base}/tenants/${testTenant}/routes`);
   const newRoute = operator.getByTestId('route-new');
-  await newRoute.waitFor({ timeout: 15000 }).catch(() => {});
+  // The seeded route rows: loaded, so New route is disabled for the role, not for loading.
+  await operator.getByTestId('route-row').first().waitFor({ timeout: 15000 }).catch(() => {});
   check(await newRoute.getAttribute('aria-disabled').catch(() => null) === 'true' && await operator.locator('#routes-needs-role').isVisible()
     && (await operator.locator('#routes-needs-role').innerText()).includes('tenant admin role'), 'operator: New route disabled, the reason shown', problems);
   await newRoute.focus().catch(() => {});
