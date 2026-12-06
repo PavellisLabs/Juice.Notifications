@@ -32,9 +32,7 @@ describe('tenant shell header', () => {
     expect(shown.getAttribute('title')).toBe(tenant);
   });
 
-  it('falls back to the id when the name is null', () => {
-    const shown = header(null);
-    expect(shown.textContent?.trim()).toBe(tenant);
-    expect(shown.getAttribute('title')).toBe(tenant);
+  it('names nothing for a lone tenant that has only an id', () => {
+    expect(header(null)).toBeNull();
   });
 });
