@@ -10,7 +10,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { Subscriber } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, rowAction, submit, whenChanged } from './forms';
 import { apiResource } from './resource';
-import { LoadError, TenantLinkPipe, problemText } from './ui';
+import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from './ui';
 
 /** The source a local user's identity has (the `local` resolver's people). */
 export const LOCAL_SOURCE = 'local';
@@ -67,7 +67,7 @@ export interface MembersOf {
 @Component({
   selector: 'na-members',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe, NaFieldError,
+  imports: [NaTableScroll,FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe, NaFieldError,
     FormErrorsComponent],
   template: `
     <section class="na-card" data-testid="members">
@@ -85,7 +85,7 @@ export interface MembersOf {
       <na-form-errors [errors]="errors" [shown]="['/externalId']" />
       @if (members.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
       @if (members.error()) { <na-load-error data-testid="members-error" [message]="error()" (retry)="members.reload()" /> }
-      <div class="na-table-scroll"><table class="na-table">
+      <div class="na-table-scroll" naTableScroll="Members"><table class="na-table">
         <thead><tr><th>Person</th><th>Identity</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
         <tbody>
           @for (s of members.value() ?? []; track s.id) {

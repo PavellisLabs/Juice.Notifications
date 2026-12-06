@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Pipe, PipeTransform, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Directive, Pipe, PipeTransform, computed, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { Problem } from '../core/models';
@@ -35,6 +35,15 @@ export class Badge {
 export class LoadError {
   readonly message = input.required<string>();
   readonly retry = output<void>();
+}
+
+/** A table's scroll box, reachable by keyboard when it scrolls: focusable, and a named region (the value is the name). */
+@Directive({
+  selector: '[naTableScroll]',
+  host: { tabindex: '0', role: 'region', '[attr.aria-label]': 'naTableScroll()' },
+})
+export class NaTableScroll {
+  readonly naTableScroll = input.required<string>();
 }
 
 /** `optedOut` → `opted out`, `resolverUnavailable` → `resolver unavailable`. */

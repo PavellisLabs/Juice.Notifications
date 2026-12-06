@@ -14,7 +14,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { TemplatePreview, TenantTypeDetail } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -32,7 +32,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
+  imports: [NaTableScroll,PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
     TenantLinkPipe, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header class="na-title-mono" [title]="key()" [crumbs]="[{ label: 'Types', link: (['types'] | naTenant: tenantId()) }]"
@@ -163,7 +163,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
       <div class="na-grid-2">
         <section class="na-card">
           <h2>Versions</h2>
-          <div class="na-table-scroll"><table class="na-table" data-testid="type-versions">
+          <div class="na-table-scroll" naTableScroll="Versions"><table class="na-table" data-testid="type-versions">
             <thead><tr><th>Version</th><th>Name</th><th>Schema</th><th>Declared</th></tr></thead>
             <tbody>
               @for (v of newestFirst(t); track v.version) {

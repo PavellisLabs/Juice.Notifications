@@ -10,7 +10,7 @@ import { Group } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, keyIssue, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { MembersComponent, MembersOf } from '../shared/people';
 import { apiResource } from '../shared/resource';
-import { LoadError, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /**
@@ -19,7 +19,7 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent,
+  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent,
     MembersComponent],
   template: `
     <jc-page-header title="Groups">
@@ -50,7 +50,7 @@ import { PageHeader } from '@juice-js/layout';
     }
     @if (groups.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (groups.error()) { <na-load-error data-testid="groups-error" [message]="error()" (retry)="reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="groups">
+    <div class="na-table-scroll" naTableScroll="Groups"><table class="na-table" data-testid="groups">
       <thead><tr><th>Group</th><th>Name</th><th>Members</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (g of groups.value() ?? []; track g.key) {

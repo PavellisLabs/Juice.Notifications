@@ -11,11 +11,11 @@ import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Route } from '../core/models';
 import {
-  FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFieldError, isBlankNumber, keyIssue, managedNote, matchDraft, matchIssues,
-  matchOf, matchText, rowAction, submit, validateAll, whenChanged,
+  FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFieldError, firstField, focuser, isBlankNumber, keyIssue, managedNote, matchDraft,
+  matchIssues, matchOf, matchText, rowAction, submit, validateAll, whenChanged,
 } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -25,7 +25,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, Badge, TenantLinkPipe, NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
     <jc-page-header title="Routes">
@@ -72,13 +72,13 @@ import { tenantRights } from '../shared/rights';
         <div class="na-actions">
           <button mat-flat-button type="submit" [disabled]="busy() || (e.isNew && noTargets())" [attr.aria-describedby]="e.isNew && noTargets() ? 'route-no-targets' : null"
             data-testid="route-save">{{ e.isNew ? 'Create' : 'Save' }}</button>
-          <button mat-button type="button" (click)="editing.set(null)">Cancel</button>
+          <button mat-button type="button" (click)="closeForm()">Cancel</button>
         </div>
       </form>
     }
     @if (routes.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (routes.error()) { <na-load-error data-testid="routes-error" [message]="error()" (retry)="routes.reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="routes">
+    <div class="na-table-scroll" naTableScroll="Routes"><table class="na-table" data-testid="routes">
       <thead><tr><th>Route</th><th>Matches</th><th>Targets</th><th>Digest</th><th>State</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (r of routes.value() ?? []; track r.key) {
@@ -137,6 +137,9 @@ export class RoutesPage {
   protected readonly errors = new FormErrors();
   protected readonly editing = signal<{ isNew: boolean } | null>(null);
   protected readonly busy = signal(false);
+  private readonly focusOn = focuser();
+  /** The key of the row whose Edit opened the form (null: New). */
+  private opener: string | null = null;
   protected readonly confirming = signal<string | null>(null);
   protected readonly rowError = signal('');
   protected draft: { key: string; match: MatchDraft; targets: string[]; enabled: boolean; digestSeconds: number } = this.blank();
@@ -171,7 +174,15 @@ export class RoutesPage {
     this.draft = r ? { key: r.key, match: matchDraft(r.match), targets: [...r.targets], enabled: r.enabled, digestSeconds: r.digestSeconds ?? 0 } : this.blank();
     this.errors.clear();
     this.rowError.set('');
+    this.opener = r?.key ?? null;
     this.editing.set({ isNew: !r });
+    this.focusOn(firstField('[data-testid="route-form"]'));
+  }
+
+  /** The form is closed, and focus goes back to the Edit of the row that opened it, or New when that row is gone. */
+  protected closeForm(): void {
+    this.editing.set(null);
+    this.focusOn(`[data-key="${this.opener}"] [data-testid="route-edit"]`, '[data-testid="route-new"]');
   }
 
   protected save(): void {
@@ -197,7 +208,7 @@ export class RoutesPage {
     }
     submit(this.api.putRoute(this.tenantId(), key, { match: matchOf(this.draft.match), targets: this.draft.targets, enabled: this.draft.enabled,
       digestSeconds: digest }),
-      this.busy, this.errors, () => this.reload());
+      this.busy, this.errors, () => { this.reload(); this.closeForm(); });
   }
 
   protected delete(key: string): void {

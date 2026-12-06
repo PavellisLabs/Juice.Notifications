@@ -10,13 +10,13 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { CORRELATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** The tenant's correlations, newest first (phase-4c-plan I52): open, acknowledged, resolved, cancelled; keys are per application. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
     <jc-page-header title="Correlations">
@@ -37,7 +37,7 @@ import { PageHeader } from '@juice-js/layout';
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <na-load-error data-testid="correlations-error" [message]="error()" (retry)="list.first.reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="correlations">
+    <div class="na-table-scroll" naTableScroll="Correlations"><table class="na-table" data-testid="correlations">
       <thead><tr><th>Key</th><th>Application</th><th>State</th><th>Acknowledged</th><th>Resolved</th><th>Last notification</th></tr></thead>
       <tbody>
         @for (c of list.items(); track c.id) {

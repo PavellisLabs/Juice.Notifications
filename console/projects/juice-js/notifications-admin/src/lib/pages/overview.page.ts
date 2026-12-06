@@ -7,7 +7,7 @@ import { RouterLink } from '@angular/router';
 import { interval } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /**
@@ -17,7 +17,7 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [NaTableScroll,PageHeader, LoadError, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
     <jc-page-header title="Overview">
       @if (overview.value(); as o) { <span class="na-muted na-small" data-testid="overview-at">Last 24 hours, as of {{ o.at | date: 'MMM d, HH:mm:ss' }}</span> }
@@ -39,7 +39,7 @@ import { PageHeader } from '@juice-js/layout';
       <div class="na-grid-2">
         <section class="na-card">
           <h2>Deliveries by channel</h2>
-          <div class="na-table-scroll"><table class="na-table" data-testid="overview-deliveries">
+          <div class="na-table-scroll" naTableScroll="Deliveries by channel"><table class="na-table" data-testid="overview-deliveries">
             <thead><tr><th>Channel</th><th>Status</th><th>Count</th></tr></thead>
             <tbody>
               @for (d of o.deliveries; track d.channel + d.status) {
@@ -54,7 +54,7 @@ import { PageHeader } from '@juice-js/layout';
         </section>
         <section class="na-card">
           <h2>Failing integrations</h2>
-          <div class="na-table-scroll"><table class="na-table" data-testid="overview-failing">
+          <div class="na-table-scroll" naTableScroll="Failing integrations"><table class="na-table" data-testid="overview-failing">
             <thead><tr><th>Integration</th><th>Failed</th><th>Latest</th></tr></thead>
             <tbody>
               @for (i of o.failingIntegrations; track i.integration) {

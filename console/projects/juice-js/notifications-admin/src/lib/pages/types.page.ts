@@ -7,7 +7,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
-import { LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /**
@@ -16,7 +16,7 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
+  imports: [NaTableScroll,PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
   template: `
     <jc-page-header title="Types">
       <button mat-stroked-button type="button" (click)="types.reload()" data-testid="refresh">Refresh</button></jc-page-header>
@@ -27,12 +27,12 @@ import { PageHeader } from '@juice-js/layout';
     </div>
     @if (types.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (types.error()) { <na-load-error data-testid="types-error" [message]="error()" (retry)="types.reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="types">
+    <div class="na-table-scroll" naTableScroll="Types"><table class="na-table" data-testid="types">
       <thead><tr><th>Type</th><th>Name</th><th>Application</th><th>Version</th><th>Templates</th></tr></thead>
       <tbody>
         @for (t of shown(); track t.application + '/' + t.key) {
           <tr data-testid="type-row" [attr.data-key]="t.key">
-            <td><a class="na-mono" [routerLink]="['types', t.key] | naTenant: tenantId()">{{ t.key }}</a></td>
+            <td class="na-nowrap"><a class="na-mono" [routerLink]="['types', t.key] | naTenant: tenantId()">{{ t.key }}</a></td>
             <td>{{ t.name }}</td>
             <td>{{ t.application }}</td>
             <td>{{ t.version }}</td>

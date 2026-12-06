@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, Directive, effect, ElementRef, forwardRef, inject, input, Signal, signal, untracked, WritableSignal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, Directive, effect, ElementRef, forwardRef, inject, Injector, input, Signal, signal, untracked, WritableSignal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
@@ -188,6 +188,21 @@ export function whenChanged(source: () => unknown, act: () => void): void {
     source();
     untracked(act);
   });
+}
+
+/** The first enabled field inside `root` (a selector). */
+export const firstField = (root: string) => `${root} :is(input, select, textarea, mat-select, [role="combobox"]):not([disabled])`;
+
+/**
+ * Call in a field initializer. The returned function focuses, after the next render, the first of the selectors that matches in the page:
+ * into a form just opened, or back to the control that opened it (the later selectors are the fallback when that control is gone).
+ */
+export function focuser(): (...selectors: string[]) => void {
+  const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  const injector = inject(Injector);
+  // A microtask later: ngModel disables a field (the key of a form that edits) in one, so it is still enabled during the render.
+  return (...selectors) => afterNextRender(
+    () => queueMicrotask(() => selectors.map(s => host.querySelector<HTMLElement>(s)).find(Boolean)?.focus()), { injector });
 }
 
 /** Whether a number field holds a number: a cleared one reads null (or ''), which Number() would send as 0. */

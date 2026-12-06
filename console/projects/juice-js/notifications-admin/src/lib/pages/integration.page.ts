@@ -11,9 +11,9 @@ import { map } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Integration, Target } from '../core/models';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
-import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
+import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, firstField, focuser, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 import { IntegrationForm } from './integration-form';
@@ -25,7 +25,7 @@ import { IntegrationForm } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
+  imports: [NaTableScroll,PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
     TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm],
   template: `
     <jc-page-header [title]="key()" [crumbs]="[{ label: 'Delivery channels', link: (['integrations'] | naTenant: tenantId()) }]"
@@ -98,11 +98,11 @@ import { IntegrationForm } from './integration-form';
               <na-form-errors [errors]="targetErrors" [shown]="['/key', '/address', '/addressRef']" [reload]="reloadFn" />
               <div class="na-actions">
                 <button mat-flat-button type="submit" [disabled]="busy()" data-testid="target-save">{{ e.isNew ? 'Add' : 'Save' }}</button>
-                <button mat-button type="button" (click)="editing.set(null)">Cancel</button>
+                <button mat-button type="button" (click)="closeTarget()">Cancel</button>
               </div>
             </form>
           }
-          <div class="na-table-scroll"><table class="na-table" data-testid="targets">
+          <div class="na-table-scroll" naTableScroll="Targets"><table class="na-table" data-testid="targets">
             <thead><tr><th>Target</th><th>Address</th><th>State</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (t of i.targets; track t.key) {
@@ -161,6 +161,9 @@ export class IntegrationPage {
   protected readonly actionError = signal('');
 
   protected readonly editing = signal<{ isNew: boolean } | null>(null);
+  private readonly focusOn = focuser();
+  /** The key of the target whose Edit opened the form (null: Add a target). */
+  private opener: string | null = null;
   protected target = { key: '', address: '', addressRef: '', enabled: true };
   protected readonly targetErrors = new FormErrors();
   protected readonly confirmingTarget = signal<string | null>(null);
@@ -208,7 +211,15 @@ export class IntegrationPage {
     this.target = t ? { key: t.key, address: t.address ?? '', addressRef: t.addressRef ?? '', enabled: t.enabled }
       : { key: '', address: '', addressRef: '', enabled: true };
     this.targetErrors.clear();
+    this.opener = t?.key ?? null;
     this.editing.set({ isNew: !t });
+    this.focusOn(firstField('[data-testid="target-form"]'));
+  }
+
+  /** The form is closed, and focus goes back to the Edit of the target that opened it, or Add a target when that target is gone. */
+  protected closeTarget(): void {
+    this.editing.set(null);
+    this.focusOn(`[data-key="${this.opener}"] [data-testid="target-edit"]`, '[data-testid="target-new"]');
   }
 
   protected saveTarget(): void {
@@ -234,7 +245,7 @@ export class IntegrationPage {
       return;
     }
     submit(this.api.putTarget(this.tenantId(), this.key(), key, { address: address || null, addressRef: addressRef || null, enabled: this.target.enabled }),
-      this.busy, this.targetErrors, () => this.reload());
+      this.busy, this.targetErrors, () => { this.reload(); this.closeTarget(); });
   }
 
   protected deleteTarget(key: string): void {
