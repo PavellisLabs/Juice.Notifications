@@ -1,7 +1,7 @@
 // M36 and M42 (phase-4c-plan proof point 2): someone signed in without an admin role (ann) gets the no-access page from the home, a
 // tenant's deep link and a menu link, saying why, and no tenant data: the access read is answered (none) and nothing is refused. Every page:
 // each tenant page (detail pages by real ids) and the applications are the no-access page for her, and her token is refused every read they
-// start from, which paul (platform admin) is answered.
+// start from, which paul (platform admin) is answered. Then (#80) an operator on Routes: New route disabled with the reason, inert by keyboard.
 import { launch, signIn, close, check, shot, finish, settled, base, testTenant, receiver, seedTenant, unseed, tenantPages, personToken,
   attempt, uncoveredTenantRoutes } from './lib.mjs';
 
@@ -66,6 +66,25 @@ try {
       && await ann.getByTestId('tenant-bar').count() === 0, `ann at ${route.replace(testTenant, '…a1')}: no access (${reason})`, problems);
   }
   await close(ann);
+
+  // #80: an operator (read and operate, no configure) on Routes sees New route disabled with the reason, reaches it by keyboard, and Enter
+  // opens nothing. No local user has only those rights (ITenantAccess gives tess configure), so her access answer is narrowed in the browser.
+  const operator = await signIn(browser, 'tess', problems, { path: '/' });
+  await operator.context().route('**/api/v1/access', async r => {
+    const answer = await (await r.fetch()).json();
+    const tenant = answer.tenants.find(t => t.id === testTenant) ?? { id: testTenant, name: null };
+    await r.fulfill({ json: { ...answer, platformAdmin: false, allTenants: false, tenants: [{ ...tenant, rights: ['read', 'operate'] }] } });
+  });
+  await operator.goto(`${base}/tenants/${testTenant}/routes`);
+  const newRoute = operator.getByTestId('route-new');
+  await newRoute.waitFor({ timeout: 15000 }).catch(() => {});
+  check(await newRoute.getAttribute('aria-disabled').catch(() => null) === 'true' && await operator.locator('#routes-needs-role').isVisible()
+    && (await operator.locator('#routes-needs-role').innerText()).includes('tenant admin role'), 'operator: New route disabled, the reason shown', problems);
+  await newRoute.focus().catch(() => {});
+  await operator.keyboard.press('Enter');
+  check(await operator.evaluate(() => document.activeElement?.getAttribute('data-testid')) === 'route-new'
+    && await operator.getByTestId('route-form').count() === 0, 'operator: New route takes focus and Enter opens no form', problems);
+  await close(operator);
 } finally {
   await browser?.close();
   await hook.close();
