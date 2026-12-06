@@ -32,7 +32,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
     TenantLinkPipe, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header class="na-title-mono" [title]="key()" [crumbs]="[{ label: 'Types', link: (['types'] | naTenant: tenantId()) }]"

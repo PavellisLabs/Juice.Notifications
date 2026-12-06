@@ -30,7 +30,7 @@ const KIND_HINTS: Record<string, string> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, JsonPipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [NaTableScroll, PageHeader, DatePipe, JsonPipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Resolvers">

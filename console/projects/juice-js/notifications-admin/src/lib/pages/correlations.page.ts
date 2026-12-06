@@ -10,13 +10,13 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { CORRELATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** The tenant's correlations, newest first (phase-4c-plan I52): open, acknowledged, resolved, cancelled; keys are per application. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
     <jc-page-header title="Correlations">

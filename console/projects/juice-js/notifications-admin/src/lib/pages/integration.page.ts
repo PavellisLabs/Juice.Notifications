@@ -13,7 +13,7 @@ import { Integration, Target } from '../core/models';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, firstField, focuser, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 import { IntegrationForm } from './integration-form';
@@ -25,7 +25,7 @@ import { IntegrationForm } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
     TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm],
   template: `
     <jc-page-header [title]="key()" [crumbs]="[{ label: 'Delivery channels', link: (['integrations'] | naTenant: tenantId()) }]"
@@ -219,7 +219,7 @@ export class IntegrationPage {
   /** The form is closed, and focus goes back to the Edit of the target that opened it, or Add a target when that target is gone. */
   protected closeTarget(): void {
     this.editing.set(null);
-    this.focusOn(`[data-key="${this.opener}"] [data-testid="target-edit"]`, '[data-testid="target-new"]');
+    this.focusOn(this.opener && `[data-key="${this.opener}"] [data-testid="target-edit"]`, '[data-testid="target-new"]');
   }
 
   protected saveTarget(): void {

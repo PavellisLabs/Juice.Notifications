@@ -13,7 +13,7 @@ import { Mute, Page } from '../core/models';
 import { FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFieldError, Pending, everyNotification, firstField, focuser, matchDraft, matchIssues,
   matchOf, matchText, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { cursorList } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll,instant, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, instant, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -27,7 +27,7 @@ const REASON_MAX = 500;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
     NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
     <jc-page-header title="Mutes">

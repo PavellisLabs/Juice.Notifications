@@ -6,7 +6,7 @@ import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Recipient, RecipientOutcome } from '../core/models';
 import { apiResource, cursorList } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** Why a recipient got what they got (deferred #36): one sentence per outcome. */
@@ -33,7 +33,7 @@ const BYPASSED: Record<string, string> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
     <jc-page-header class="na-title-mono" [title]="id()" [crumbs]="[{ label: 'Notifications', link: (['notifications'] | naTenant: tenantId()) }]"
       data-testid="notification-id">

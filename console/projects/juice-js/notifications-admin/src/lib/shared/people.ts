@@ -67,7 +67,7 @@ export interface MembersOf {
 @Component({
   selector: 'na-members',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe, NaFieldError,
+  imports: [NaTableScroll, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe, NaFieldError,
     FormErrorsComponent],
   template: `
     <section class="na-card" data-testid="members">

@@ -1,12 +1,12 @@
 import { ComponentFixture } from '@angular/core/testing';
 import { Type } from '@angular/core';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { IntegrationPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/integration.page';
 import { IntegrationsPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/integrations.page';
 import { MutesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/mutes.page';
 import { RoutesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/routes.page';
 import { TypesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/types.page';
-import { byId, click, render, root, settle } from './harness';
+import { byId, click, render, root, settle, submitForm } from './harness';
 
 const now = '2026-11-28T00:00:00Z';
 const target = { key: 'ops', address: 'https://hooks.example.com/ops', addressRef: null, enabled: true, managedBy: 'api', updatedAt: now };
@@ -60,6 +60,32 @@ describe('keyboard and 390 px (#68)', () => {
     expect(isTestId('route-key')).toBe(false); // the key is fixed on an edit: a disabled field is skipped
     await press(f, cancelIn(f, 'route-form'));
     expect(focused()).toBe(at(f, '[data-key="r1"] [data-testid="route-edit"]'));
+  });
+
+  it('Routes_SaveOfARowsEdit_GivesFocusToThatRowsEdit', async () => {
+    const f = await attached(RoutesPage, { routes: () => of([route]), integrations: () => of([integration]), putRoute: () => of({}) });
+    await press(f, at(f, '[data-key="r1"] [data-testid="route-edit"]'));
+    await submitForm(f, 'route-form');
+    expect(focused()).toBe(at(f, '[data-key="r1"] [data-testid="route-edit"]'));
+  });
+
+  it('Routes_SaveAfterTheRowIsGone_GivesFocusToNew', async () => {
+    const routes = vi.fn(() => of([route]));
+    const f = await attached(RoutesPage, { routes, integrations: () => of([integration]), putRoute: () => { routes.mockReturnValue(of([])); return of({}); } });
+    await press(f, at(f, '[data-key="r1"] [data-testid="route-edit"]'));
+    await submitForm(f, 'route-form');
+    expect(root(f).querySelector('[data-key="r1"]')).toBeNull();
+    expect(isTestId('route-new')).toBe(true);
+  });
+
+  it('Routes_SaveFinishingAfterThePageIsDestroyed_DoesNotThrow', async () => {
+    const saved = new Subject<unknown>();
+    const f = await attached(RoutesPage, { routes: () => of([route]), integrations: () => of([integration]), putRoute: () => saved });
+    await press(f, at(f, '[data-key="r1"] [data-testid="route-edit"]'));
+    await submitForm(f, 'route-form');
+    f.destroy();
+    expect(() => { saved.next({}); saved.complete(); }).not.toThrow();
+    await new Promise(resolve => setTimeout(resolve, 5));
   });
 
   it('Integrations_New_FocusesTheForm_CancelGoesBackToNew', async () => {

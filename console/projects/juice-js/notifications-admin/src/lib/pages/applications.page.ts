@@ -37,7 +37,7 @@ export const SERVICE_APPLICATION = 'notifications';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
+  imports: [NaTableScroll, PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
     FormErrorsComponent],
   host: { class: 'na-page' },
   styles: `:host { display: block; padding: 16px; }`,
