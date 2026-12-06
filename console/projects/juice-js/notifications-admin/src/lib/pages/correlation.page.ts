@@ -44,14 +44,14 @@ import { tenantRights } from '../shared/rights';
           <form class="na-actions" (ngSubmit)="change('resolve')">
             @if (c.state === 'open') {
               <button mat-stroked-button type="button" (click)="change('acknowledge')" [disabled]="busy() || !can.configure()" disabledInteractive
-                [attr.aria-describedby]="can.configure() ? null : 'correlation-needs-role'" data-testid="acknowledge">Acknowledge</button>
+                aria-describedby="correlation-needs-role" data-testid="acknowledge">Acknowledge</button>
             }
             <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Outcome</mat-label>
               <input matInput name="outcome" [(ngModel)]="outcome" [disabled]="!can.configure()" maxlength="500" data-testid="resolve-outcome"></mat-form-field>
             <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" disabledInteractive
-              [attr.aria-describedby]="can.configure() ? null : 'correlation-needs-role'" data-testid="resolve">Resolve</button>
+              aria-describedby="correlation-needs-role" data-testid="resolve">Resolve</button>
             <button mat-button type="button" (click)="change('cancel')" [disabled]="busy() || !can.configure()" disabledInteractive
-              [attr.aria-describedby]="can.configure() ? null : 'correlation-needs-role'" data-testid="cancel">Cancel it</button>
+              aria-describedby="correlation-needs-role" data-testid="cancel">Cancel it</button>
             <span class="na-muted na-small">Resolving or cancelling stops what's still due (escalations, waiting steps).</span>
           </form>
           <na-needs-role id="correlation-needs-role" class="na-muted na-small" [allowed]="can.configure()" />

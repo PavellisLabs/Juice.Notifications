@@ -72,7 +72,8 @@ describe('a role-gated control', () => {
     expect(reasons(f)).toHaveLength(0);
     for (const id of controls) {
       const button = byId(f, id);
-      expect(button.getAttribute('aria-describedby'), `${id} describedby`).toBeNull();
+      // The reference stays; the reason it names is empty for an admin, so it describes nothing.
+      expect(root(f).querySelector(`#${button.getAttribute('aria-describedby')}`)?.textContent?.trim() ?? '', `${id} describedby`).toBe('');
       if (!idle.has(id)) expect(button.getAttribute('aria-disabled'), `${id} enabled`).not.toBe('true');
     }
   });
@@ -88,9 +89,8 @@ describe('a role-gated control', () => {
       expect(button.tabIndex, `${id} tabIndex`).toBeGreaterThanOrEqual(0);
       const reason = root(f).querySelector<HTMLElement>(`#${button.getAttribute('aria-describedby')}`);
       expect(reason?.textContent, `${id} reason`).toContain('Changing this needs the tenant admin role.');
-      // Enter on a button is a keydown and the click the browser makes of it.
-      button.click();
-      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      // A click is what the directive stops. A browser turns Enter and Space on the button, and Enter in a field (implicit submission through
+      // the default button), into that click; jsdom doesn't, so only the click is tested here (the no-access journey presses Enter for real).
       button.click();
       f.detectChanges();
       expect(root(f).innerHTML, `${id} changed the page`).toBe(before);

@@ -51,7 +51,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
   template: `
     <jc-page-header title="Destination allowlist">
       @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!entries.hasValue() || !can.configure()" disabledInteractive
-        [attr.aria-describedby]="can.configure() ? null : 'allowlist-needs-role'" data-testid="allow-new">Allow a destination</button> }
+        aria-describedby="allowlist-needs-role" data-testid="allow-new">Allow a destination</button> }
       <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="allowlist-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     <p class="na-hint">Private hosts and networks webhooks may reach. Public hosts need no entry: they are reached over https on port 443.</p>
@@ -89,13 +89,13 @@ export function portIssues(parts: string[]): FieldIssue[] {
             <td class="na-nowrap">
               @if (a.managedBy === 'api') {
                 <button mat-button type="button" (click)="edit(a)" [disabled]="!can.configure()" disabledInteractive
-                  [attr.aria-describedby]="can.configure() ? null : 'allowlist-needs-role'" data-testid="allow-edit">Edit</button>
+                  aria-describedby="allowlist-needs-role" data-testid="allow-edit">Edit</button>
                 @if (confirming() === a.destination) {
                   <button mat-flat-button type="button" (click)="delete(a.destination)" [disabled]="busy()" data-testid="allow-delete-confirm">Remove</button>
                   <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
                   <button mat-button type="button" (click)="confirming.set(a.destination)" [disabled]="!can.configure()" disabledInteractive
-                    [attr.aria-describedby]="can.configure() ? null : 'allowlist-needs-role'" data-testid="allow-delete">Remove…</button>
+                    aria-describedby="allowlist-needs-role" data-testid="allow-delete">Remove…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(a)">read only</span> }
             </td>

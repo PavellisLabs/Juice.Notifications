@@ -30,7 +30,7 @@ import { tenantRights } from '../shared/rights';
   template: `
     <jc-page-header title="Routes">
       @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!routes.hasValue() || !can.configure()"
-        disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'routes-needs-role'" data-testid="route-new">New route</button> }
+        disabledInteractive aria-describedby="routes-needs-role" data-testid="route-new">New route</button> }
       <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="routes-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     @if (editing(); as e) {
@@ -93,14 +93,14 @@ import { tenantRights } from '../shared/rights';
             <td class="na-nowrap">{{ r.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
               @if (r.managedBy === 'api') {
-                <button mat-button type="button" (click)="edit(r)" [disabled]="!can.configure()" disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'routes-needs-role'"
+                <button mat-button type="button" (click)="edit(r)" [disabled]="!can.configure()" disabledInteractive aria-describedby="routes-needs-role"
                   data-testid="route-edit">Edit</button>
                 @if (confirming() === r.key) {
                   <button mat-flat-button type="button" (click)="delete(r.key)" [disabled]="busy()" data-testid="route-delete-confirm">Delete</button>
                   <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
                   <button mat-button type="button" (click)="confirming.set(r.key)" [disabled]="!can.configure()"
-                    disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'routes-needs-role'" data-testid="route-delete">Delete…</button>
+                    disabledInteractive aria-describedby="routes-needs-role" data-testid="route-delete">Delete…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(r)">read only</span> }
             </td>

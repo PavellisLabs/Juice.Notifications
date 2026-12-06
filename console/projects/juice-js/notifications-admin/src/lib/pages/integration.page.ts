@@ -55,11 +55,11 @@ import { ChannelState, IntegrationForm } from './integration-form';
           <div class="na-actions">
             @if (provider()?.registersCallbacks) {
               <button mat-stroked-button type="button" (click)="registerCallbacks()" [disabled]="busy() || !can.configure()"
-                disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="integration-callbacks">Register callbacks</button>
+                disabledInteractive aria-describedby="integration-needs-role" data-testid="integration-callbacks">Register callbacks</button>
             }
             @if (!confirmingDelete()) {
               <button mat-button type="button" (click)="confirmingDelete.set(true)" [disabled]="!can.configure()"
-                disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="integration-delete">Delete…</button>
+                disabledInteractive aria-describedby="integration-needs-role" data-testid="integration-delete">Delete…</button>
             } @else {
               <span class="na-confirm">Delete {{ i.key }} and its {{ i.targets.length }} target(s)?
                 <button mat-flat-button type="button" (click)="delete()" [disabled]="busy()" data-testid="integration-delete-confirm">Delete</button>
@@ -76,7 +76,7 @@ import { ChannelState, IntegrationForm } from './integration-form';
         <section class="na-card">
           <div class="na-head"><h2>Targets</h2><span class="na-spacer"></span>
             @if (!managed() && !editing()) { <button mat-stroked-button type="button" (click)="edit(null)" [disabled]="!can.configure()"
-              disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="target-new">Add a target</button> }</div>
+              disabledInteractive aria-describedby="integration-needs-role" data-testid="target-new">Add a target</button> }</div>
           @if (ready && ready === key()) {
             <p class="na-notice" data-testid="channel-ready">Channel ready.
               <a mat-flat-button [routerLink]="['routes'] | naTenant: tenantId()" [queryParams]="{ target: ready }" data-testid="route-alerts">Route alerts to it</a></p>
@@ -124,13 +124,13 @@ import { ChannelState, IntegrationForm } from './integration-form';
                   <td class="na-nowrap">
                     @if (!managed() && t.managedBy === 'api') {
                       <button mat-button type="button" (click)="edit(t)" [disabled]="!can.configure()"
-                        disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="target-edit">Edit</button>
+                        disabledInteractive aria-describedby="integration-needs-role" data-testid="target-edit">Edit</button>
                       @if (confirmingTarget() === t.key) {
                         <button mat-flat-button type="button" (click)="deleteTarget(t.key)" [disabled]="busy()" data-testid="target-delete-confirm">Delete</button>
                         <button mat-button type="button" (click)="confirmingTarget.set(null)">Keep</button>
                       } @else {
                         <button mat-button type="button" (click)="confirmingTarget.set(t.key)" [disabled]="!can.configure()"
-                          disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="target-delete">Delete…</button>
+                          disabledInteractive aria-describedby="integration-needs-role" data-testid="target-delete">Delete…</button>
                       }
                     }
                   </td>
