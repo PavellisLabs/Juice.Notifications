@@ -50,7 +50,8 @@ import { ChannelState, IntegrationForm } from './integration-form';
         } @else if (providers.value(); as available) {
           <na-integration-form [tenantId]="tenantId()" [providers]="available" [existing]="i" [reloadFn]="reloadFn" (saved)="reload()" />
         }
-        @if (!managed()) {
+        <!-- An admin's actions come with the form, once the providers load; a non-admin sees them disabled beside the read-only view. -->
+        @if (!managed() && (providers.value() || !can.configure())) {
           <div class="na-actions">
             @if (provider()?.registersCallbacks) {
               <button mat-stroked-button type="button" (click)="registerCallbacks()" [disabled]="busy() || !can.configure()"
