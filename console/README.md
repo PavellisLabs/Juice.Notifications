@@ -23,6 +23,7 @@ node e2e/deliveries.mjs                      # a failed delivery found, inspecte
 node e2e/why-not.mjs                         # a muted, opted-out and deferred recipient, each with why
 node e2e/correlations.mjs                    # a correlation found, acknowledged and resolved
 node e2e/configure.mjs                       # tess sets up email and webhook delivery in the browser; both arrive
+node e2e/route-setup.mjs                     # a signed webhook routed to alerts in at most 4 inputs on 2 screens; an alert arrives
 node e2e/content.mjs                         # types, a template edited with its preview, display groups
 node e2e/people.mjs                          # subscribers, local users, groups, topics, resolvers
 node e2e/platform.mjs                        # tenant settings; applications and their tenants (paul)
