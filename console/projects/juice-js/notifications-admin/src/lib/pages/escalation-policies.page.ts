@@ -14,7 +14,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { ESCALATION_RECIPIENT_KINDS, EscalationPolicy, EscalationRecipient, EscalationStep } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, isBlankNumber, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -28,7 +28,7 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule,
+  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Escalation policies">
@@ -108,7 +108,7 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
     @if (policies.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (policies.error()) { <na-load-error data-testid="policies-error" [message]="error()" (retry)="reload()" /> }
     @if (resolvers.error()) { <p class="na-error" data-testid="resolvers-error">The resolvers couldn't be read, so none can be chosen: {{ resolversError() }}</p> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="policies">
+    <div class="na-table-scroll" naTableScroll="Escalation policies"><table class="na-table" data-testid="policies">
       <thead><tr><th>Policy</th><th>Steps</th><th>Acknowledging</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (p of policies.value() ?? []; track p.key) {

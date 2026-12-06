@@ -6,9 +6,9 @@ import { Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Integration } from '../core/models';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
-import { whenChanged } from '../shared/forms';
+import { firstField, focuser, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 import { IntegrationForm } from './integration-form';
@@ -19,21 +19,21 @@ import { IntegrationForm } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
+  imports: [NaTableScroll,PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
   template: `
     <jc-page-header title="Delivery channels">
-      @if (!creating()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="creating.set(true)" [disabled]="!providers.value() || !integrations.hasValue()" data-testid="integration-new">
+      @if (!creating()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="open()" [disabled]="!providers.value() || !integrations.hasValue()" data-testid="integration-new">
         New integration</button> } }
       <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
     <!-- Only with the list read: a PUT creates or replaces, so a new key is checked against the tenant's. -->
     @if (creating() && integrations.hasValue() && providers.value(); as available) {
       <section class="na-card"><h2>New integration</h2>
-        <na-integration-form [tenantId]="tenantId()" [providers]="available" [takenKeys]="keys()" (saved)="created($event)" (cancelled)="creating.set(false)" />
+        <na-integration-form [tenantId]="tenantId()" [providers]="available" [takenKeys]="keys()" (saved)="created($event)" (cancelled)="cancel()" />
       </section>
     }
     @if (integrations.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (integrations.error() || providers.error()) { <na-load-error data-testid="integrations-error" [message]="error()" (retry)="refresh()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="integrations">
+    <div class="na-table-scroll" naTableScroll="Integrations"><table class="na-table" data-testid="integrations">
       <thead><tr><th>Integration</th><th>Channel</th><th>Provider</th><th>Priority</th><th>State</th><th>Targets</th><th>Secret reference</th><th>Updated</th></tr></thead>
       <tbody>
         @for (i of sorted(); track i.key) {
@@ -61,6 +61,7 @@ export class IntegrationsPage {
   protected readonly integrations = apiResource({ params: () => this.tenantId(), stream: ({ params }) => this.api.integrations(params) });
   protected readonly providers = apiResource({ params: () => this.tenantId(), stream: ({ params }) => this.api.providers(params) });
   protected readonly creating = signal(false);
+  private readonly focusOn = focuser();
   protected readonly keys = computed(() => (this.integrations.value() ?? []).map(i => i.key));
   /** By channel, then in the order the dispatcher tries them. */
   protected readonly sorted = computed(() => [...(this.integrations.value() ?? [])]
@@ -70,6 +71,16 @@ export class IntegrationsPage {
   constructor() {
     // Reused for another tenant: a form opened for the last one is closed.
     whenChanged(() => this.tenantId(), () => this.creating.set(false));
+  }
+
+  protected open(): void {
+    this.creating.set(true);
+    this.focusOn(firstField('na-integration-form'));
+  }
+
+  protected cancel(): void {
+    this.creating.set(false);
+    this.focusOn('[data-testid="integration-new"]');
   }
 
   protected refresh(): void {

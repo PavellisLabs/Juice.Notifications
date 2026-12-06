@@ -10,7 +10,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DeliveryFilter, NotificationsAdminApi } from '../core/api.service';
 import { DELIVERY_STATUSES } from '../core/models';
 import { cursorList } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll,TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -21,7 +21,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
     <jc-page-header title="Deliveries">
@@ -72,7 +72,7 @@ import { tenantRights } from '../shared/rights';
 
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <na-load-error data-testid="deliveries-error" [message]="error()" (retry)="list.first.reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="deliveries">
+    <div class="na-table-scroll" naTableScroll="Deliveries"><table class="na-table" data-testid="deliveries">
       <thead><tr><th>Delivery</th><th>Status</th><th>Channel</th><th>Integration</th><th>Type</th><th>Attempts</th><th>Created</th><th>Last error</th></tr></thead>
       <tbody>
         @for (d of list.items(); track d.id) {

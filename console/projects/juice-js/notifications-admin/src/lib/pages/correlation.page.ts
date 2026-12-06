@@ -8,7 +8,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -18,7 +18,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [NaTableScroll,PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
     <jc-page-header [title]="key()" [crumbs]="[{ label: 'Correlations', link: (['correlations'] | naTenant: tenantId()) }, { label: application() }]"
       data-testid="correlation-key">
@@ -56,7 +56,7 @@ import { tenantRights } from '../shared/rights';
       </section>
       <section class="na-card">
         <h2>Notifications</h2>
-        <div class="na-table-scroll"><table class="na-table" data-testid="correlation-notifications">
+        <div class="na-table-scroll" naTableScroll="Notifications"><table class="na-table" data-testid="correlation-notifications">
           <thead><tr><th>Notification</th><th>Type</th><th>State</th><th>Created</th></tr></thead>
           <tbody>
             @for (n of c.notifications; track n.id) {

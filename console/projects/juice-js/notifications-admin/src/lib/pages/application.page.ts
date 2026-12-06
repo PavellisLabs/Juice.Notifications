@@ -13,7 +13,7 @@ import { Application } from '../core/models';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, rowAction, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { SERVICE_APPLICATION, applicationIssues } from './applications.page';
 
@@ -30,7 +30,7 @@ function blank() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [NaTableScroll,PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     NaFieldError, FormErrorsComponent],
   host: { class: 'na-page' },
   styles: `:host { display: block; padding: 16px; }`,
@@ -105,7 +105,7 @@ function blank() {
           </form>
           <na-form-errors [errors]="linkErrors" [shown]="['/tenantId']" [reload]="reloadFn" />
         }
-        <div class="na-table-scroll"><table class="na-table">
+        <div class="na-table-scroll" naTableScroll="Linked tenants"><table class="na-table">
           <thead><tr><th>Tenant</th><th>Id</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
           <tbody>
             @for (t of a.tenants; track t) {
