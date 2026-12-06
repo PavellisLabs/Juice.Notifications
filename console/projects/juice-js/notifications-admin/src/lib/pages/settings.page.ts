@@ -10,7 +10,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { TenantSettings } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, DisabledInteractive, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -38,7 +38,7 @@ function drafted(s: TenantSettings): Draft {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NeedsRole, TenantLinkPipe,
+  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, DisabledInteractive, NeedsRole, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Settings">
@@ -78,7 +78,7 @@ function drafted(s: TenantSettings): Draft {
           a delivery can be investigated after what it said is gone.</p>
         <na-form-errors [errors]="errors" [shown]="pointers" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" [attr.aria-describedby]="can.configure() ? null : 'settings-needs-role'"
+          <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'settings-needs-role'"
             data-testid="settings-save">Save</button>
           <na-needs-role id="settings-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
           @if (saved()) { <span role="status" data-testid="settings-saved">Saved.</span> }

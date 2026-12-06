@@ -8,7 +8,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, DisabledInteractive, LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -18,7 +18,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge, DisabledInteractive, NeedsRole, TenantLinkPipe],
   template: `
     <jc-page-header [title]="key()" [crumbs]="[{ label: 'Correlations', link: (['correlations'] | naTenant: tenantId()) }, { label: application() }]"
       data-testid="correlation-key">
@@ -40,17 +40,21 @@ import { tenantRights } from '../shared/rights';
           <tr><th>Recipients</th><td>{{ counts(c.recipients) || '—' }}</td></tr>
           <tr><th>Deliveries</th><td>{{ counts(c.deliveries) || '—' }}</td></tr>
         </tbody></table>
-        @if (can.configure() && (c.state === 'open' || c.state === 'acknowledged')) {
+        @if (c.state === 'open' || c.state === 'acknowledged') {
           <form class="na-actions" (ngSubmit)="change('resolve')">
             @if (c.state === 'open') {
-              @if (can.configure()) { <button mat-stroked-button type="button" (click)="change('acknowledge')" [disabled]="busy()" data-testid="acknowledge">Acknowledge</button> }
+              <button mat-stroked-button type="button" (click)="change('acknowledge')" [disabled]="busy() || !can.configure()" disabledInteractive
+                [attr.aria-describedby]="can.configure() ? null : 'correlation-needs-role'" data-testid="acknowledge">Acknowledge</button>
             }
             <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Outcome</mat-label>
-              <input matInput name="outcome" [(ngModel)]="outcome" maxlength="500" data-testid="resolve-outcome"></mat-form-field>
-            @if (can.configure()) { <button mat-flat-button type="submit" [disabled]="busy()" data-testid="resolve">Resolve</button> }
-            @if (can.configure()) { <button mat-button type="button" (click)="change('cancel')" [disabled]="busy()" data-testid="cancel">Cancel it</button> }
+              <input matInput name="outcome" [(ngModel)]="outcome" [disabled]="!can.configure()" maxlength="500" data-testid="resolve-outcome"></mat-form-field>
+            <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" disabledInteractive
+              [attr.aria-describedby]="can.configure() ? null : 'correlation-needs-role'" data-testid="resolve">Resolve</button>
+            <button mat-button type="button" (click)="change('cancel')" [disabled]="busy() || !can.configure()" disabledInteractive
+              [attr.aria-describedby]="can.configure() ? null : 'correlation-needs-role'" data-testid="cancel">Cancel it</button>
             <span class="na-muted na-small">Resolving or cancelling stops what's still due (escalations, waiting steps).</span>
           </form>
+          <na-needs-role id="correlation-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
         }
         @if (changeError()) { <p class="na-error" data-testid="correlation-change-error">{{ changeError() }}</p> }
       </section>

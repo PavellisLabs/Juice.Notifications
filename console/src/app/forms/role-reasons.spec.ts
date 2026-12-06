@@ -2,6 +2,9 @@ import { Type } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { AdminRight } from '../../../projects/juice-js/notifications-admin/src/lib/core/pages';
+import { AllowlistPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/allowlist.page';
+import { CorrelationPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/correlation.page';
+import { EscalationPoliciesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/escalation-policies.page';
 import { IntegrationPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/integration.page';
 import { IntegrationsPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/integrations.page';
 import { MutesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/mutes.page';
@@ -32,7 +35,20 @@ const pages: [string, Type<unknown>, Record<string, unknown>, Record<string, unk
   template: () => of(tpl), preview: () => of({ channel: 'email', content: null, error: null, data: null }) }, { key: 'order.paid' },
     ['template-save', 'template-revert', 'template-remove']],
   ['settings', SettingsPage, {}, {}, ['settings-save']],
+  ['allowlist', AllowlistPage, { allowlist: () => of([{ destination: '10.0.0.1', ports: [], managedBy: 'api', updatedAt: NOW }]) }, {},
+    ['allow-new', 'allow-edit', 'allow-delete']],
+  ['escalation policies', EscalationPoliciesPage, { escalationPolicies: () => of([{ key: 'p1', steps: [], stopOnAcknowledge: true, managedBy: 'api', updatedAt: NOW }]) },
+    {}, ['policy-new', 'policy-edit', 'policy-delete']],
+  ['correlation', CorrelationPage, { correlation: () => of({ key: 'c1', state: 'open', acknowledgedBy: null, acknowledgedAt: null, resolvedAt: null, resolvedBy: null,
+    outcome: null, reopenedAt: null, createdAt: NOW, lastRequestAt: NOW, notifications: [], recipients: {}, deliveries: {} }) }, { application: 'shop', key: 'c1' },
+    ['acknowledge', 'resolve', 'cancel']],
 ];
+
+/** Every write the API has: a role-disabled control must make none of them. */
+const writes = vi.fn(() => of(undefined));
+const writeApi = Object.fromEntries(['putIntegration', 'deleteIntegration', 'registerCallbacks', 'putTarget', 'deleteTarget', 'putRoute', 'deleteRoute', 'addMute',
+  'cancelMute', 'putEscalationPolicy', 'deleteEscalationPolicy', 'putSettings', 'putAllowlistEntry', 'deleteAllowlistEntry', 'putTemplate', 'deleteTemplate',
+  'changeCorrelation'].map(name => [name, writes]));
 
 const reasons = (f: ComponentFixture<unknown>) => [...root(f).querySelectorAll('na-needs-role')].filter(e => !(e as HTMLElement).hidden);
 // Save and Revert are off for an admin too until the text is edited.
@@ -46,7 +62,7 @@ describe('a role-gated control', () => {
     expect(shown[0].textContent).toContain('Changing this needs the tenant admin role.');
     for (const id of controls) {
       const button = byId(f, id);
-      expect(button.hasAttribute('disabled'), `${id} disabled`).toBe(true);
+      expect(button.getAttribute('aria-disabled'), `${id} disabled`).toBe('true');
       expect(button.getAttribute('aria-describedby'), `${id} describedby`).toBe(shown[0].id);
     }
   });
@@ -57,8 +73,29 @@ describe('a role-gated control', () => {
     for (const id of controls) {
       const button = byId(f, id);
       expect(button.getAttribute('aria-describedby'), `${id} describedby`).toBeNull();
-      if (!idle.has(id)) expect(button.hasAttribute('disabled'), `${id} enabled`).toBe(false);
+      if (!idle.has(id)) expect(button.getAttribute('aria-disabled'), `${id} enabled`).not.toBe('true');
     }
+  });
+
+  it.each(pages)('%s_NoConfigureRight_DisabledControlsReachableAndInert', async (_name, page, api, inputs, controls) => {
+    writes.mockClear();
+    const f = await render(page, { ...api, ...writeApi }, inputs, ['read', 'operate'] as AdminRight[]);
+    const before = root(f).innerHTML;
+    for (const id of controls) {
+      const button = byId(f, id);
+      expect(button.hasAttribute('disabled'), `${id} not natively disabled`).toBe(false);
+      expect(button.getAttribute('aria-disabled'), `${id} aria-disabled`).toBe('true');
+      expect(button.tabIndex, `${id} tabIndex`).toBeGreaterThanOrEqual(0);
+      const reason = root(f).querySelector<HTMLElement>(`#${button.getAttribute('aria-describedby')}`);
+      expect(reason?.textContent, `${id} reason`).toContain('Changing this needs the tenant admin role.');
+      // Enter on a button is a keydown and the click the browser makes of it.
+      button.click();
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      button.click();
+      f.detectChanges();
+      expect(root(f).innerHTML, `${id} changed the page`).toBe(before);
+    }
+    expect(writes).not.toHaveBeenCalled();
   });
 
   it('Settings_NoConfigureRight_FieldsDisabled', async () => {

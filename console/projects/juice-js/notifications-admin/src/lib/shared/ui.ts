@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Directive, Pipe, PipeTransform, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Directive, ElementRef, Pipe, PipeTransform, computed, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { Problem } from '../core/models';
@@ -49,6 +49,23 @@ export class LoadError {
 })
 export class NeedsRole {
   readonly allowed = input.required<boolean>();
+}
+
+/**
+ * A button that is off but still reachable (`disabledInteractive`: `aria-disabled`, in the tab order) does nothing when pressed. Material
+ * only halts that click for links, and this listener runs before the template's `(click)`, so it stops the action and a form submit.
+ */
+@Directive({ selector: 'button[disabledInteractive]' })
+export class DisabledInteractive {
+  constructor() {
+    const button = inject<ElementRef<HTMLButtonElement>>(ElementRef).nativeElement;
+    button.addEventListener('click', event => {
+      if (button.getAttribute('aria-disabled') === 'true') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    });
+  }
 }
 
 /** A table's scroll box, reachable by keyboard when it scrolls: focusable, and a named region (the value is the name). */

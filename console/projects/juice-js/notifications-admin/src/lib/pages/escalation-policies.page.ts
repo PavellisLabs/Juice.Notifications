@@ -14,7 +14,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { ESCALATION_RECIPIENT_KINDS, EscalationPolicy, EscalationRecipient, EscalationStep } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, isBlankNumber, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, NaTableScroll, problemText } from '../shared/ui';
+import { DisabledInteractive, LoadError, NaTableScroll, NeedsRole, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -29,11 +29,13 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule,
-    MatSelectModule, NaFieldError, FormErrorsComponent],
+    MatSelectModule, DisabledInteractive, NeedsRole, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Escalation policies">
-      @if (!editing()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!policies.hasValue()" data-testid="policy-new">New policy</button> } }
+      @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!policies.hasValue() || !can.configure()" disabledInteractive
+        [attr.aria-describedby]="can.configure() ? null : 'policies-needs-role'" data-testid="policy-new">New policy</button> }
       <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+    <na-needs-role id="policies-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="policy-form">
         <h2>{{ e.isNew ? 'New policy' : 'Policy ' + draft.key }}</h2>
@@ -119,12 +121,14 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
             <td class="na-nowrap">{{ p.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
               @if (p.managedBy === 'api') {
-                @if (can.configure()) { <button mat-button type="button" (click)="edit(p)" data-testid="policy-edit">Edit</button> }
+                <button mat-button type="button" (click)="edit(p)" [disabled]="!can.configure()" disabledInteractive
+                  [attr.aria-describedby]="can.configure() ? null : 'policies-needs-role'" data-testid="policy-edit">Edit</button>
                 @if (confirming() === p.key) {
                   <button mat-flat-button type="button" (click)="delete(p.key)" [disabled]="busy()" data-testid="policy-delete-confirm">Delete</button>
                   <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
-                  @if (can.configure()) { <button mat-button type="button" (click)="confirming.set(p.key)" data-testid="policy-delete">Delete…</button> }
+                  <button mat-button type="button" (click)="confirming.set(p.key)" [disabled]="!can.configure()" disabledInteractive
+                    [attr.aria-describedby]="can.configure() ? null : 'policies-needs-role'" data-testid="policy-delete">Delete…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(p)">read only</span> }
             </td>

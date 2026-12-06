@@ -9,7 +9,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { AllowlistEntry } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, NaTableScroll, problemText } from '../shared/ui';
+import { DisabledInteractive, LoadError, NaTableScroll, NeedsRole, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -47,11 +47,13 @@ export function portIssues(parts: string[]): FieldIssue[] {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, DisabledInteractive, NeedsRole, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Destination allowlist">
-      @if (!editing()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!entries.hasValue()" data-testid="allow-new">Allow a destination</button> } }
+      @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!entries.hasValue() || !can.configure()" disabledInteractive
+        [attr.aria-describedby]="can.configure() ? null : 'allowlist-needs-role'" data-testid="allow-new">Allow a destination</button> }
       <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+    <na-needs-role id="allowlist-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     <p class="na-hint">Private hosts and networks webhooks may reach. Public hosts need no entry: they are reached over https on port 443.</p>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="allow-form">
@@ -86,12 +88,14 @@ export function portIssues(parts: string[]): FieldIssue[] {
             <td class="na-nowrap">{{ a.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
               @if (a.managedBy === 'api') {
-                @if (can.configure()) { <button mat-button type="button" (click)="edit(a)" data-testid="allow-edit">Edit</button> }
+                <button mat-button type="button" (click)="edit(a)" [disabled]="!can.configure()" disabledInteractive
+                  [attr.aria-describedby]="can.configure() ? null : 'allowlist-needs-role'" data-testid="allow-edit">Edit</button>
                 @if (confirming() === a.destination) {
                   <button mat-flat-button type="button" (click)="delete(a.destination)" [disabled]="busy()" data-testid="allow-delete-confirm">Remove</button>
                   <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
-                  @if (can.configure()) { <button mat-button type="button" (click)="confirming.set(a.destination)" data-testid="allow-delete">Remove…</button> }
+                  <button mat-button type="button" (click)="confirming.set(a.destination)" [disabled]="!can.configure()" disabledInteractive
+                    [attr.aria-describedby]="can.configure() ? null : 'allowlist-needs-role'" data-testid="allow-delete">Remove…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(a)">read only</span> }
             </td>
