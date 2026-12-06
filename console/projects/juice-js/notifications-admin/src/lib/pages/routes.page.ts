@@ -163,7 +163,8 @@ export class RoutesPage {
         // A reload must not open New route again.
         void this.router.navigate([], { queryParams: { target: null }, queryParamsHandling: 'merge', replaceUrl: true });
         this.edit(null);
-        this.draft = { ...this.blank(), key: `alerts-to-${target}`, match: matchDraft({ type: 'alert.*' }), targets: [target] };
+        // Type keys carry their application's namespace (observability.alert.firing), and a pattern is anchored at the start.
+        this.draft = { ...this.blank(), key: `alerts-to-${target}`, match: matchDraft({ type: '*.alert.*' }), targets: [target] };
       });
     });
   }
