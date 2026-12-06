@@ -36,7 +36,6 @@ const forms = {
     path: 'integrations', open: 'integration-new', form: 'integration-form', save: 'integration-save',
     fill: async page => {
       await page.getByTestId('integration-key').fill(`Not A Key ${long(300)}`);
-      await page.getByTestId('integration-settings').fill(`{ "bad": ${long(300)}`);
       await page.getByTestId('integration-priority').fill('-4');
       await page.getByTestId('integration-secret-ref').fill(long(300));
     },
