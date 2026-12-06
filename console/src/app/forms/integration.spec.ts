@@ -186,6 +186,8 @@ describe('integration form', () => {
     const withExtra = await form(undefined, { existing: { ...integration, channel: 'email', kind: 'smtp', settings: { server: 'local', odd: 1 } } });
     expect(has(withExtra.f, 'integration-settings')).toBe(true);
     expect(has(withExtra.f, 'setting-server')).toBe(false);
+    await submitForm(withExtra.f, 'integration-form');
+    expect(withExtra.putIntegration).toHaveBeenCalledWith('t1', 'hooks', expect.objectContaining({ settings: { server: 'local', odd: 1 } }));
     const plain = await form(undefined, { existing: { ...integration, channel: 'email', kind: 'smtp', settings: { server: 'local' } } });
     expect(has(plain.f, 'integration-settings')).toBe(false);
     expect((byId(plain.f, 'setting-server') as HTMLInputElement).value).toBe('local');
@@ -202,12 +204,32 @@ describe('integration form', () => {
       settings: { from: 'me@example.com', region: 'eu' } }));
   });
 
-  it('Save_ARefusedSetting_LandsOnItsField', async () => {
-    const { f } = await form(vi.fn(() => throwError(() => refused([{ pointer: '/settings/from', message: 'Not a sender.' }]))));
+  it('Save_ARefusedSetting_IsShownWithTheSettingsFields_TheApiPointsAtSettingsOnly', async () => {
+    const { f } = await form(vi.fn(() => throwError(() => refused([{ pointer: '/settings', message: 'settings.from: a sender is required.' }]))));
     await pickKind(f, 'smtp');
     await type(f, 'integration-key', 'mail');
     await submitForm(f, 'integration-form');
-    expect(fieldErrors(f).find(e => e.pointer === '/settings/from')).toMatchObject({ inField: true, slot: true });
+    const shown = fieldErrors(f);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ pointer: '/settings', inField: false });
+    expect(shown[0].text).toContain('a sender is required.');
+    // With the JSON box (a kind of the deployment's own) the box shows it once, as before.
+    const { f: g } = await form(vi.fn(() => throwError(() => refused([{ pointer: '/settings', message: 'Bad.' }]))));
+    await pickKind(g, 'acme');
+    await type(g, 'integration-key', 'mail');
+    await submitForm(g, 'integration-form');
+    expect(fieldErrors(g)).toMatchObject([{ pointer: '/settings', inField: true }]);
+  });
+
+  it('Kind_Changed_TheAddressTypedForTheLastKindIsDropped_NoTargetIsMade', async () => {
+    const putTarget = vi.fn(() => of({}));
+    const g = await render(IntegrationForm, { putIntegration: vi.fn(() => of(integration)), putTarget }, { providers, takenKeys: [] });
+    await pickKind(g, 'webhook');
+    await type(g, 'integration-address', 'https://example.test/hook');
+    await pickKind(g, 'acme');
+    await type(g, 'integration-key', 'hooks');
+    await submitForm(g, 'integration-form');
+    expect(putTarget).not.toHaveBeenCalled();
   });
 
   it('FirstTarget_Webhook_IsMadeAfterTheChannel_UnderTheChannelsKey_AndOffersARoute', async () => {

@@ -56,17 +56,24 @@ describe('route setup in one pass (#164)', () => {
     const answer = refused([{ pointer: '/address', message: 'Not an allowed host.' }]);
     const pendingTarget = { key: 'hooks', address: URL, addressRef: null, problem: { status: 400, error: answer.error } };
     vi.spyOn(Router.prototype, 'getCurrentNavigation').mockReturnValue({ extras: { state: { pendingTarget } } } as never);
+    history.replaceState({ pendingTarget }, '');
     const f = await render(IntegrationPage, { integrations: () => of([{ ...hooks, targets: [] }]), providers: () => of(providers) }, { key: 'hooks' });
     expect(hasId(f, 'target-form')).toBe(true);
     expect((byId(f, 'target-address') as HTMLInputElement).value).toBe(URL);
     expect((byId(f, 'target-key') as HTMLInputElement).value).toBe('hooks');
     expect(fieldErrors(f)).toMatchObject([{ pointer: '/address', text: 'Not an allowed host.', inField: true }]);
     expect(hasId(f, 'channel-ready')).toBe(false);
+    // Shown once: Back, Forward or a reload would replay the history state, so it is cleared once read.
+    expect(history.state?.pendingTarget).toBeUndefined();
   });
 
   it('RoutesPage_HandedATarget_OpensNewRouteFilledOnce_AdminStillPressesCreate', async () => {
     const putRoute = vi.fn(() => of({}));
+    const navigate = vi.spyOn(Router.prototype, 'navigate').mockResolvedValue(true);
     const f = await render(RoutesPage, { putRoute, integrations: () => of([hooks]) }, { target: 'hooks' });
+    // The parameter is dropped once applied, so a reload doesn't open New route again.
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: { target: null }, queryParamsHandling: 'merge', replaceUrl: true });
     expect(hasId(f, 'route-form')).toBe(true);
     expect((byId(f, 'route-key') as HTMLInputElement).value).toBe('alerts-to-hooks');
     expect((byId(f, 'match-types') as HTMLInputElement).value).toBe('alert.*');

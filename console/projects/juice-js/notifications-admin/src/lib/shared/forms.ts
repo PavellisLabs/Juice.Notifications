@@ -484,18 +484,15 @@ export const SETTINGS_FIELDS: Record<string, SettingField[]> = {
   webhook: [], slack: [], 'slack-webhook': [], 'teams-workflow': [], telegram: [],
 };
 
-/** Kinds whose target is a secret URL, given as an address reference. */
-export const REF_TARGET_KINDS = ['slack-webhook', 'teams-workflow'];
-
-/** What a kind's secret reference names, and what its targets' addresses are (docs/providers.md). */
-export const KIND_HINTS: Record<string, { secret?: string; target?: string }> = {
+/** What a kind's secret reference names, and what its targets' addresses are (docs/providers.md); `ref`: the address is a secret, given as a reference. */
+export const KIND_HINTS: Record<string, { secret?: string; target?: string; ref?: boolean }> = {
   smtp: { secret: "None needed: settings.server names one of the deployment's SMTP servers, which carries its own sign-in.", target: 'An email address.' },
   ses: { secret: 'An AWS access key: {accessKeyId}:{secretAccessKey}.', target: 'An email address.' },
   sendgrid: { secret: 'The SendGrid API key.', target: 'An email address.' },
   webhook: { secret: 'The signing secret: every request is signed with it.', target: 'An https URL (http only to an allowlisted private host).' },
   slack: { secret: 'A value {botToken}:{signingSecret}.', target: "A channel's id (C… or G…); invite the app to it." },
-  'slack-webhook': { target: "The incoming webhook's URL, as an address reference (it is a secret)." },
-  'teams-workflow': { target: "The Teams workflow's URL, as an address reference (it is a secret)." },
+  'slack-webhook': { target: "The incoming webhook's URL, as an address reference (it is a secret).", ref: true },
+  'teams-workflow': { target: "The Teams workflow's URL, as an address reference (it is a secret).", ref: true },
   telegram: { secret: "The bot's token, from BotFather.", target: "A chat's id (-100… for a group or channel) or a public channel's @name." },
   twilio: { secret: 'A value {accountSid}:{authToken}.', target: 'A phone number (E.164).' },
   fcm: { secret: "The service account's JSON key." },
