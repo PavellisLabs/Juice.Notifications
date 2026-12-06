@@ -125,7 +125,7 @@ namespace Juice.Notifications.Api
 {
     /// <summary>
     /// The admin package's access in the service (m44-architecture §6.1): a tenant admin (<see cref="ITenantAccess"/>) has every right; the
-    /// <see cref="AuthOptions.OperatorRole"/> reads and operates in the tenant its claim names (a member of it); anyone else has none.
+    /// <see cref="AuthOptions.OperatorRole"/> reads and operates in the one tenant its claim names; anyone else has none.
     /// </summary>
     internal sealed class TenantAccessAdminAccess(ITenantAccess access, IOptions<AuthOptions> auth, IOptions<TenancyOptions> tenancy)
         : Admin.INotificationsAdminAccess
@@ -134,18 +134,22 @@ namespace Juice.Notifications.Api
 
         public async ValueTask<Admin.AdminRights> RightsAsync(System.Security.Claims.ClaimsPrincipal user, Guid tenantId, CancellationToken ct = default)
             => await access.CanAdministerAsync(user, tenantId, ct) ? Admin.AdminRights.All
-                : user.IsInRole(auth.Value.OperatorRole) && await access.IsMemberAsync(user, tenantId, ct) ? Operator : Admin.AdminRights.None;
+                : Operated(user) == tenantId ? Operator : Admin.AdminRights.None;
 
         public async ValueTask<Admin.AdminTenants> TenantsAsync(System.Security.Claims.ClaimsPrincipal user, CancellationToken ct = default)
         {
             var administered = await access.AdministeredAsync(user, ct);
             var ids = administered.Ids.ToList();
-            if (!administered.Every && user.IsInRole(auth.Value.OperatorRole) && TenantCaller.ClaimedTenant(user, tenancy.Value) is { } id && !ids.Contains(id))
+            if (!administered.Every && Operated(user) is { } id && !ids.Contains(id))
             {
                 ids.Add(id);
             }
             return new Admin.AdminTenants(administered.Every, ids);
         }
+
+        /// <summary>The tenant the caller operates: its claim's, when it holds the operator role.</summary>
+        private Guid? Operated(System.Security.Claims.ClaimsPrincipal user)
+            => user.IsInRole(auth.Value.OperatorRole) ? TenantCaller.ClaimedTenant(user, tenancy.Value) : null;
     }
 
     /// <summary>The service's producers on the endpoints they share with admins (their own deliveries and correlations), disabled ones too.</summary>
