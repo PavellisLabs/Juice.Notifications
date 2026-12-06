@@ -10,7 +10,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { TenantSettings } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -38,7 +38,7 @@ function drafted(s: TenantSettings): Draft {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NeedsRole, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Settings">
@@ -50,7 +50,7 @@ function drafted(s: TenantSettings): Draft {
         <h2>Storms</h2>
         <div class="na-form-grid">
           <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Storm threshold</mat-label>
-            <input matInput name="stormThreshold" [(ngModel)]="draft.stormThreshold" inputmode="numeric" [placeholder]="'' + s.defaultStormThreshold"
+            <input matInput name="stormThreshold" [(ngModel)]="draft.stormThreshold" [disabled]="!can.configure()" inputmode="numeric" [placeholder]="'' + s.defaultStormThreshold"
               data-testid="settings-storm-threshold" [naError]="errors" naPointer="/stormThreshold">
             <mat-hint>Notifications a route takes in a minute before it storms; 0 never. Empty: the default, {{ s.defaultStormThreshold }}.</mat-hint>
             @for (e of errors.of('/stormThreshold'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
@@ -62,13 +62,13 @@ function drafted(s: TenantSettings): Draft {
         <h2>Retention</h2>
         <div class="na-form-grid">
           <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Requests and deliveries (days)</mat-label>
-            <input matInput name="requestRetentionDays" [(ngModel)]="draft.requestRetentionDays" inputmode="numeric"
+            <input matInput name="requestRetentionDays" [(ngModel)]="draft.requestRetentionDays" [disabled]="!can.configure()" inputmode="numeric"
               [placeholder]="'' + s.defaultRequestRetentionDays" data-testid="settings-request-days" [naError]="errors" naPointer="/requestRetentionDays">
             <mat-hint>Empty: the default, {{ s.defaultRequestRetentionDays }}.</mat-hint>
             @for (e of errors.of('/requestRetentionDays'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
           </mat-form-field>
           <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Rendered content (days)</mat-label>
-            <input matInput name="contentRetentionDays" [(ngModel)]="draft.contentRetentionDays" inputmode="numeric"
+            <input matInput name="contentRetentionDays" [(ngModel)]="draft.contentRetentionDays" [disabled]="!can.configure()" inputmode="numeric"
               [placeholder]="'' + s.defaultContentRetentionDays" data-testid="settings-content-days" [naError]="errors" naPointer="/contentRetentionDays">
             <mat-hint data-testid="settings-content-hint">{{ contentHint(s) }}</mat-hint>
             @for (e of errors.of('/contentRetentionDays'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
@@ -78,7 +78,9 @@ function drafted(s: TenantSettings): Draft {
           a delivery can be investigated after what it said is gone.</p>
         <na-form-errors [errors]="errors" [shown]="pointers" [reload]="reloadFn" />
         <div class="na-actions">
-          @if (can.configure()) { <button mat-flat-button type="submit" [disabled]="busy()" data-testid="settings-save">Save</button> }
+          <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" [attr.aria-describedby]="can.configure() ? null : 'settings-needs-role'"
+            data-testid="settings-save">Save</button>
+          <na-needs-role id="settings-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
           @if (saved()) { <span role="status" data-testid="settings-saved">Saved.</span> }
           <span class="na-spacer"></span>
           <span class="na-muted na-small">{{ s.updatedAt ? 'Changed ' + (s.updatedAt | date: 'MMM d, y, HH:mm') : 'Never changed' }}</span>
