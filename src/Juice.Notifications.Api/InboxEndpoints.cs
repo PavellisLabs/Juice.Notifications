@@ -12,7 +12,7 @@ namespace Juice.Notifications.Api
     {
         public static void MapDisplayGroupEndpoints(this IEndpointRouteBuilder app)
         {
-            var tenant = app.MapGroup("/api/v1/tenants/{tenantId:guid}").RequireTenantAdmin().WithTags("Display groups");
+            var tenant = app.MapGroup("/api/v1/tenants/{tenantId:guid}").RequireAdminRights().WithTags("Display groups");
             tenant.MapGet("/display-groups", async (Guid tenantId, DisplayGroupReader reader, CancellationToken ct)
                 => Results.Ok((await reader.ListAsync(tenantId, ct)).Select(ToResponse)));
             tenant.MapPut("/display-groups/{key}", (Guid tenantId, string key, PutDisplayGroupBody body, DisplayGroupEditor editor, NotificationsDbContext db,

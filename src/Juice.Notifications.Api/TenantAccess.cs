@@ -10,8 +10,8 @@ namespace Juice.Notifications.Api
     /// <item>The request's tenant is the route's <c>tenantId</c> (or the <c>X-Tenant-Id</c> header). A token naming a tenant
     /// (<see cref="AuthOptions.TenantClaim"/>) is in that one: naming another is <c>tenant_forbidden</c>. A platform admin, and a client's own
     /// token (a producer: client credentials, without the tenant-admin role), name any tenant; what a producer may do there is
-    /// <see cref="Producers"/>' decision (its application's link to the tenant). A producer that also holds the tenant-admin role is held to its
-    /// claim's tenant.</item>
+    /// <see cref="Producers"/>' decision (its application's link to the tenant). A producer that also holds the tenant-admin or operator role is held
+    /// to its claim's tenant.</item>
     /// <item>The tenant is then checked in the directory (<see cref="TenancySettings"/>): unknown is <c>tenant_not_found</c> to a platform admin or a
     /// client's own token, and <c>tenant_forbidden</c> to the rest; starting is 503 <c>tenant_starting</c>; otherwise not active is
     /// <c>tenant_inactive</c>. So any service account of the realm can learn whether a tenant exists and its status, though nothing in it.</item>
@@ -36,8 +36,9 @@ namespace Juice.Notifications.Api
                 o.TenantAdminRole = auth.Value.TenantAdminRole;
                 o.PlatformAdminRole = Roles.PlatformAdmin;
                 // A producer's own token names the tenant it sends to; its claim, if it has one, is its own deployment's. A tenant admin's service
-                // account is a client too, but bound to the tenant its claim names.
-                o.CrossTenantCaller = user => Producers.ActingClient(user, auth.Value) is not null && !user.IsInRole(auth.Value.TenantAdminRole);
+                // or operator's service account is a client too, but bound to the tenant its claim names.
+                o.CrossTenantCaller = user => Producers.ActingClient(user, auth.Value) is not null
+                    && !user.IsInRole(auth.Value.TenantAdminRole) && !user.IsInRole(auth.Value.OperatorRole);
             });
             switch (settings.Directory)
             {
@@ -101,19 +102,19 @@ namespace Juice.Notifications.Api
     internal static class TenantAccessFilter
     {
         /// <summary>
-        /// The path's tenant must be one the caller administers (<c>not_tenant_admin</c>): a person of the tenant who isn't its admin, or a producer.
-        /// Another tenant than the token's was already refused (<c>tenant_forbidden</c>), so responses don't reveal which tenants exist.
+        /// The caller needs a right in the path's tenant (<c>not_tenant_admin</c> when none: a person of the tenant without a role, or a producer),
+        /// and the endpoint's right: Read to read, Configure to change (<c>not_allowed</c>), as the admin package's endpoints. Another tenant than
+        /// the token's was already refused (<c>tenant_forbidden</c>), so responses don't reveal which tenants exist.
         /// </summary>
-        public static RouteGroupBuilder RequireTenantAdmin(this RouteGroupBuilder group)
+        public static RouteGroupBuilder RequireAdminRights(this RouteGroupBuilder group)
         {
             group.AddEndpointFilter(async (context, next) =>
             {
                 var http = context.HttpContext;
-                var allowed = Guid.TryParse(http.GetRouteValue("tenantId") as string, out var tenantId)
-                    && await http.RequestServices.GetRequiredService<ITenantAccess>().CanAdministerAsync(http.User, tenantId, http.RequestAborted);
-                return allowed
-                    ? await next(context)
-                    : ApiResults.Problem(StatusCodes.Status403Forbidden, ErrorCodes.NotTenantAdmin, "The caller doesn't administer this tenant.");
+                var rights = Guid.TryParse(http.GetRouteValue("tenantId") as string, out var tenantId)
+                    ? await http.RequestServices.GetRequiredService<Admin.INotificationsAdminAccess>().RightsAsync(http.User, tenantId, http.RequestAborted)
+                    : Admin.AdminRights.None;
+                return Admin.NotificationsAdminRegistration.Refusal(rights, http.GetEndpoint(), http.Request.Method) ?? await next(context);
             });
             return group;
         }
@@ -123,18 +124,27 @@ namespace Juice.Notifications.Api
 namespace Juice.Notifications.Api
 {
     /// <summary>
-    /// The admin package's access in the service (m44-architecture §6.1): from <see cref="ITenantAccess"/>, which has no finer grain, so a tenant
-    /// admin has every right and anyone else none. The answers are the service's as before the admin package.
+    /// The admin package's access in the service (m44-architecture §6.1): a tenant admin (<see cref="ITenantAccess"/>) has every right; the
+    /// <see cref="AuthOptions.OperatorRole"/> reads and operates in the tenant its claim names (a member of it); anyone else has none.
     /// </summary>
-    internal sealed class TenantAccessAdminAccess(ITenantAccess access) : Admin.INotificationsAdminAccess
+    internal sealed class TenantAccessAdminAccess(ITenantAccess access, IOptions<AuthOptions> auth, IOptions<TenancyOptions> tenancy)
+        : Admin.INotificationsAdminAccess
     {
+        private const Admin.AdminRights Operator = Admin.AdminRights.Read | Admin.AdminRights.Operate;
+
         public async ValueTask<Admin.AdminRights> RightsAsync(System.Security.Claims.ClaimsPrincipal user, Guid tenantId, CancellationToken ct = default)
-            => await access.CanAdministerAsync(user, tenantId, ct) ? Admin.AdminRights.All : Admin.AdminRights.None;
+            => await access.CanAdministerAsync(user, tenantId, ct) ? Admin.AdminRights.All
+                : user.IsInRole(auth.Value.OperatorRole) && await access.IsMemberAsync(user, tenantId, ct) ? Operator : Admin.AdminRights.None;
 
         public async ValueTask<Admin.AdminTenants> TenantsAsync(System.Security.Claims.ClaimsPrincipal user, CancellationToken ct = default)
         {
             var administered = await access.AdministeredAsync(user, ct);
-            return new Admin.AdminTenants(administered.Every, administered.Ids.ToList());
+            var ids = administered.Ids.ToList();
+            if (!administered.Every && user.IsInRole(auth.Value.OperatorRole) && TenantCaller.ClaimedTenant(user, tenancy.Value) is { } id && !ids.Contains(id))
+            {
+                ids.Add(id);
+            }
+            return new Admin.AdminTenants(administered.Every, ids);
         }
     }
 

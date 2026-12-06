@@ -143,18 +143,28 @@ namespace Juice.Notifications.Admin
             }
             var rights = await http.RequestServices.GetRequiredService<INotificationsAdminAccess>().RightsAsync(http.User, tenantId, http.RequestAborted);
             var endpoint = http.GetEndpoint();
-            if (rights == AdminRights.None)
+            // A producer reading its own rows: the service's hook answers who it is (its handler refuses anyone else). Embedded, there is none.
+            if (rights == AdminRights.None && endpoint?.Metadata.GetMetadata<ProducerAlsoMetadata>() is not null
+                && http.RequestServices.GetService<IAdminFallbackCaller>() is not null)
             {
-                // A producer reading its own rows: the service's hook answers who it is (its handler refuses anyone else). Embedded, there is none.
-                return endpoint?.Metadata.GetMetadata<ProducerAlsoMetadata>() is not null && http.RequestServices.GetService<IAdminFallbackCaller>() is not null
-                    ? await next(context)
-                    : ApiResults.Problem(StatusCodes.Status403Forbidden, ErrorCodes.NotTenantAdmin, "The caller doesn't administer this tenant.");
+                return await next(context);
             }
-            var needed = Needed(endpoint, http.Request.Method);
-            return (rights & needed) == needed
-                ? await next(context)
-                : ApiResults.Problem(StatusCodes.Status403Forbidden, ErrorCodes.NotAllowed,
-                    $"The caller may read this tenant's notifications but not do this (it needs the {needed.ToString().ToLowerInvariant()} right).");
+            return Refusal(rights, endpoint, http.Request.Method) ?? await next(context);
+        }
+
+        /// <summary>
+        /// Why the caller may not use the endpoint, or null: no right in the tenant is <c>not_tenant_admin</c>, too few <c>not_allowed</c>. The
+        /// service's own tenant endpoints answer the same.
+        /// </summary>
+        internal static IResult? Refusal(AdminRights rights, Endpoint? endpoint, string method)
+        {
+            var needed = Needed(endpoint, method);
+            return rights == AdminRights.None
+                ? ApiResults.Problem(StatusCodes.Status403Forbidden, ErrorCodes.NotTenantAdmin, "The caller doesn't administer this tenant.")
+                : (rights & needed) != needed
+                ? ApiResults.Problem(StatusCodes.Status403Forbidden, ErrorCodes.NotAllowed,
+                    $"The caller may read this tenant's notifications but not do this (it needs the {needed.ToString().ToLowerInvariant()} right).")
+                : null;
         }
 
         /// <summary>The right an endpoint needs: what it names, or Read to read (GET) and Configure for any change.</summary>

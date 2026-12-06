@@ -112,10 +112,13 @@ The person accounts belong to a tenant through the user attribute `platform_tena
 | `eli` (disabled) | `…a1` | verified | yes | yes |
 | `cara` | `…b2` | verified | yes | yes |
 | `tess` | `…a1` | verified | | |
+| `otto` | `…a1` | verified | | |
 | `paul` | `…a1` | verified | | |
 
 `tess` is a tenant admin of `…a1` (realm role `notifications-tenant-admin`) and `paul` a platform admin (`notifications-platform-admin`):
-the Console's admins, signed in with `PEOPLE_TEST_PASSWORD`. With the shared Keycloak, `tess` also opens Juice Observability as a viewer,
+the Console's admins, signed in with `PEOPLE_TEST_PASSWORD`. `otto` is an operator of `…a1` (`notifications-operator`, the option
+`Auth:OperatorRole`): reads the tenant's setup and history, retries and replays deliveries, and changes nothing else.
+With the shared Keycloak, `tess` also opens Juice Observability as a viewer,
 and Observability's `alice` is a platform admin here (dev-infra's README lists everyone).
 
 A tenant reaches them through a resolver of kind `identity` naming the directory: `PUT /api/v1/tenants/{id}/resolvers/people
