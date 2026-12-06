@@ -10,10 +10,10 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { interval, map } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Mute, Page } from '../core/models';
-import { FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFieldError, Pending, everyNotification, matchDraft, matchIssues,
+import { FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFieldError, Pending, everyNotification, firstField, focuser, matchDraft, matchIssues,
   matchOf, matchText, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { cursorList } from '../shared/resource';
-import { Badge, LoadError, instant, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, instant, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -27,7 +27,7 @@ const REASON_MAX = 500;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
     NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
     <jc-page-header title="Mutes">
@@ -78,7 +78,7 @@ const REASON_MAX = 500;
     }
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <na-load-error data-testid="mutes-error" [message]="error()" (retry)="list.first.reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="mutes">
+    <div class="na-table-scroll" naTableScroll="Mutes"><table class="na-table" data-testid="mutes">
       <thead><tr><th>Matches</th><th>State</th><th>From</th><th>Until</th><th>Reason</th><th>By</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (m of list.items(); track m.id) {
@@ -129,6 +129,7 @@ export class MutesPage {
   protected readonly moreError = computed(() => problemText(this.list.moreError()));
   protected readonly errors = new FormErrors();
   protected readonly adding = signal(false);
+  private readonly focusOn = focuser();
   protected readonly busy = signal(false);
   protected readonly confirming = signal<string | null>(null);
   protected readonly rowError = signal('');
@@ -157,6 +158,7 @@ export class MutesPage {
   protected add(): void {
     this.resetForm();
     this.adding.set(true);
+    this.focusOn(firstField('[data-testid="mute-form"]'));
   }
 
   /** A fresh draft; a save still running for the last one is dropped, and no confirm step or error carries over. */
@@ -171,6 +173,7 @@ export class MutesPage {
   protected cancelForm(): void {
     this.resetForm();
     this.adding.set(false);
+    this.focusOn('[data-testid="mute-new"]');
   }
 
   /** Back from "every notification?" to the form, as it was typed. */

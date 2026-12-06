@@ -9,7 +9,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { AllowlistEntry } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -47,7 +47,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Destination allowlist">
       @if (!editing()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!entries.hasValue()" data-testid="allow-new">Allow a destination</button> } }
@@ -76,7 +76,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
     }
     @if (entries.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (entries.error()) { <na-load-error data-testid="allowlist-error" [message]="error()" (retry)="reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="allowlist">
+    <div class="na-table-scroll" naTableScroll="Allowlist"><table class="na-table" data-testid="allowlist">
       <thead><tr><th>Destination</th><th>Ports</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (a of entries.value() ?? []; track a.destination) {

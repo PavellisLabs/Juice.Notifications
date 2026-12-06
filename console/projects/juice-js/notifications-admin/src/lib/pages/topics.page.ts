@@ -11,7 +11,7 @@ import { Topic } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { MembersComponent, MembersOf } from '../shared/people';
 import { apiResource } from '../shared/resource';
-import { LoadError, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** A topic's key, as the API takes it: `observability.service:billing`. */
@@ -23,7 +23,7 @@ const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
     FormErrorsComponent, MembersComponent],
   template: `
     <jc-page-header title="Topics">
@@ -56,7 +56,7 @@ const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
     }
     @if (topics.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (topics.error()) { <na-load-error data-testid="topics-error" [message]="error()" (retry)="reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="topics">
+    <div class="na-table-scroll" naTableScroll="Topics"><table class="na-table" data-testid="topics">
       <thead><tr><th>Topic</th><th>Name</th><th>Joined by</th><th>Subscribers</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
       <tbody>
         @for (t of topics.value() ?? []; track t.key) {

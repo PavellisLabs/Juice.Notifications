@@ -11,7 +11,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, validateAll, whenChanged } from '../shared/forms';
 import { LOCAL_SOURCE, personName } from '../shared/people';
 import { cursorList } from '../shared/resource';
-import { LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** Subscribers per page; a full page may have more after it. */
@@ -26,7 +26,7 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Subscribers">
@@ -74,7 +74,7 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <na-load-error data-testid="subscribers-error" [message]="error()" (retry)="list.first.reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="subscribers">
+    <div class="na-table-scroll" naTableScroll="Subscribers"><table class="na-table" data-testid="subscribers">
       <thead><tr><th>Person</th><th>Identity</th><th>Linked identities</th><th>Locale</th><th>Time zone</th><th>First seen</th></tr></thead>
       <tbody>
         @for (s of list.items(); track s.id) {

@@ -5,7 +5,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -15,7 +15,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
     <jc-page-header class="na-title-mono" [title]="id()" [crumbs]="[{ label: 'Deliveries', link: (['deliveries'] | naTenant: tenantId()) }]"
       data-testid="delivery-id">
@@ -52,7 +52,7 @@ import { tenantRights } from '../shared/rights';
       </section>
       <section class="na-card">
         <h2>Attempts</h2>
-        <div class="na-table-scroll"><table class="na-table" data-testid="attempts">
+        <div class="na-table-scroll" naTableScroll="Attempts"><table class="na-table" data-testid="attempts">
           <thead><tr><th>#</th><th>At</th><th>Outcome</th><th>Integration</th><th>Status</th><th>Took</th><th>Error</th></tr></thead>
           <tbody>
             @for (a of d.attempts; track a.number) {
@@ -72,7 +72,7 @@ import { tenantRights } from '../shared/rights';
       </section>
       <section class="na-card">
         <h2>Recipients carried</h2>
-        <div class="na-table-scroll"><table class="na-table" data-testid="items">
+        <div class="na-table-scroll" naTableScroll="Items"><table class="na-table" data-testid="items">
           <thead><tr><th>Kind</th><th>Named as</th><th>Route</th><th>Resolver</th></tr></thead>
           <tbody>
             @for (i of d.items; track i.recipientId) {

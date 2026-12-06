@@ -10,13 +10,13 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { NOTIFICATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** The tenant's notifications, newest first (phase-4c-plan I52): by type, application, correlation, state and time, the filter in the URL. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
     <jc-page-header title="Notifications">
@@ -44,7 +44,7 @@ import { PageHeader } from '@juice-js/layout';
     </form>
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <na-load-error data-testid="notifications-error" [message]="error()" (retry)="list.first.reload()" /> }
-    <div class="na-table-scroll"><table class="na-table" data-testid="notifications">
+    <div class="na-table-scroll" naTableScroll="Notifications"><table class="na-table" data-testid="notifications">
       <thead><tr><th>Notification</th><th>Type</th><th>Application</th><th>State</th><th>Correlation</th><th>Priority</th><th>Accepted</th><th>Actor</th></tr></thead>
       <tbody>
         @for (n of list.items(); track n.id) {

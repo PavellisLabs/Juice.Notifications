@@ -11,7 +11,7 @@ import { Alias, Subscriber } from '../core/models';
 import { Check, FormErrors, FormErrorsComponent, KEY_PATTERN, NaFieldError, Pending, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { LOCAL_SOURCE, personName } from '../shared/people';
 import { apiResource } from '../shared/resource';
-import { LoadError, TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** A local user's fields, as the form holds them (empty for none). */
@@ -26,7 +26,7 @@ function blankLocal() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header [title]="subscriber.value() ? name(subscriber.value()!) : id()"
@@ -103,7 +103,7 @@ function blankLocal() {
           </form>
           <na-form-errors [errors]="aliasErrors" [shown]="['/source', '/externalId']" [reload]="reloadFn" />
         }
-        <div class="na-table-scroll"><table class="na-table">
+        <div class="na-table-scroll" naTableScroll="Identities"><table class="na-table">
           <thead><tr><th>Identity</th><th>Linked by</th><th>Linked</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
           <tbody>
             @for (a of s.aliases; track a.source + ':' + a.externalId) {

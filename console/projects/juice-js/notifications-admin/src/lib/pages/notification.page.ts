@@ -6,7 +6,7 @@ import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Recipient, RecipientOutcome } from '../core/models';
 import { apiResource, cursorList } from '../shared/resource';
-import { Badge, LoadError, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
 /** Why a recipient got what they got (deferred #36): one sentence per outcome. */
@@ -33,7 +33,7 @@ const BYPASSED: Record<string, string> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
     <jc-page-header class="na-title-mono" [title]="id()" [crumbs]="[{ label: 'Notifications', link: (['notifications'] | naTenant: tenantId()) }]"
       data-testid="notification-id">
@@ -63,7 +63,7 @@ const BYPASSED: Record<string, string> = {
     <section class="na-card">
       <h2>Recipients</h2>
       @if (recipients.first.error()) { <na-load-error data-testid="recipients-error" [message]="recipientsError()" (retry)="recipients.first.reload()" /> }
-      <div class="na-table-scroll"><table class="na-table" data-testid="recipients">
+      <div class="na-table-scroll" naTableScroll="Recipients"><table class="na-table" data-testid="recipients">
         <thead><tr><th>Recipient</th><th>Outcome</th><th>Why</th><th>Deliveries</th></tr></thead>
         <tbody>
           @for (r of recipients.items(); track r.id) {

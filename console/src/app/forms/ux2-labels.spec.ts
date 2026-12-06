@@ -43,7 +43,7 @@ describe('ux2 labels', () => {
     const outside = files.flatMap(({ file, text }) => {
       const parts = text.split('<table');
       return parts.slice(1).flatMap((table, i) =>
-        table.includes('jc-sr-only') && !parts[i].trimEnd().endsWith('<div class="na-table-scroll">') ? [`${file}, table ${i + 1}`] : []);
+        table.includes('jc-sr-only') && !/<div class="na-table-scroll"( naTableScroll="[^"]+")?>$/.test(parts[i].trimEnd()) ? [`${file}, table ${i + 1}`] : []);
     });
     expect(outside).toEqual([]);
     expect(files.filter(f => f.text.includes('jc-sr-only')).length).toBe(12);
