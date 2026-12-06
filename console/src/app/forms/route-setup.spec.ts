@@ -76,11 +76,11 @@ describe('route setup in one pass (#164)', () => {
     expect(navigate).toHaveBeenCalledWith([], { queryParams: { target: null }, queryParamsHandling: 'merge', replaceUrl: true });
     expect(hasId(f, 'route-form')).toBe(true);
     expect((byId(f, 'route-key') as HTMLInputElement).value).toBe('alerts-to-hooks');
-    expect((byId(f, 'match-types') as HTMLInputElement).value).toBe('alert.*');
+    expect((byId(f, 'match-types') as HTMLInputElement).value).toBe('*.alert.*');
     expect(inner(f)['draft'].targets).toEqual(['hooks']);
     expect(putRoute).not.toHaveBeenCalled();
     await submitForm(f, 'route-form');
-    expect(putRoute).toHaveBeenCalledWith('t1', 'alerts-to-hooks', expect.objectContaining({ match: { type: 'alert.*' }, targets: ['hooks'] }));
+    expect(putRoute).toHaveBeenCalledWith('t1', 'alerts-to-hooks', expect.objectContaining({ match: { type: '*.alert.*' }, targets: ['hooks'] }));
   });
 
   it('RoutesPage_WithoutATarget_OpensNothing', async () => {
