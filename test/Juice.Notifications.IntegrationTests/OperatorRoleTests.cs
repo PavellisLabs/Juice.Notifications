@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Juice.MultiTenant.Testing;
@@ -32,6 +33,7 @@ namespace Juice.Notifications.IntegrationTests
             host.UseSetting("Tenancy:Tenants:1:Status", "Active");
             host.ConfigureTestServices(services =>
             {
+                services.AddTransient<IClaimsTransformation, ClientTokens>();
                 services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, TestCallerAuthentication>(TestCallerAuthentication.Scheme, null);
                 services.PostConfigure<AuthenticationOptions>(o =>
                 {
@@ -41,6 +43,19 @@ namespace Juice.Notifications.IntegrationTests
                 });
             });
         });
+
+        /// <summary>A test caller whose subject starts <c>client-</c> is a client's own token (client credentials): <c>azp</c> = <c>client_id</c>.</summary>
+        private sealed class ClientTokens : IClaimsTransformation
+        {
+            public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
+            {
+                if (principal.FindFirst("sub")?.Value is { } sub && sub.StartsWith("client-", StringComparison.Ordinal) && principal.FindFirst("azp") is null)
+                {
+                    principal.AddIdentity(new ClaimsIdentity([new Claim("azp", sub), new Claim("client_id", sub)]));
+                }
+                return Task.FromResult(principal);
+            }
+        }
 
         public ValueTask InitializeAsync() => _app.InitializeAsync();
 
@@ -89,6 +104,22 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal("tenant_forbidden", Code(body));
         }
 
+        /// <summary>
+        /// An operator's client token is bound to its claim's tenant like a tenant admin's, not a cross-tenant producer. The same client without
+        /// the role does name another tenant (a producer), so the binding is the role's doing.
+        /// </summary>
+        [Fact]
+        public async Task An_operators_client_token_is_bound_to_its_claims_tenant()
+        {
+            LocalStack.RequireAvailable();
+            using var operatorClient = Client(new TestCaller("client-ops", TestTenants.A, new AuthOptions().OperatorRole));
+            var (status, body) = await SendAsync(operatorClient, HttpMethod.Get, $"/api/v1/tenants/{TestTenants.B}/routes");
+            Assert.True(status == HttpStatusCode.Forbidden && Code(body) == "tenant_forbidden", $"{status} {body}");
+            using var producer = Client(new TestCaller("client-ops", TestTenants.A));
+            (status, body) = await SendAsync(producer, HttpMethod.Get, $"/api/v1/tenants/{TestTenants.B}/routes");
+            Assert.True(status == HttpStatusCode.Forbidden && Code(body) == ErrorCodes.NotTenantAdmin, $"{status} {body}");
+        }
+
         [Fact]
         public async Task An_operator_reads_every_admin_page_including_the_services_own()
         {
@@ -121,6 +152,10 @@ namespace Juice.Notifications.IntegrationTests
         public async Task Every_configure_endpoint_refuses_an_operator()
         {
             LocalStack.RequireAvailable();
+            // A change that stops needing Configure is a decision: it must be added here.
+            Assert.Equal(["POST /api/v1/tenants/{tenantId:guid}/deliveries/replay", "POST /api/v1/tenants/{tenantId:guid}/deliveries/{id:guid}/retry",
+                "POST /api/v1/tenants/{tenantId:guid}/templates/preview"],
+                TenantChanges().Where(c => c.Needed != AdminRights.Configure).Select(c => $"{c.Method} {c.Pattern}").Order(StringComparer.Ordinal));
             using var asOperator = Client(Operator);
             using var asAdmin = Client(TenantAdmin);
             var checkedEndpoints = new List<string>();
@@ -160,6 +195,10 @@ namespace Juice.Notifications.IntegrationTests
         /// (<c>me</c>) and a producer's (<see cref="ProducerOnly"/>), with its route values filled.
         /// </summary>
         private IEnumerable<(HttpMethod Method, string Path)> ConfigureEndpoints()
+            => TenantChanges().Where(c => c.Needed == AdminRights.Configure).Select(c => (c.Method, c.Path));
+
+        /// <summary>Every mapped non-GET admin endpoint of a tenant (see <see cref="ConfigureEndpoints"/>), with the right it needs.</summary>
+        private IEnumerable<(HttpMethod Method, string Pattern, string Path, AdminRights Needed)> TenantChanges()
         {
             var endpoints = _app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>();
             foreach (var endpoint in endpoints)
@@ -172,8 +211,7 @@ namespace Juice.Notifications.IntegrationTests
                 }
                 foreach (var method in endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])
                 {
-                    if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method)
-                        || NotificationsAdminRegistration.Needed(endpoint, method) != AdminRights.Configure)
+                    if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method))
                     {
                         continue;
                     }
@@ -186,7 +224,7 @@ namespace Juice.Notifications.IntegrationTests
                         Microsoft.AspNetCore.Routing.Patterns.RoutePatternParameterPart => "operator-check",
                         _ => "",
                     }))));
-                    yield return (new HttpMethod(method), path + RequiredQuery(endpoint));
+                    yield return (new HttpMethod(method), "/" + raw.TrimStart('/'), path + RequiredQuery(endpoint), NotificationsAdminRegistration.Needed(endpoint, method));
                 }
             }
         }
