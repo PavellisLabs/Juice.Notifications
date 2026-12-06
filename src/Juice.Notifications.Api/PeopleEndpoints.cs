@@ -10,7 +10,7 @@ namespace Juice.Notifications.Api
     {
         public static void MapPeopleEndpoints(this IEndpointRouteBuilder app)
         {
-            var tenant = app.MapGroup("/api/v1/tenants/{tenantId:guid}").RequireTenantAdmin().WithTags("People");
+            var tenant = app.MapGroup("/api/v1/tenants/{tenantId:guid}").RequireAdminRights().WithTags("People");
 
             tenant.MapGet("/subscribers", async (Guid tenantId, string? source, string? externalId, Guid? after, int? limit, SubscriberReader reader,
                 CancellationToken ct)

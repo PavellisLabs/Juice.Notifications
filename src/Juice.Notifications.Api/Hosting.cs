@@ -44,6 +44,12 @@ namespace Juice.Notifications.Api
 
         /// <summary>The role that makes the holder an admin of the tenant its <see cref="TenantClaim"/> names.</summary>
         public string TenantAdminRole { get; set; } = "notifications-tenant-admin";
+
+        /// <summary>
+        /// The role that lets the holder read and operate (retry, replay) in the tenant its <see cref="TenantClaim"/> names, without configuring it.
+        /// The <see cref="TenantAdminRole"/> grants everything this does.
+        /// </summary>
+        public string OperatorRole { get; set; } = "notifications-operator";
     }
 
     public static class ProducerProofs
