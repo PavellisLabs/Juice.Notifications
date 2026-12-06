@@ -38,10 +38,10 @@ try {
     const options = paul.getByRole('option');
     const count = await options.count();
     check(count > 1, `paul's switcher lists his tenants (${count})`, problems);
-    // Another tenant: an option not naming the one in the URL (a label is the id, or "name (id)").
+    // Another tenant: an option whose id (its title; the label is the name) is not the one in the URL.
     const currentId = from.split('/').pop();
     for (let i = 0; i < count; i++) {
-      if (!(await options.nth(i).textContent()).includes(currentId)) { await options.nth(i).click(); break; }
+      if (await options.nth(i).getAttribute('title') !== currentId) { await options.nth(i).click(); break; }
     }
     await paul.waitForURL(u => u.toString() !== from, { timeout: 10000 }).catch(() => {});
     check(paul.url() !== from && /\/tenants\/[0-9a-f-]{36}$/.test(paul.url()), `paul switches tenant (${paul.url()})`, problems);
