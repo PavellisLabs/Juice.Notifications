@@ -37,6 +37,20 @@ export class LoadError {
   readonly retry = output<void>();
 }
 
+/**
+ * Why a control is off for this user: one line a page's disabled controls point at (`aria-describedby` its `id`). Empty and hidden when
+ * the user has the right. The wording is the no-access page's: the role is the tenant admin.
+ */
+@Component({
+  selector: 'na-needs-role',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[hidden]': 'allowed()' },
+  template: `@if (!allowed()) { Changing this needs the tenant admin role. }`,
+})
+export class NeedsRole {
+  readonly allowed = input.required<boolean>();
+}
+
 /** A table's scroll box, reachable by keyboard when it scrolls: focusable, and a named region (the value is the name). */
 @Directive({
   selector: '[naTableScroll]',

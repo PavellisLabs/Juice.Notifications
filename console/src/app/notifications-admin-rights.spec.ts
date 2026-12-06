@@ -61,12 +61,14 @@ describe('notifications admin pages, per right', () => {
     ['deliveries', DeliveriesPage, { status: 'failed' }, 'delivery-row', ['replay']],
   ];
   const operating = new Set(['retry', 'replay']);
+  // What configures is shown disabled with its reason (role-reasons.spec.ts), not hidden; only the channel's form is the admin's alone.
+  const shownDisabled = new Set(['route-new', 'route-edit', 'route-delete', 'integration-delete', 'target-new', 'target-edit']);
 
   for (const [name, page, inputs, data, controls] of pages) {
-    it(`${name}: a reader sees the data and no control, an operator only what operates, an admin every control`, async () => {
+    it(`${name}: a reader sees the data and nothing that works, an operator only what operates, an admin every control`, async () => {
       for (const [rights, expected] of [
-        [['read'], () => false],
-        [['read', 'operate'], (c: string) => operating.has(c)],
+        [['read'], (c: string) => shownDisabled.has(c)],
+        [['read', 'operate'], (c: string) => operating.has(c) || shownDisabled.has(c)],
         [['read', 'operate', 'configure'], () => true],
       ] as [AdminRight[], (c: string) => boolean][]) {
         const ids = await shown(page, rights, inputs);
