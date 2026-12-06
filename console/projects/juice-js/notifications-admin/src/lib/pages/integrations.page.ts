@@ -4,14 +4,13 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
-import { Integration } from '../core/models';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { firstField, focuser, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
-import { IntegrationForm } from './integration-form';
+import { IntegrationForm, SavedChannel } from './integration-form';
 
 /**
  * The tenant's integrations (phase-4c-plan §4): each provider connection by channel, in failover order, with its targets. A new one is
@@ -23,11 +22,11 @@ import { IntegrationForm } from './integration-form';
   template: `
     <jc-page-header title="Delivery channels">
       @if (!creating()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="open()" [disabled]="!providers.value() || !integrations.hasValue()" data-testid="integration-new">
-        New integration</button> } }
+        New channel</button> } }
       <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
     <!-- Only with the list read: a PUT creates or replaces, so a new key is checked against the tenant's. -->
     @if (creating() && integrations.hasValue() && providers.value(); as available) {
-      <section class="na-card"><h2>New integration</h2>
+      <section class="na-card"><h2>New channel</h2>
         <na-integration-form [tenantId]="tenantId()" [providers]="available" [takenKeys]="keys()" (saved)="created($event)" (cancelled)="cancel()" />
       </section>
     }
@@ -46,7 +45,7 @@ import { IntegrationForm } from './integration-form';
             <td class="na-mono">{{ i.secretRef ?? '—' }}</td>
             <td class="na-nowrap">{{ i.updatedAt | date: 'MMM d, HH:mm' }}</td>
           </tr>
-        } @empty { @if (!integrations.isLoading() && !integrations.error()) { <tr><td colspan="8" class="na-muted">No integrations yet.</td></tr> } }
+        } @empty { @if (!integrations.isLoading() && !integrations.error()) { <tr><td colspan="8" class="na-muted">No channels yet.</td></tr> } }
       </tbody>
     </table></div>`,
 })
@@ -89,8 +88,8 @@ export class IntegrationsPage {
     if (this.providers.error()) this.providers.reload();
   }
 
-  protected created(integration: Integration): void {
+  protected created({ integration, handoff }: SavedChannel): void {
     this.creating.set(false);
-    void this.router.navigate([under(this.base, `tenants/${this.tenantId()}`), 'integrations', integration.key]);
+    void this.router.navigate([under(this.base, `tenants/${this.tenantId()}`), 'integrations', integration.key], { state: handoff });
   }
 }

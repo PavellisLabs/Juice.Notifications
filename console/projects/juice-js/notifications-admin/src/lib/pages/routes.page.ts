@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -125,7 +125,7 @@ export class RoutesPage {
     const all = this.integrations.value() ?? [];
     return all.length === 1 ? ['integrations', all[0].key] : ['integrations'];
   });
-  protected readonly addTargetText = computed(() => (this.integrations.value() ?? []).length === 1 ? 'Add a target to the integration' : 'Add an integration and a target');
+  protected readonly addTargetText = computed(() => (this.integrations.value() ?? []).length === 1 ? 'Add a target to the channel' : 'Add a channel and a target');
   protected readonly error = computed(() => problemText(this.routes.error()));
   protected readonly targetsError = computed(() => problemText(this.integrations.error()));
   /** The draft's targets no option lists. */
@@ -147,9 +147,22 @@ export class RoutesPage {
   protected readonly note = (r: Route) => managedNote(r.managedBy);
   protected readonly reloadFn = () => this.reload();
 
+  /** A target to route alerts to ("Route alerts to it" on its channel's page; a key, never an address): New route opens for it, once. */
+  readonly target = input<string>();
+  private handedOff = false;
+
   constructor() {
     // Reused for another tenant: what was open for the last one is closed.
     whenChanged(() => this.tenantId(), () => this.close());
+    effect(() => {
+      const target = this.target();
+      if (!target || this.handedOff || !this.can.configure() || !this.routes.hasValue() || !this.integrations.hasValue()) return;
+      this.handedOff = true;
+      untracked(() => {
+        this.edit(null);
+        this.draft = { ...this.blank(), key: `alerts-to-${target}`, match: matchDraft({ type: 'alert.*' }), targets: [target] };
+      });
+    });
   }
 
   private blank() {

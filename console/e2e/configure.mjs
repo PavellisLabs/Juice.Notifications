@@ -8,7 +8,7 @@ import { launch, signIn, close, check, shot, finish, settled, base, testTenant, 
 const run = Date.now().toString(36);
 const mailpit = process.env.MAILPIT ?? 'http://localhost:8026';
 const hookSecret = 'test-signing-secret'; // NOTIFICATIONS_SECRET_TEST_HOOK in the compose app's environment
-const keys = { mail: `e2e-mail-${run}`, hooks: `e2e-hooks-${run}`, ops: `e2e-ops-${run}`, hook: `e2e-hook-${run}`, route: `e2e-cfg-${run}`,
+const keys = { mail: `e2e-mail-${run}`, hooks: `e2e-hooks-${run}`, ops: `e2e-ops-${run}`, route: `e2e-cfg-${run}`,
   policy: `e2e-esc-${run}` };
 const mailbox = `ops-${run}@example.com`;
 const type = `sample.e2e.c${run}`;
@@ -62,14 +62,15 @@ try {
   await go('integrations');
   await tess.getByTestId('integration-new').click();
   await tess.getByTestId('integration-key').fill(keys.mail);
-  await pick('integration-channel', 'email');
-  await pick('integration-kind', 'smtp');
-  await tess.getByTestId('integration-settings').fill(JSON.stringify({ server: 'local' }));
+  await tess.getByTestId('integration-kind').click();
+  await tess.getByRole('option', { name: /^smtp\b/ }).click();
+  await tess.getByTestId('setting-server').fill('local');
   await tess.getByTestId('integration-save').click();
-  const settingsError = tess.locator('[data-testid=field-error][data-pointer="/settings"]');
+  const settingsError = tess.locator('[data-testid=field-error][data-pointer="/settings/from"]');
   await settingsError.first().waitFor({ timeout: 10000 }).catch(() => {});
-  check(await settingsError.count() > 0, `a sender left out is refused on the settings field (${await settingsError.first().innerText().catch(() => 'none')})`, problems);
-  await tess.getByTestId('integration-settings').fill(JSON.stringify({ server: 'local', from: 'notifications@juice.local', fromName: 'Juice E2E' }));
+  check(await settingsError.count() > 0, `a sender left out is refused on the from field (${await settingsError.first().innerText().catch(() => 'none')})`, problems);
+  await tess.getByTestId('setting-from').fill('notifications@juice.local');
+  await tess.getByTestId('setting-fromName').fill('Juice E2E');
   await tess.getByTestId('integration-save').click();
   await tess.waitForURL(u => u.pathname.endsWith(`/integrations/${keys.mail}`), { timeout: 10000 }).catch(() => {});
   check(tess.url().endsWith(`/tenants/${testTenant}/integrations/${keys.mail}`), `the new integration opens (${tess.url()})`, problems);
@@ -89,14 +90,18 @@ try {
   await go('integrations');
   await tess.getByTestId('integration-new').click();
   await tess.getByTestId('integration-key').fill(keys.hooks);
-  await pick('integration-channel', 'webhook');
+  await tess.getByTestId('integration-kind').click();
+  await tess.getByRole('option', { name: /^webhook\b/ }).click();
+  check(await tess.getByTestId('integration-settings').count() === 0, 'a webhook asks for no settings', problems);
   await tess.getByTestId('integration-secret-ref').fill('env:NOTIFICATIONS_SECRET_TEST_HOOK');
+  await tess.getByTestId('integration-address').fill(hook.url);
   await tess.getByTestId('integration-save').click();
   await tess.waitForURL(u => u.pathname.endsWith(`/integrations/${keys.hooks}`), { timeout: 10000 }).catch(() => {});
   check(tess.url().endsWith(`/integrations/${keys.hooks}`), `the webhook integration opens (${tess.url()})`, problems);
+  const targetRow = await tess.locator(`[data-testid=target-row][data-key="${keys.hooks}"]`).innerText({ timeout: 10000 }).catch(() => '');
+  check(targetRow.includes(hook.url) && await tess.getByTestId('route-alerts').count() === 1, `the first target is made with the channel, and offers a route (${targetRow})`, problems);
   // A change typed but not saved outlives adding a target (the page reads the integration again: review M38 r1); Cancel puts it back.
   await tess.getByTestId('integration-priority').fill('7');
-  check((await addTarget(keys.hook, hook.url)).includes(hook.url), `the webhook target ${keys.hook} is added for the receiver`, problems);
   const kept = await tess.getByTestId('integration-priority').inputValue();
   check(kept === '7', `the unsaved priority is still there after adding the target (${kept})`, problems);
   await tess.getByTestId('integration-form').getByRole('button', { name: 'Cancel' }).click();
@@ -114,13 +119,13 @@ try {
   await tess.getByTestId('match-types').fill(type);
   await tess.getByTestId('route-targets').click();
   await tess.getByRole('option', { name: new RegExp(`^${keys.ops}\\b`) }).click();
-  await tess.getByRole('option', { name: new RegExp(`^${keys.hook}\\b`) }).click();
+  await tess.getByRole('option', { name: new RegExp(`^${keys.hooks}\\b`) }).click();
   await tess.keyboard.press('Escape');
   await tess.getByTestId('route-save').click();
   const routeRow = tess.locator(`[data-testid=route-row][data-key="${keys.route}"]`);
   await routeRow.waitFor({ timeout: 10000 }).catch(() => {});
   const routeText = await routeRow.innerText().catch(() => '');
-  check(routeText.includes(type) && routeText.includes(keys.ops) && routeText.includes(keys.hook), `the route lists its type and both targets`, problems);
+  check(routeText.includes(type) && routeText.includes(keys.ops) && routeText.includes(keys.hooks),`the route lists its type and both targets`, problems);
   await shot(tess, 'configure-route');
 
   // Sent: an email in Mailpit and a signed webhook at the receiver.
