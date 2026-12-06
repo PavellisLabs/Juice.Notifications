@@ -78,7 +78,7 @@ function drafted(s: TenantSettings): Draft {
           a delivery can be investigated after what it said is gone.</p>
         <na-form-errors [errors]="errors" [shown]="pointers" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'settings-needs-role'"
+          <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" disabledInteractive aria-describedby="settings-needs-role"
             data-testid="settings-save">Save</button>
           <na-needs-role id="settings-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
           @if (saved()) { <span role="status" data-testid="settings-saved">Saved.</span> }

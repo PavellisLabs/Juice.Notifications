@@ -33,7 +33,7 @@ const REASON_MAX = 500;
     <jc-page-header title="Mutes">
       <mat-checkbox [ngModel]="all()" (ngModelChange)="all.set($event)" data-testid="mutes-all">Show ended and cancelled</mat-checkbox>
       @if (!adding()) { <button mat-flat-button type="button" (click)="add()" [disabled]="!can.configure()"
-        disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'mutes-needs-role'" data-testid="mute-new">New mute</button> }
+        disabledInteractive aria-describedby="mutes-needs-role" data-testid="mute-new">New mute</button> }
       <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="mutes-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     @if (adding()) {
@@ -100,7 +100,7 @@ const REASON_MAX = 500;
                   <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
                   <button mat-button type="button" (click)="confirming.set(m.id)" [disabled]="!can.configure()"
-                    disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'mutes-needs-role'" data-testid="mute-cancel">Cancel…</button>
+                    disabledInteractive aria-describedby="mutes-needs-role" data-testid="mute-cancel">Cancel…</button>
                 }
               }
             </td>

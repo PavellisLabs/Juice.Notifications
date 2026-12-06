@@ -33,7 +33,7 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
   template: `
     <jc-page-header title="Escalation policies">
       @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!policies.hasValue() || !can.configure()" disabledInteractive
-        [attr.aria-describedby]="can.configure() ? null : 'policies-needs-role'" data-testid="policy-new">New policy</button> }
+        aria-describedby="policies-needs-role" data-testid="policy-new">New policy</button> }
       <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="policies-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     @if (editing(); as e) {
@@ -122,13 +122,13 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
             <td class="na-nowrap">
               @if (p.managedBy === 'api') {
                 <button mat-button type="button" (click)="edit(p)" [disabled]="!can.configure()" disabledInteractive
-                  [attr.aria-describedby]="can.configure() ? null : 'policies-needs-role'" data-testid="policy-edit">Edit</button>
+                  aria-describedby="policies-needs-role" data-testid="policy-edit">Edit</button>
                 @if (confirming() === p.key) {
                   <button mat-flat-button type="button" (click)="delete(p.key)" [disabled]="busy()" data-testid="policy-delete-confirm">Delete</button>
                   <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
                   <button mat-button type="button" (click)="confirming.set(p.key)" [disabled]="!can.configure()" disabledInteractive
-                    [attr.aria-describedby]="can.configure() ? null : 'policies-needs-role'" data-testid="policy-delete">Delete…</button>
+                    aria-describedby="policies-needs-role" data-testid="policy-delete">Delete…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(p)">read only</span> }
             </td>

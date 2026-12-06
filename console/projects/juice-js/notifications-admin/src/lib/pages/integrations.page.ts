@@ -22,7 +22,7 @@ import { IntegrationForm, SavedChannel } from './integration-form';
   template: `
     <jc-page-header title="Delivery channels">
       @if (!creating()) { <button mat-flat-button type="button" (click)="open()" [disabled]="!providers.value() || !integrations.hasValue() || !can.configure()"
-        disabledInteractive [attr.aria-describedby]="can.configure() ? null : 'integrations-needs-role'" data-testid="integration-new">New channel</button> }
+        disabledInteractive aria-describedby="integrations-needs-role" data-testid="integration-new">New channel</button> }
       <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="integrations-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     <!-- Only with the list read: a PUT creates or replaces, so a new key is checked against the tenant's. -->
