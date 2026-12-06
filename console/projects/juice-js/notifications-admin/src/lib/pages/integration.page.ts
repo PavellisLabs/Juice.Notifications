@@ -13,7 +13,7 @@ import { Integration, Target } from '../core/models';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, firstField, focuser, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 import { ChannelState, IntegrationForm } from './integration-form';
@@ -26,7 +26,7 @@ import { ChannelState, IntegrationForm } from './integration-form';
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
-    TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm, RouterLink],
+    NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm, RouterLink],
   template: `
     <jc-page-header [title]="key()" [crumbs]="[{ label: 'Delivery channels', link: (['integrations'] | naTenant: tenantId()) }]"
       data-testid="integration-title">
@@ -49,18 +49,22 @@ import { ChannelState, IntegrationForm } from './integration-form';
           </tbody></table>
         } @else if (providers.value(); as available) {
           <na-integration-form [tenantId]="tenantId()" [providers]="available" [existing]="i" [reloadFn]="reloadFn" (saved)="reload()" />
+        }
+        @if (!managed()) {
           <div class="na-actions">
             @if (provider()?.registersCallbacks) {
-              @if (can.configure()) { <button mat-stroked-button type="button" (click)="registerCallbacks()" [disabled]="busy()" data-testid="integration-callbacks">
-                Register callbacks</button> }
+              <button mat-stroked-button type="button" (click)="registerCallbacks()" [disabled]="busy() || !can.configure()"
+                [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="integration-callbacks">Register callbacks</button>
             }
             @if (!confirmingDelete()) {
-              @if (can.configure()) { <button mat-button type="button" (click)="confirmingDelete.set(true)" data-testid="integration-delete">Delete…</button> }
+              <button mat-button type="button" (click)="confirmingDelete.set(true)" [disabled]="!can.configure()"
+                [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="integration-delete">Delete…</button>
             } @else {
               <span class="na-confirm">Delete {{ i.key }} and its {{ i.targets.length }} target(s)?
                 <button mat-flat-button type="button" (click)="delete()" [disabled]="busy()" data-testid="integration-delete-confirm">Delete</button>
                 <button mat-button type="button" (click)="confirmingDelete.set(false)">Keep it</button></span>
             }
+            <na-needs-role id="integration-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
           </div>
           @if (actionText()) { <p data-testid="integration-action-result">{{ actionText() }}</p> }
           @if (actionError()) { <p class="na-error" data-testid="integration-action-error">{{ actionError() }}</p> }
@@ -70,7 +74,8 @@ import { ChannelState, IntegrationForm } from './integration-form';
       @if (i.managedBy !== 'service') {
         <section class="na-card">
           <div class="na-head"><h2>Targets</h2><span class="na-spacer"></span>
-            @if (!managed() && !editing()) { @if (can.configure()) { <button mat-stroked-button type="button" (click)="edit(null)" data-testid="target-new">Add a target</button> } }</div>
+            @if (!managed() && !editing()) { <button mat-stroked-button type="button" (click)="edit(null)" [disabled]="!can.configure()"
+              [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="target-new">Add a target</button> }</div>
           @if (ready && ready === key()) {
             <p class="na-notice" data-testid="channel-ready">Channel ready.
               <a mat-flat-button [routerLink]="['routes'] | naTenant: tenantId()" [queryParams]="{ target: ready }" data-testid="route-alerts">Route alerts to it</a></p>
@@ -117,12 +122,14 @@ import { ChannelState, IntegrationForm } from './integration-form';
                   <td class="na-nowrap">{{ t.updatedAt | date: 'MMM d, HH:mm' }}</td>
                   <td class="na-nowrap">
                     @if (!managed() && t.managedBy === 'api') {
-                      @if (can.configure()) { <button mat-button type="button" (click)="edit(t)" data-testid="target-edit">Edit</button> }
+                      <button mat-button type="button" (click)="edit(t)" [disabled]="!can.configure()"
+                        [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="target-edit">Edit</button>
                       @if (confirmingTarget() === t.key) {
                         <button mat-flat-button type="button" (click)="deleteTarget(t.key)" [disabled]="busy()" data-testid="target-delete-confirm">Delete</button>
                         <button mat-button type="button" (click)="confirmingTarget.set(null)">Keep</button>
                       } @else {
-                        @if (can.configure()) { <button mat-button type="button" (click)="confirmingTarget.set(t.key)" data-testid="target-delete">Delete…</button> }
+                        <button mat-button type="button" (click)="confirmingTarget.set(t.key)" [disabled]="!can.configure()"
+                          [attr.aria-describedby]="can.configure() ? null : 'integration-needs-role'" data-testid="target-delete">Delete…</button>
                       }
                     }
                   </td>

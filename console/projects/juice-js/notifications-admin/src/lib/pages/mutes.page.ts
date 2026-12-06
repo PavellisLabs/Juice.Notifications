@@ -13,7 +13,7 @@ import { Mute, Page } from '../core/models';
 import { FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFieldError, Pending, everyNotification, firstField, focuser, matchDraft, matchIssues,
   matchOf, matchText, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { cursorList } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll, instant, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, NeedsRole, instant, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -27,13 +27,15 @@ const REASON_MAX = 500;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NeedsRole, Badge,
     NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
     <jc-page-header title="Mutes">
       <mat-checkbox [ngModel]="all()" (ngModelChange)="all.set($event)" data-testid="mutes-all">Show ended and cancelled</mat-checkbox>
-      @if (!adding()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="add()" data-testid="mute-new">New mute</button> } }
+      @if (!adding()) { <button mat-flat-button type="button" (click)="add()" [disabled]="!can.configure()"
+        [attr.aria-describedby]="can.configure() ? null : 'mutes-needs-role'" data-testid="mute-new">New mute</button> }
       <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
+    <na-needs-role id="mutes-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     @if (adding()) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="mute-form">
         @if (confirmingAll()) {
@@ -97,7 +99,8 @@ const REASON_MAX = 500;
                   <button mat-flat-button type="button" (click)="cancel(m.id)" [disabled]="busy()" data-testid="mute-cancel-confirm">Cancel the mute</button>
                   <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
-                  @if (can.configure()) { <button mat-button type="button" (click)="confirming.set(m.id)" data-testid="mute-cancel">Cancel…</button> }
+                  <button mat-button type="button" (click)="confirming.set(m.id)" [disabled]="!can.configure()"
+                    [attr.aria-describedby]="can.configure() ? null : 'mutes-needs-role'" data-testid="mute-cancel">Cancel…</button>
                 }
               }
             </td>

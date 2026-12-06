@@ -14,7 +14,7 @@ import { NotificationsAdminApi } from '../core/api.service';
 import { TemplatePreview, TenantTypeDetail } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
+import { LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -33,7 +33,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
-    TenantLinkPipe, NaFieldError, FormErrorsComponent],
+    NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header class="na-title-mono" [title]="key()" [crumbs]="[{ label: 'Types', link: (['types'] | naTenant: tenantId()) }]"
       data-testid="type-title">
@@ -108,7 +108,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
                 @else { No template on this channel{{ locale() === defaultLocale ? '' : ' in this locale' }}: one written here is the tenant's own. }
               </p>
               <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Template (Scriban)</mat-label>
-                <textarea matInput class="na-code" rows="14" spellcheck="false" [ngModel]="body()" (ngModelChange)="edited($event)" [disabled]="t.serviceType"
+                <textarea matInput class="na-code" rows="14" spellcheck="false" [ngModel]="body()" (ngModelChange)="edited($event)" [disabled]="t.serviceType || !can.configure()"
                   data-testid="template-body" [naError]="errors" naPointer="/body"></textarea>
                 @for (m of errors.of('/body'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
               </mat-form-field>
@@ -120,19 +120,22 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
               }
               @if (!t.serviceType) {
                 <div class="na-actions">
-                  @if (can.configure()) { <button mat-flat-button type="button" (click)="save()" [disabled]="busy() || !dirty() || !body().trim()" data-testid="template-save">Save</button> }
-                  @if (can.configure()) { <button mat-button type="button" (click)="revert()" [disabled]="busy() || !dirty()" data-testid="template-revert">Revert</button> }
+                  <button mat-flat-button type="button" (click)="save()" [disabled]="busy() || !dirty() || !body().trim() || !can.configure()"
+                    [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-save">Save</button>
+                  <button mat-button type="button" (click)="revert()" [disabled]="busy() || !dirty() || !can.configure()"
+                    [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-revert">Revert</button>
                   @if (tpl.tenant !== null) {
                     @if (confirmingRemove()) {
                       <span class="na-confirm">Use the application's again{{ tpl.application === null ? ' (it has none here: nothing would be sent on this channel by a template)' : '' }}?
                         <button mat-flat-button type="button" (click)="remove()" [disabled]="busy()" data-testid="template-remove-confirm">Use it</button>
                         <button mat-button type="button" (click)="confirmingRemove.set(false)">Keep ours</button></span>
                     } @else {
-                      @if (can.configure()) { <button mat-button type="button" (click)="confirmingRemove.set(true)" [disabled]="busy() || dirty()" data-testid="template-remove">
-                        Use the application's…</button> }
+                      <button mat-button type="button" (click)="confirmingRemove.set(true)" [disabled]="busy() || dirty() || !can.configure()"
+                        [attr.aria-describedby]="can.configure() ? null : 'template-needs-role'" data-testid="template-remove">Use the application's…</button>
                     }
                   }
                   @if (saved()) { <span role="status" data-testid="template-saved">{{ saved() }}</span> }
+                  <na-needs-role id="template-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
                 </div>
               }
               <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Sample data (JSON)</mat-label>
