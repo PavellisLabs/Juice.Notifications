@@ -7,6 +7,26 @@ path reachable from the internet. Callbacks are anonymous and checked per provid
 
 The phase 1 providers (`smtp`, `webhook`) are described in [`design.md`](design.md) §9.
 
+## In the Console: route alerts to a channel
+
+The Console says *channel* where the API says *integration*. A signed webhook that receives alerts takes two screens:
+
+1. **Delivery channels → New channel.**
+   - Pick the provider; the channel follows from it.
+   - Enter a key.
+   - Fill the provider's settings, which show as fields named as on this page. A webhook and the chat providers have none.
+   - Enter the secret reference.
+   - Enter the first target's **Address**. For `slack-webhook` and `teams-workflow` it is the **Address reference**, because their URL is a secret.
+   - Press **Create**.
+
+   The channel and its target, keyed like the channel, are made together. If the target is refused, the channel page opens with the target
+   form filled in and the reason on its field.
+2. **Route alerts to it.** New route opens filled in: the target, the key `alerts-to-<target>`, and the types `*.alert.*`. A type key starts
+   with its application (`observability.alert.firing`). Check it and press **Create**.
+
+A provider this page doesn't list (a deployment's own) keeps a JSON box for its settings. So does a channel whose stored settings have keys
+the fields don't cover, so nothing is dropped on save.
+
 ## Secrets
 
 A `secretRef` (and a target's `addressRef`) names where a secret is; the value is read when it is used, never stored:
