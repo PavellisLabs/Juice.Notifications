@@ -16,7 +16,7 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
   template: `
     <jc-page-header title="Types">
       <button mat-stroked-button type="button" (click)="types.reload()" data-testid="refresh">Refresh</button></jc-page-header>

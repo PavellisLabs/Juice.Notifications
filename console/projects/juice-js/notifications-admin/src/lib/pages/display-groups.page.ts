@@ -20,7 +20,7 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
     NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Display groups">

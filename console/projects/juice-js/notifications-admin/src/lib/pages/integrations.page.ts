@@ -8,7 +8,7 @@ import { Integration } from '../core/models';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { firstField, focuser, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 import { IntegrationForm } from './integration-form';
@@ -19,7 +19,7 @@ import { IntegrationForm } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
+  imports: [NaTableScroll, PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe, IntegrationForm],
   template: `
     <jc-page-header title="Delivery channels">
       @if (!creating()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="open()" [disabled]="!providers.value() || !integrations.hasValue()" data-testid="integration-new">

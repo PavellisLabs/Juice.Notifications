@@ -47,7 +47,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError, FormErrorsComponent],
   template: `
     <jc-page-header title="Destination allowlist">
       @if (!editing()) { @if (can.configure()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!entries.hasValue()" data-testid="allow-new">Allow a destination</button> } }

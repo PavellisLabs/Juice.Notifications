@@ -30,7 +30,7 @@ function blank() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     NaFieldError, FormErrorsComponent],
   host: { class: 'na-page' },
   styles: `:host { display: block; padding: 16px; }`,

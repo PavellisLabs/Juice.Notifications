@@ -15,7 +15,7 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatProgressBarModule, MatSlideToggleModule],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatProgressBarModule, MatSlideToggleModule],
   template: `
     <jc-page-header title="Storms">
       <mat-slide-toggle [ngModel]="all()" (ngModelChange)="all.set($event)" data-testid="storms-all">Past ones too</mat-slide-toggle>

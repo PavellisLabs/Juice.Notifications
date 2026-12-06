@@ -15,7 +15,7 @@ import {
   matchIssues, matchOf, matchText, rowAction, submit, validateAll, whenChanged,
 } from '../shared/forms';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll,TenantLinkPipe, problemText } from '../shared/ui';
+import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -25,7 +25,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll,PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
     MatSelectModule, Badge, TenantLinkPipe, NaFieldError, FormErrorsComponent, MatchEditorComponent],
   template: `
     <jc-page-header title="Routes">
@@ -182,7 +182,7 @@ export class RoutesPage {
   /** The form is closed, and focus goes back to the Edit of the row that opened it, or New when that row is gone. */
   protected closeForm(): void {
     this.editing.set(null);
-    this.focusOn(`[data-key="${this.opener}"] [data-testid="route-edit"]`, '[data-testid="route-new"]');
+    this.focusOn(this.opener && `[data-key="${this.opener}"] [data-testid="route-edit"]`, '[data-testid="route-new"]');
   }
 
   protected save(): void {
