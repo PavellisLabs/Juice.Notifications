@@ -7,7 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Integration, Provider } from '../core/models';
-import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, REF_TARGET_KINDS, SECRET_REF_HINT, SETTINGS_FIELDS, isBlankNumber, keyIssue, submit, validateAll } from '../shared/forms';
+import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, SETTINGS_FIELDS, isBlankNumber, keyIssue, submit, validateAll } from '../shared/forms';
 
 /**
  * A channel's (an integration's) fields (design §9, docs/providers.md): the provider kind, which gives the delivery channel, a new one's
@@ -104,7 +104,8 @@ export class IntegrationForm {
   readonly saved = output<SavedChannel>();
   readonly cancelled = output<void>();
 
-  protected readonly shown = ['/key', '/kind', '/priority', '/settings', '/secretRef'];
+  // The API reports every settings error at `/settings`: without the JSON box no field shows it, so it is listed.
+  protected readonly shown = (pointer: string) => /^\/(key|kind|priority|secretRef)(\/|$)/.test(pointer) || pointer.startsWith('/settings/') || (this.showJson() && pointer === '/settings');
   protected readonly errors = new FormErrors();
   protected readonly busy = signal(false);
   protected draft = { key: '', kind: '', settings: '{}', secretRef: '', priority: 0, enabled: true, address: '' };
@@ -129,7 +130,7 @@ export class IntegrationForm {
   });
   protected readonly showJson = computed(() => !!this.kind() && !this.fields());
   protected readonly targetHint = computed(() => this.existing() ? '' : KIND_HINTS[this.kind()]?.target ?? '');
-  protected readonly refTarget = computed(() => REF_TARGET_KINDS.includes(this.kind()));
+  protected readonly refTarget = computed(() => !!KIND_HINTS[this.kind()]?.ref);
   protected readonly secretHint = computed(() => {
     const provider = this.providers().find(p => p.kind === this.kind());
     const own = KIND_HINTS[this.kind()]?.secret;
@@ -177,6 +178,7 @@ export class IntegrationForm {
     if (!this.existing()) {
       this.values = {};
       this.draft.settings = '{}';
+      this.draft.address = '';
     }
   }
 
@@ -223,12 +225,12 @@ export class IntegrationForm {
    * the API's refusal on its field.
    */
   private addTarget(integration: Integration, address: string): void {
-    const ref = this.refTarget();
-    const target = { key: integration.key, address: ref ? null : address, addressRef: ref ? address : null };
+    const { key } = integration;
+    const body = this.refTarget() ? { address: null, addressRef: address } : { address, addressRef: null };
     this.busy.set(true);
-    this.api.putTarget(this.tenantId(), integration.key, target.key, { address: target.address, addressRef: target.addressRef, enabled: true }).subscribe({
-      next: () => { this.busy.set(false); this.saved.emit({ integration, handoff: { routeTo: target.key } }); },
-      error: e => { this.busy.set(false); this.saved.emit({ integration, handoff: { pendingTarget: { ...target, problem: { status: e.status, error: e.error } } } }); },
+    this.api.putTarget(this.tenantId(), key, key, { ...body, enabled: true }).subscribe({
+      next: () => { this.busy.set(false); this.saved.emit({ integration, handoff: { routeTo: key } }); },
+      error: e => { this.busy.set(false); this.saved.emit({ integration, handoff: { pendingTarget: { key, ...body, problem: { status: e.status, error: e.error } } } }); },
     });
   }
 }
