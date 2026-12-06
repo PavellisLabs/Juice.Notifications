@@ -119,8 +119,9 @@ try {
   await tess.getByTestId('route-key').fill(keys.route);
   await tess.getByTestId('match-types').fill(type);
   await tess.getByTestId('route-targets').click();
-  await tess.getByRole('option', { name: new RegExp(`^${keys.ops}\\b`) }).click();
-  await tess.getByRole('option', { name: new RegExp(`^${keys.hooks}\\b`) }).click();
+  // The key then " (": `${keys.hooks}-b` is a target too.
+  await tess.getByRole('option', { name: new RegExp(`^${keys.ops} \\(`) }).click();
+  await tess.getByRole('option', { name: new RegExp(`^${keys.hooks} \\(`) }).click();
   await tess.keyboard.press('Escape');
   await tess.getByTestId('route-save').click();
   const routeRow = tess.locator(`[data-testid=route-row][data-key="${keys.route}"]`);
