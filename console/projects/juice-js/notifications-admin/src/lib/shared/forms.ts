@@ -461,29 +461,38 @@ export class MatchEditorComponent {
   }
 }
 
-/**
- * What each provider's `settings` hold (docs/providers.md), as a starting point for a new integration. Secrets never go here: the
- * integration's secret reference names where they are.
- */
-export const SETTINGS_EXAMPLES: Record<string, Record<string, unknown>> = {
-  smtp: { server: 'local', from: 'notifications@example.com', fromName: 'Notifications' },
-  ses: { region: 'eu-west-1', from: 'notifications@example.com', fromName: 'Notifications', configurationSet: '', topicArn: '' },
-  sendgrid: { from: 'notifications@example.com', fromName: 'Notifications', region: 'global', eventWebhookKey: '' },
-  twilio: { from: '+15005550006' },
-  fcm: { projectId: '' },
-  apns: { teamId: '', keyId: '', bundleId: '', environment: 'production' },
-  webpush: { subject: 'mailto:ops@example.com', publicKey: '' },
+/** One of a provider's `settings` (docs/providers.md), asked for as a field; `options` makes it a choice. Secrets never go here: the secret reference names them. */
+export interface SettingField { key: string; label: string; hint?: string; options?: string[] }
+
+const FROM: SettingField = { key: 'from', label: 'From', hint: "The sender's bare address." };
+const FROM_NAME: SettingField = { key: 'fromName', label: 'From name', hint: 'Optional display name.' };
+
+/** The settings each provider kind takes. A kind with none (a webhook, the chat kinds) has an empty list; a kind not here is the deployment's own. */
+export const SETTINGS_FIELDS: Record<string, SettingField[]> = {
+  smtp: [{ key: 'server', label: 'Server', hint: "The name of one of the deployment's SMTP servers." }, FROM, FROM_NAME],
+  ses: [{ key: 'region', label: 'Region', hint: 'The AWS region, such as eu-west-1.' }, FROM, FROM_NAME,
+    { key: 'configurationSet', label: 'Configuration set', hint: 'Optional; the set whose event destination publishes to SNS.' },
+    { key: 'topicArn', label: 'Topic ARN', hint: 'The SNS topic SES publishes events to. Without it, callbacks are refused.' }],
+  sendgrid: [FROM, FROM_NAME, { key: 'region', label: 'Region', options: ['global', 'eu'], hint: 'eu for EU subusers.' },
+    { key: 'eventWebhookKey', label: 'Event webhook key', hint: 'The signed event webhook\'s verification key. Without it, callbacks are refused.' }],
+  twilio: [{ key: 'from', label: 'From', hint: "One of the account's numbers, or give a messaging service." },
+    { key: 'messagingServiceSid', label: 'Messaging service', hint: 'A Messaging Service (MG…), instead of a number.' }],
+  fcm: [{ key: 'projectId', label: 'Project id', hint: "Optional: the key's project." }],
+  apns: [{ key: 'teamId', label: 'Team id' }, { key: 'keyId', label: 'Key id' }, { key: 'bundleId', label: 'Bundle id' },
+    { key: 'environment', label: 'Environment', options: ['production', 'sandbox'] }],
+  webpush: [{ key: 'subject', label: 'Subject', hint: 'A mailto: or https: address.' }, { key: 'publicKey', label: 'Public key', hint: 'The VAPID public key (base64url).' }],
+  webhook: [], slack: [], 'slack-webhook': [], 'teams-workflow': [], telegram: [],
 };
 
-/** What a kind's secret reference names, and what its targets' addresses are (docs/providers.md). */
-export const KIND_HINTS: Record<string, { secret?: string; target?: string }> = {
+/** What a kind's secret reference names, and what its targets' addresses are (docs/providers.md); `ref`: the address is a secret, given as a reference. */
+export const KIND_HINTS: Record<string, { secret?: string; target?: string; ref?: boolean }> = {
   smtp: { secret: "None needed: settings.server names one of the deployment's SMTP servers, which carries its own sign-in.", target: 'An email address.' },
   ses: { secret: 'An AWS access key: {accessKeyId}:{secretAccessKey}.', target: 'An email address.' },
   sendgrid: { secret: 'The SendGrid API key.', target: 'An email address.' },
   webhook: { secret: 'The signing secret: every request is signed with it.', target: 'An https URL (http only to an allowlisted private host).' },
   slack: { secret: 'A value {botToken}:{signingSecret}.', target: "A channel's id (C… or G…); invite the app to it." },
-  'slack-webhook': { target: "The incoming webhook's URL, as an address reference (it is a secret)." },
-  'teams-workflow': { target: "The Teams workflow's URL, as an address reference (it is a secret)." },
+  'slack-webhook': { target: "The incoming webhook's URL, as an address reference (it is a secret).", ref: true },
+  'teams-workflow': { target: "The Teams workflow's URL, as an address reference (it is a secret).", ref: true },
   telegram: { secret: "The bot's token, from BotFather.", target: "A chat's id (-100… for a group or channel) or a public channel's @name." },
   twilio: { secret: 'A value {accountSid}:{authToken}.', target: 'A phone number (E.164).' },
   fcm: { secret: "The service account's JSON key." },

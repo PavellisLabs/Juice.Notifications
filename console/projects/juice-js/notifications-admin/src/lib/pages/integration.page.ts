@@ -1,12 +1,12 @@
 import { DatePipe, JsonPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Integration, Target } from '../core/models';
@@ -16,7 +16,7 @@ import { apiResource } from '../shared/resource';
 import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
-import { IntegrationForm } from './integration-form';
+import { ChannelState, IntegrationForm } from './integration-form';
 
 /**
  * One integration (phase-4c-plan §4): its settings, secret reference and priority, edited in place; its targets (the shared destinations
@@ -26,7 +26,7 @@ import { IntegrationForm } from './integration-form';
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
-    TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm],
+    TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm, RouterLink],
   template: `
     <jc-page-header [title]="key()" [crumbs]="[{ label: 'Delivery channels', link: (['integrations'] | naTenant: tenantId()) }]"
       data-testid="integration-title">
@@ -34,7 +34,7 @@ import { IntegrationForm } from './integration-form';
     </jc-page-header>
     @if (integration.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (integration.error() || providers.error()) { <na-load-error data-testid="integration-error" [message]="error()" (retry)="reload()" /> }
-    @if (loaded() && !integration.value()) { <p class="na-muted" data-testid="integration-missing">There is no integration {{ key() }} in this tenant.</p> }
+    @if (loaded() && !integration.value()) { <p class="na-muted" data-testid="integration-missing">There is no channel {{ key() }} in this tenant.</p> }
     @if (integration.value(); as i) {
       <section class="na-card">
         <div class="na-actions"><na-badge [state]="i.enabled ? 'enabled' : 'disabled'" data-testid="integration-state" />
@@ -71,7 +71,11 @@ import { IntegrationForm } from './integration-form';
         <section class="na-card">
           <div class="na-head"><h2>Targets</h2><span class="na-spacer"></span>
             @if (!managed() && !editing()) { @if (can.configure()) { <button mat-stroked-button type="button" (click)="edit(null)" data-testid="target-new">Add a target</button> } }</div>
-          <p class="na-hint">Shared destinations routes name. {{ targetHint() }}</p>
+          @if (ready && ready === key()) {
+            <p class="na-notice" data-testid="channel-ready">Channel ready.
+              <a mat-flat-button [routerLink]="['routes'] | naTenant: tenantId()" [queryParams]="{ target: ready }" data-testid="route-alerts">Route alerts to it</a></p>
+          }
+          <p class="na-hint">Where this channel delivers. Routes send to these. {{ targetHint() }}</p>
           @if (editing(); as e) {
             <form class="na-form na-card" (ngSubmit)="saveTarget()" data-testid="target-form">
               <div class="na-form-grid">
@@ -169,12 +173,30 @@ export class IntegrationPage {
   protected readonly confirmingTarget = signal<string | null>(null);
   protected readonly targetError = signal('');
 
+  // What the page that made this channel said (the router's state, read as the page is made): its first target's key, or the refused one.
+  private readonly handoff = (inject(Router).getCurrentNavigation()?.extras.state ?? {}) as ChannelState;
+  protected readonly ready = this.handoff.routeTo;
+  private pending = this.handoff.pendingTarget;
+
   constructor() {
     // Reused for another integration (or tenant): a target form or a confirmation armed for the last one is closed.
     whenChanged(() => [this.tenantId(), this.key()], () => {
       this.close();
       this.actionText.set('');
       this.actionError.set('');
+    });
+    // The first target the channel's form couldn't add: opened once the channel is read, as typed, with the API's answer on its field.
+    effect(() => {
+      if (!this.pending || !this.integration.value()) return;
+      const { problem, ...target } = this.pending;
+      this.pending = undefined;
+      // Back, Forward and a reload replay a page's history state: the refused target is shown once.
+      history.replaceState({ ...history.state, pendingTarget: undefined }, '');
+      untracked(() => {
+        this.edit(null);
+        this.target = { ...target, address: target.address ?? '', addressRef: target.addressRef ?? '', enabled: true };
+        this.targetErrors.set(problem);
+      });
     });
   }
 

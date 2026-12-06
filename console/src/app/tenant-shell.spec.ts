@@ -32,9 +32,31 @@ describe('tenant shell header', () => {
     expect(shown.getAttribute('title')).toBe(tenant);
   });
 
-  it('falls back to the id when the name is null', () => {
-    const shown = header(null);
-    expect(shown.textContent?.trim()).toBe(tenant);
-    expect(shown.getAttribute('title')).toBe(tenant);
+  it('names nothing for a lone tenant that has only an id', () => {
+    expect(header(null)).toBeNull();
+  });
+
+  it('lists several tenants by name (the id when it has none), the id in the title', async () => {
+    const other = '0193f0aa-0000-7000-8000-0000000000b2';
+    const access: Access = readAccess({
+      platformAdmin: false, allTenants: false, mode: 'service', pages: NOTIFICATIONS_ADMIN_PAGES.service,
+      tenants: [{ id: tenant, name: 'Local tenant', rights: ['read'] }, { id: other, name: null, rights: ['read'] }],
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: NOTIFICATIONS_ADMIN_OPTIONS, useValue: { apiBase: '', basePath: '/notifications' } },
+        { provide: AccessService, useValue: { load: () => of(access) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(TenantShellPage);
+    fixture.componentRef.setInput('tenantId', tenant);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-testid="tenant-switcher"] .mat-mdc-select-trigger') as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const options = [...document.querySelectorAll<HTMLElement>('mat-option')];
+    expect(options.map(o => o.textContent?.trim())).toEqual(['Local tenant', other]);
+    expect(options.map(o => o.getAttribute('title'))).toEqual([tenant, other]);
   });
 });

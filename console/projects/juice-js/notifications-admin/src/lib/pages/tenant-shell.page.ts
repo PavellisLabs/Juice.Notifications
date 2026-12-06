@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
-import { AccessService, AccessTenant, EMPTY_ACCESS, sameId } from '../core/access.service';
+import { AccessService, EMPTY_ACCESS, sameId } from '../core/access.service';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 
 /**
@@ -27,15 +27,16 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
   `,
   template: `
     <div class="na-tenant-bar" data-testid="tenant-bar">
-      <span class="label">Tenant</span>
+      @if (tenants().length > 1 || current()?.name) { <span class="label">Tenant</span> }
       @if (tenants().length > 1) {
         <mat-form-field subscriptSizing="dynamic">
           <mat-select [ngModel]="current()?.id" (ngModelChange)="switch($event)" aria-label="Tenant" data-testid="tenant-switcher">
-            @for (t of tenants(); track t.id) { <mat-option [value]="t.id">{{ label(t) }}</mat-option> }
+            @for (t of tenants(); track t.id) { <mat-option [value]="t.id" [attr.title]="t.id">{{ t.name || t.id }}</mat-option> }
           </mat-select>
         </mat-form-field>
-      } @else if (current(); as t) {
-        <span class="name" data-testid="tenant-name" [attr.title]="t.id">{{ t.name || t.id }}</span>
+      } @else if (current()?.name; as name) {
+        <!-- With only its id known, a lone tenant's bar names nothing: a GUID says nothing to the person. -->
+        <span class="name" data-testid="tenant-name" [attr.title]="current()!.id">{{ name }}</span>
       }
       @if (loaded().platformAdmin) {
         <a class="platform" [routerLink]="applications" data-testid="platform-applications">Applications and their tenants</a>
@@ -58,10 +59,6 @@ export class TenantShellPage {
     return listed.some(t => sameId(t.id, this.tenantId())) ? listed : [{ id: this.tenantId(), name: null, rights: ['read', 'operate', 'configure'] as const }, ...listed];
   });
   protected readonly current = computed(() => this.tenants().find(t => sameId(t.id, this.tenantId())) ?? null);
-
-  protected label(t: AccessTenant): string {
-    return t.name ? `${t.name} (${t.id})` : t.id;
-  }
 
   /**
    * The same page in the other tenant: the page after the tenant id is kept; its query, fragment, matrix parameters and any row id (all

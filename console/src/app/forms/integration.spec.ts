@@ -1,9 +1,11 @@
 import { of, throwError } from 'rxjs';
 import { IntegrationForm } from '../../../projects/juice-js/notifications-admin/src/lib/pages/integration-form';
-import { byId, fieldErrors, formError, inner, refused, render, settle, shellErrorCount, submitForm, type } from './harness';
+import { byId, fieldErrors, fieldOf, formError, inner, refused, render, settle, shellErrorCount, submitForm, type } from './harness';
 
-const providers = [{ channel: 'webhook', kind: 'webhook', signs: true, registersCallbacks: false }];
-const integration = { key: 'hooks', channel: 'webhook', kind: 'webhook', settings: { a: 1 }, secretRef: 'env:HOOK', priority: 1, enabled: true, managedBy: 'api',
+const kindOf = (channel: string, kind: string) => ({ channel, kind, signs: false, registersCallbacks: false });
+const providers = [{ ...kindOf('webhook', 'webhook'), signs: true }, kindOf('email', 'sendgrid'), kindOf('email', 'smtp'), kindOf('chat', 'slack-webhook'),
+  kindOf('chat', 'acme')];
+const integration ={ key: 'hooks', channel: 'webhook', kind: 'webhook', settings: { a: 1 }, secretRef: 'env:HOOK', priority: 1, enabled: true, managedBy: 'api',
   updatedAt: '2026-11-28T00:00:00Z', targets: [] };
 
 async function form(putIntegration = vi.fn(() => of(integration)), inputs: Record<string, unknown> = {}) {
@@ -11,29 +13,38 @@ async function form(putIntegration = vi.fn(() => of(integration)), inputs: Recor
   return { f, putIntegration };
 }
 
+/** Picks a provider as the select would. */
+async function pickKind(f: Awaited<ReturnType<typeof render>>, kind: string) {
+  inner(f)['draft'].kind = kind;
+  inner(f)['kindChanged']();
+  await settle(f);
+}
+
+const has = (f: Awaited<ReturnType<typeof render>>, id: string) => !!(f.nativeElement as HTMLElement).querySelector(`[data-testid="${id}"]`);
+
 describe('integration form', () => {
   it('IntegrationForm_AllInvalid_ShowsEveryErrorAtOnce_EachInsideItsFormField', async () => {
     const { f, putIntegration } = await form();
-    // Bad JSON, a negative priority, an empty key and no channel or provider chosen.
+    // Bad JSON (a kind of the deployment's own), a negative priority and an empty key.
+    await pickKind(f, 'acme');
     await type(f, 'integration-settings', '{ "a": ');
     await type(f, 'integration-priority', '-3');
     await submitForm(f, 'integration-form');
     expect(putIntegration).not.toHaveBeenCalled();
     const errors = fieldErrors(f);
-    expect(errors.map(e => e.pointer).sort()).toEqual(['/channel', '/key', '/kind', '/priority', '/settings']);
+    expect(errors.map(e => e.pointer).sort()).toEqual(['/key', '/priority', '/settings']);
     expect(errors.every(e => e.inField && e.slot)).toBe(true);
     expect(errors.find(e => e.pointer === '/settings')!.text).toMatch(/^Settings: not JSON/);
     expect(errors.find(e => e.pointer === '/priority')!.text).toContain('Priority');
     // Each control says so: invalid, and described by its error.
     expect(byId(f, 'integration-key').getAttribute('aria-invalid')).toBe('true');
     expect(byId(f, 'integration-key').getAttribute('aria-describedby')).toBeTruthy();
-    expect(formError(f)?.textContent).toContain('Fix the 5 marked fields.');
+    expect(formError(f)?.textContent).toContain('Fix the 3 marked fields.');
   });
 
   it('IntegrationForm_TakenKey_And_KeyThatIsNotAKey_AreErrorsOnTheKey', async () => {
     const { f, putIntegration } = await form();
-    inner(f)['draft'].channel = 'webhook';
-    inner(f)['draft'].kind = 'webhook';
+    await pickKind(f, 'webhook');
     for (const bad of ['taken', ' Prod-1 ', 'a'.repeat(256), '<script>&"\'', 'bell\u0007']) {
       await type(f, 'integration-key', bad);
       await submitForm(f, 'integration-form');
@@ -51,8 +62,7 @@ describe('integration form', () => {
 
   it('Messages_AreEscaped_NeverMarkupInTheDocument', async () => {
     const { f } = await form();
-    inner(f)['draft'].channel = 'webhook';
-    inner(f)['draft'].kind = 'webhook';
+    await pickKind(f, 'acme');
     await type(f, 'integration-key', '<img src=x onerror=alert(1)>');
     await type(f, 'integration-settings', '<script>alert(1)</script>');
     await submitForm(f, 'integration-form');
@@ -119,8 +129,7 @@ describe('integration form', () => {
 
   it('Summary_SameFontSizeAsFieldErrors_AndFirstInvalidFieldFocused', async () => {
     const { f } = await form();
-    inner(f)['draft'].channel = 'webhook';
-    inner(f)['draft'].kind = 'webhook';
+    await pickKind(f, 'webhook');
     await type(f, 'integration-priority', '-1');
     await submitForm(f, 'integration-form');
     // The summary is small like the field errors (12px: .na-small, and Material's own error text).
@@ -133,8 +142,7 @@ describe('integration form', () => {
   it('Errors_SurviveTheBlurOfAFieldTypedBeforeTheSubmit', async () => {
     // The browser fires `change` on blur: the focus moving to the first marked field must not take another field's error away.
     const { f } = await form();
-    inner(f)['draft'].channel = 'webhook';
-    inner(f)['draft'].kind = 'webhook';
+    await pickKind(f, 'webhook');
     await type(f, 'integration-priority', '-9');
     await submitForm(f, 'integration-form');
     byId(f, 'integration-priority').dispatchEvent(new Event('change', { bubbles: true }));
@@ -145,8 +153,7 @@ describe('integration form', () => {
   it('Validate_ErrorsClearOnEdit_ReSubmitSendsOnce', async () => {
     const put = vi.fn(() => of(integration));
     const { f } = await form(put);
-    inner(f)['draft'].channel = 'webhook';
-    inner(f)['draft'].kind = 'webhook';
+    await pickKind(f, 'acme');
     await submitForm(f, 'integration-form');
     expect(fieldErrors(f).map(e => e.pointer)).toEqual(['/key']);
     // Editing a field takes its own error away, nothing else.
@@ -158,5 +165,122 @@ describe('integration form', () => {
     await submitForm(f, 'integration-form');
     await settle(f);
     expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it('Settings_PerKind_FieldsShown_JsonOnlyForAKindThisAdminLacks', async () => {
+    const { f } = await form();
+    expect(has(f, 'integration-settings')).toBe(false);
+    await pickKind(f, 'smtp');
+    expect(['setting-server', 'setting-from', 'setting-fromName'].every(id => has(f, id))).toBe(true);
+    expect(has(f, 'integration-settings')).toBe(false);
+    // A webhook has no settings: no second URL to wonder about.
+    await pickKind(f, 'webhook');
+    expect(f.nativeElement.querySelector('[data-testid^="setting-"]')).toBeNull();
+    expect(has(f, 'integration-settings')).toBe(false);
+    await pickKind(f, 'acme');
+    expect(has(f, 'integration-settings')).toBe(true);
+    expect(f.nativeElement.querySelector('[data-testid^="setting-"]')).toBeNull();
+  });
+
+  it('Settings_EditWithKeysTheTableLacks_ShowsTheJsonBox_NothingDropped', async () => {
+    const withExtra = await form(undefined, { existing: { ...integration, channel: 'email', kind: 'smtp', settings: { server: 'local', odd: 1 } } });
+    expect(has(withExtra.f, 'integration-settings')).toBe(true);
+    expect(has(withExtra.f, 'setting-server')).toBe(false);
+    await submitForm(withExtra.f, 'integration-form');
+    expect(withExtra.putIntegration).toHaveBeenCalledWith('t1', 'hooks', expect.objectContaining({ settings: { server: 'local', odd: 1 } }));
+    const plain = await form(undefined, { existing: { ...integration, channel: 'email', kind: 'smtp', settings: { server: 'local' } } });
+    expect(has(plain.f, 'integration-settings')).toBe(false);
+    expect((byId(plain.f, 'setting-server') as HTMLInputElement).value).toBe('local');
+  });
+
+  it('Save_BuildsSettingsFromTheFields_AndTakesTheChannelFromTheProvider', async () => {
+    const { f, putIntegration } = await form();
+    await pickKind(f, 'sendgrid');
+    await type(f, 'integration-key', 'mail');
+    await type(f, 'setting-from', ' me@example.com ');
+    inner(f)['values']['region'] = 'eu';
+    await submitForm(f, 'integration-form');
+    expect(putIntegration).toHaveBeenCalledWith('t1', 'mail', expect.objectContaining({ channel: 'email', kind: 'sendgrid',
+      settings: { from: 'me@example.com', region: 'eu' } }));
+  });
+
+  it('Save_ARefusedSetting_IsShownWithTheSettingsFields_TheApiPointsAtSettingsOnly', async () => {
+    const { f } = await form(vi.fn(() => throwError(() => refused([{ pointer: '/settings', message: 'settings.from: a sender is required.' }]))));
+    await pickKind(f, 'smtp');
+    await type(f, 'integration-key', 'mail');
+    await submitForm(f, 'integration-form');
+    const shown = fieldErrors(f);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ pointer: '/settings', inField: false });
+    expect(shown[0].text).toContain('a sender is required.');
+    // With the JSON box (a kind of the deployment's own) the box shows it once, as before.
+    const { f: g } = await form(vi.fn(() => throwError(() => refused([{ pointer: '/settings', message: 'Bad.' }]))));
+    await pickKind(g, 'acme');
+    await type(g, 'integration-key', 'mail');
+    await submitForm(g, 'integration-form');
+    expect(fieldErrors(g)).toMatchObject([{ pointer: '/settings', inField: true }]);
+  });
+
+  it('Kind_Changed_TheAddressTypedForTheLastKindIsDropped_NoTargetIsMade', async () => {
+    const putTarget = vi.fn(() => of({}));
+    const g = await render(IntegrationForm, { putIntegration: vi.fn(() => of(integration)), putTarget }, { providers, takenKeys: [] });
+    await pickKind(g, 'webhook');
+    await type(g, 'integration-address', 'https://example.test/hook');
+    await pickKind(g, 'acme');
+    await type(g, 'integration-key', 'hooks');
+    await submitForm(g, 'integration-form');
+    expect(putTarget).not.toHaveBeenCalled();
+  });
+
+  it('FirstTarget_Webhook_IsMadeAfterTheChannel_UnderTheChannelsKey_AndOffersARoute', async () => {
+    const putTarget = vi.fn(() => of({}));
+    const g = await render(IntegrationForm, { putIntegration: vi.fn(() => of(integration)), putTarget }, { providers, takenKeys: [] });
+    const out = vi.fn();
+    g.componentInstance.saved.subscribe(out);
+    await pickKind(g, 'webhook');
+    await type(g, 'integration-key', 'hooks');
+    await type(g, 'integration-address', 'https://example.test/hook');
+    await submitForm(g, 'integration-form');
+    expect(putTarget).toHaveBeenCalledWith('t1', 'hooks', 'hooks', { address: 'https://example.test/hook', addressRef: null, enabled: true });
+    expect(out).toHaveBeenCalledWith({ integration, handoff: { routeTo: 'hooks' } });
+  });
+
+  it('FirstTarget_SecretUrlKinds_GoAsAnAddressReference', async () => {
+    const putTarget = vi.fn(() => of({}));
+    const g = await render(IntegrationForm, { putIntegration: vi.fn(() => of(integration)), putTarget }, { providers, takenKeys: [] });
+    await pickKind(g, 'slack-webhook');
+    expect(fieldOf(byId(g, 'integration-address'))!.textContent).toContain('Address reference');
+    await type(g, 'integration-key', 'chat');
+    await type(g, 'integration-address', 'env:SLACK_URL');
+    await submitForm(g, 'integration-form');
+    expect(putTarget).toHaveBeenCalledWith('t1', 'hooks', 'hooks', { address: null, addressRef: 'env:SLACK_URL', enabled: true });
+  });
+
+  it('FirstTarget_NoAddressOrNoTargets_MakesNoTarget', async () => {
+    const putTarget = vi.fn(() => of({}));
+    const g = await render(IntegrationForm, { putIntegration: vi.fn(() => of(integration)), putTarget }, { providers, takenKeys: [] });
+    const out = vi.fn();
+    g.componentInstance.saved.subscribe(out);
+    await pickKind(g, 'acme');
+    expect(has(g, 'integration-address')).toBe(false);
+    await pickKind(g, 'webhook');
+    await type(g, 'integration-key', 'hooks');
+    await submitForm(g, 'integration-form');
+    expect(putTarget).not.toHaveBeenCalled();
+    expect(out).toHaveBeenCalledWith({ integration });
+  });
+
+  it('FirstTarget_Refused_TheChannelStays_TheTargetFormIsHandedOnWithTheAnswer', async () => {
+    const answer = refused([{ pointer: '/address', message: 'Not an allowed host.' }]);
+    const g = await render(IntegrationForm, { putIntegration: vi.fn(() => of(integration)), putTarget: () => throwError(() => answer) },
+      { providers, takenKeys: [] });
+    const out = vi.fn();
+    g.componentInstance.saved.subscribe(out);
+    await pickKind(g, 'webhook');
+    await type(g, 'integration-key', 'hooks');
+    await type(g, 'integration-address', 'https://example.test/hook');
+    await submitForm(g, 'integration-form');
+    expect(out).toHaveBeenCalledWith({ integration, handoff: { pendingTarget: { key: 'hooks', address: 'https://example.test/hook', addressRef: null,
+      problem: { status: 400, error: answer.error } } } });
   });
 });
