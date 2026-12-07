@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpResponse, provideHttpClient, withInt
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Type, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRouteSnapshot, Router, provideRouter, withComponentInputBinding, withRouterConfig } from '@angular/router';
 import { NEVER, defer, of, throwError } from 'rxjs';
 import {
@@ -27,8 +28,9 @@ import { StormsPage } from '../../projects/juice-js/notifications-admin/src/lib/
 import { TenantShellPage } from '../../projects/juice-js/notifications-admin/src/lib/pages/tenant-shell.page';
 import { TypePage } from '../../projects/juice-js/notifications-admin/src/lib/pages/type.page';
 import { TypesPage } from '../../projects/juice-js/notifications-admin/src/lib/pages/types.page';
-import { TenantLinkPipe, problemText } from '../../projects/juice-js/notifications-admin/src/lib/shared/ui';
-import { click, render, root, settle, submitForm } from './forms/harness';
+import { NeedsRole, TenantLinkPipe, problemText } from '../../projects/juice-js/notifications-admin/src/lib/shared/ui';
+import { NotificationsAdminApi } from '../../projects/juice-js/notifications-admin/src/lib/core/api.service';
+import { click, emptyApi, render, root, settle, submitForm } from './forms/harness';
 
 const LOCAL = '0193f0aa-0000-7000-8000-0000000000a1';
 const OTHER = '0193f0aa-0000-7000-8000-0000000000b2';
@@ -296,7 +298,7 @@ describe('embedded: every page shows no tenant', () => {
 
   for (const [path, page, inputs] of pages) {
     it(`embedded_every_page_shows_no_tenant: ${path}`, async () => {
-      const f = await render(page, api, { tenantId: LOCAL, ...inputs }, true);
+      const f = await render(page, api, { tenantId: LOCAL, ...inputs }, undefined, true);
       // Each page has its rows and links, so the links the pages build are checked too.
       expect(root(f).querySelectorAll('a[href]').length + root(f).querySelectorAll('table td').length, path).toBeGreaterThan(0);
       expectNoTenant(root(f), TestBed.inject(Router));
@@ -313,7 +315,7 @@ describe('embedded: every page shows no tenant', () => {
   }
 
   async function mutesConfirm(embedded: boolean) {
-    const f = await render(MutesPage, api, {}, embedded);
+    const f = await render(MutesPage, api, {}, undefined, embedded);
     await click(f, 'mute-new');
     (f.componentInstance as unknown as { draft: { everything: boolean } }).draft.everything = true;
     await settle(f);
@@ -335,7 +337,7 @@ describe('embedded: every page shows no tenant', () => {
 
   for (const embedded of [true, false]) {
     const mode = embedded ? 'embedded' : 'service';
-    const noTargets = () => render(RoutesPage, { ...api, integrations: () => of([]) }, {}, embedded);
+    const noTargets = () => render(RoutesPage, { ...api, integrations: () => of([]) }, {}, undefined, embedded);
     it(`${mode}_routes_without_targets_wording`, async () => {
       const f = await noTargets();
       await click(f, 'route-new');
@@ -343,20 +345,20 @@ describe('embedded: every page shows no tenant', () => {
     });
 
     it(`${mode}_missing_channel_wording`, async () => {
-      const f = await render(IntegrationPage, api, { key: 'gone' }, embedded);
+      const f = await render(IntegrationPage, api, { key: 'gone' }, undefined, embedded);
       expect(root(f).textContent).toContain(embedded ? 'in this workspace' : 'in this tenant');
     });
 
     it(`${mode}_types_and_notification_wording`, async () => {
-      const types = root(await render(TypesPage, api, {}, embedded));
+      const types = root(await render(TypesPage, api, {}, undefined, embedded));
       expect(types.textContent).toContain(embedded
         ? "What your applications send. A type's templates are the application's; you can put your own over them."
         : "What the tenant's applications send. A type's templates are the application's; the tenant can put its own over them.");
       expect(types.querySelector(`[title="${embedded ? 'You have your own' : 'The tenant has its own'}"]`)).not.toBeNull();
-      const note = root(await render(NotificationPage, api, { id: 'n1' }, embedded));
+      const note = root(await render(NotificationPage, api, { id: 'n1' }, undefined, embedded));
       expect(note.textContent).toContain(embedded ? "(their own, or the workspace's)" : "(their own, or the tenant's)");
       expect(note.textContent).toContain(embedded ? 'a workspace mute' : 'a tenant mute');
-      const type = root(await render(TypePage, api, { key: 'a.b' }, embedded));
+      const type = root(await render(TypePage, api, { key: 'a.b' }, undefined, embedded));
       expect(type.textContent).toContain(embedded ? 'Your own (version 2' : "The tenant's own (version 2");
     });
   }
@@ -376,6 +378,51 @@ describe('embedded: every page shows no tenant', () => {
       expect(f.nativeElement.querySelector('.na-tenant-page')).not.toBeNull();
       expectNoTenant(f.nativeElement, TestBed.inject(Router));
     }
+  });
+
+  for (const embedded of [true, false]) {
+    it(`${embedded ? 'embedded' : 'service'}_needs_role_wording`, () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [options(embedded)] });
+      const text = (role?: 'admin' | 'operator') => {
+        const f = TestBed.createComponent(NeedsRole);
+        f.componentRef.setInput('allowed', false);
+        if (role) f.componentRef.setInput('role', role);
+        f.detectChanges();
+        return (f.nativeElement as HTMLElement).textContent!.trim();
+      };
+      expect(text()).toBe(embedded ? 'Changing this needs the admin role.' : 'Changing this needs the tenant admin role.');
+      expect(text('operator')).toBe('This needs the operator role.');
+    });
+  }
+
+  async function mutesLine(embedded: boolean, silencesUrl?: string) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [
+      provideRouter([]), provideNoopAnimations(),
+      { provide: NOTIFICATIONS_ADMIN_OPTIONS, useValue: { apiBase: '', basePath: '/notifications', embedded, silencesUrl } },
+      { provide: NotificationsAdminApi, useValue: emptyApi },
+      { provide: AccessService, useValue: { load: () => of(embeddedAccess([{ id: LOCAL, name: null }])) } },
+    ] });
+    const f = TestBed.createComponent(MutesPage);
+    f.componentRef.setInput('tenantId', LOCAL);
+    f.detectChanges();
+    await settle(f);
+    return root(f).querySelector<HTMLElement>('[data-testid="mutes-vs-silences"]');
+  }
+
+  it('embedded_mutes_points_to_silences', async () => {
+    const linked = await mutesLine(true, 'https://host/observability/silences');
+    expect(linked?.textContent?.replace(/\s+/g, ' ')).toContain('Stops one recipient or route from receiving; to stop an alert');
+    expect(linked?.textContent?.replace(/\s+/g, ' ')).toContain('use Silences in Observability.');
+    expect(linked?.querySelector('a')?.getAttribute('href')).toBe('https://host/observability/silences');
+    const unlinked = await mutesLine(true);
+    expect(unlinked?.textContent?.replace(/\s+/g, ' ')).toContain('use Silences in Observability');
+    expect(unlinked?.querySelector('a')).toBeNull();
+  });
+
+  it('service_mutes_has_no_silences_line', async () => {
+    expect(await mutesLine(false, 'https://host/observability/silences')).toBeNull();
   });
 });
 
