@@ -8,6 +8,14 @@ import { AccessService, EMPTY_ACCESS } from '../core/access.service';
 import { NoAccessReason } from '../core/guards';
 import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/options';
 
+const NOT_YOURS = "This link isn't one you can open.";
+const NOT_NOW = "Notifications aren't available right now.";
+const NOTHING = "Your account can't administer notifications here. Ask an admin for access.";
+/** The text per reason in an embedded host; the reasons not here (unavailable, page) name no tenant and keep theirs. */
+const EMBEDDED_TEXT: Partial<Record<string, string>> = {
+  tenant: NOT_YOURS, unknown: NOT_YOURS, 'platform-only': NOT_YOURS, inactive: NOT_NOW, starting: NOT_NOW, none: NOTHING, platform: NOTHING,
+};
+
 /**
  * Where the guards send someone with nothing to open here (phase-4c-plan p4c-d3), saying why: the access couldn't be read; the tenant in a
  * link isn't theirs (or isn't a tenant id); the platform's pages without being a platform admin; or they administer no tenant at all (a platform admin: no tenant has a linked application yet).
@@ -21,7 +29,9 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/o
   styles: `:host { display: block; max-width: 640px; padding: 32px 16px; }`,
   template: `
     <jc-page-header [title]="title()" />
-    @switch (shown()) {
+    @if (embeddedText(); as text) {
+      <p [attr.data-testid]="shown() === 'none' ? 'no-access' : 'no-access-' + shown()">{{ text }}</p>
+    } @else { @switch (shown()) {
       @case ('unavailable') {
         <p data-testid="no-access-unavailable">What you may administer couldn't be read just now.</p>
       }
@@ -56,14 +66,15 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/o
         <p data-testid="no-access">Your account doesn't administer the notifications of any tenant. Your own notifications are in the bell of
           the product you use; to administer a tenant's, ask its administrator for the tenant admin role.</p>
       }
-    }
+    } }
     @if (failed()) { <p class="na-error" role="alert" data-testid="no-access-still">Still couldn't be read. Try again in a moment.</p> }
     <button mat-stroked-button type="button" (click)="tryAgain()" [attr.aria-disabled]="busy() ? 'true' : null" [attr.aria-busy]="busy() ? 'true' : null" data-testid="no-access-retry">{{ shown() === 'unavailable' ? 'Retry' : 'Try again' }}</button>`,
 })
 export class NoAccessPage {
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
-  private readonly base = normalizeBasePath(inject(NOTIFICATIONS_ADMIN_OPTIONS).basePath);
+  private readonly options = inject(NOTIFICATIONS_ADMIN_OPTIONS);
+  private readonly base = normalizeBasePath(this.options.basePath);
   protected readonly applications = under(this.base, 'applications');
   /** The guard's reason, and the link the user opened (query parameters). */
   readonly reason = input<NoAccessReason>();
@@ -79,6 +90,8 @@ export class NoAccessPage {
     if (this.answer().unavailable) return 'unavailable';
     return this.answer().allTenants ? 'platform' : 'none';
   });
+  /** What an embedded host says where the service names a tenant (no tenant, no link to the applications); the reasons not here name none. */
+  protected readonly embeddedText = computed(() => this.options.embedded ? EMBEDDED_TEXT[this.shown()] : undefined);
   protected readonly busy = signal(false);
   /** The last Retry read failed again. */
   protected readonly failed = signal(false);

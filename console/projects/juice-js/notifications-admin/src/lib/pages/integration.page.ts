@@ -34,7 +34,7 @@ import { ChannelState, IntegrationForm } from './integration-form';
     </jc-page-header>
     @if (integration.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (integration.error() || providers.error()) { <na-load-error data-testid="integration-error" [message]="error()" (retry)="reload()" /> }
-    @if (loaded() && !integration.value()) { <p class="na-muted" data-testid="integration-missing">There is no channel {{ key() }} in this tenant.</p> }
+    @if (loaded() && !integration.value()) { <p class="na-muted" data-testid="integration-missing">There is no channel {{ key() }} in this {{ embedded ? 'workspace' : 'tenant' }}.</p> }
     @if (integration.value(); as i) {
       <section class="na-card">
         <div class="na-actions"><na-badge [state]="i.enabled ? 'enabled' : 'disabled'" data-testid="integration-state" />
@@ -150,6 +150,7 @@ export class IntegrationPage {
   readonly tenantId = input.required<string>();
   /** The user's rights here: controls they may not use are hidden (the API refuses them anyway). */
   protected readonly can = tenantRights(() => this.tenantId());
+  protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
   readonly key = input.required<string>();
 
   // The API has no read of one integration: the tenant's list, and this one in it (null when it isn't there).

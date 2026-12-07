@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 // From the library's source, as the pages are: its services must be the same classes the pages inject.
 import { AccessService, readAccess } from '../../../projects/juice-js/notifications-admin/src/lib/core/access.service';
 import { NotificationsAdminApi } from '../../../projects/juice-js/notifications-admin/src/lib/core/api.service';
+import { NOTIFICATIONS_ADMIN_OPTIONS } from '../../../projects/juice-js/notifications-admin/src/lib/core/options';
 import { AdminRight, NOTIFICATIONS_ADMIN_PAGES } from '../../../projects/juice-js/notifications-admin/src/lib/core/pages';
 
 export const TENANT = 't1';
@@ -23,16 +24,21 @@ export const emptyApi = {
     contentRetentionDays: null, defaultContentRetentionDays: 7, updatedAt: null }),
 };
 
-/** A page rendered for an administrator of the tenant (or a user with only `rights`), its inputs set, the API as `api` says (over {@link emptyApi}). */
+/**
+ * A page rendered for an administrator of the tenant (or a user with only `rights`), in the service or (`embedded`) an embedded host,
+ * its inputs set, the API as `api` says (over {@link emptyApi}).
+ */
 export async function render<T>(page: Type<T>, api: Record<string, unknown> = {}, inputs: Record<string, unknown> = {},
-  rights: AdminRight[] = ['read', 'operate', 'configure']): Promise<ComponentFixture<T>> {
+  rights: AdminRight[] = ['read', 'operate', 'configure'], embedded = false): Promise<ComponentFixture<T>> {
+  const mode = embedded ? 'embedded' : 'service';
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([]), provideNoopAnimations(),
+      provideRouter([{ path: '**', children: [] }]), provideNoopAnimations(),
+      { provide: NOTIFICATIONS_ADMIN_OPTIONS, useValue: { apiBase: '', basePath: '/', embedded } },
       { provide: NotificationsAdminApi, useValue: { ...emptyApi, ...api } },
-      { provide: AccessService, useValue: { load: () => of(readAccess({ platformAdmin: false, allTenants: false, mode: 'embedded',
-        pages: NOTIFICATIONS_ADMIN_PAGES.embedded, tenants: [{ id: TENANT, name: null, rights }] })) } },
+      { provide: AccessService, useValue: { load: () => of(readAccess({ platformAdmin: false, allTenants: false, mode,
+        pages: NOTIFICATIONS_ADMIN_PAGES[mode], tenants: [{ id: TENANT, name: null, rights }] })) } },
     ],
   });
   const fixture = TestBed.createComponent(page);

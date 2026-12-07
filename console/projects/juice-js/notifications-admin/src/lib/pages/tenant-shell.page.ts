@@ -26,6 +26,8 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
     .na-tenant-page { padding: var(--na-gutter-y) var(--na-gutter-x) 40px; font-size: var(--na-font-size); }
   `,
   template: `
+    <!-- An embedded host has one tenant and shows none: no bar. -->
+    @if (!embedded) {
     <div class="na-tenant-bar" data-testid="tenant-bar">
       @if (tenants().length > 1 || current()?.name) { <span class="label">Tenant</span> }
       @if (tenants().length > 1) {
@@ -42,12 +44,14 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
         <a class="platform" [routerLink]="applications" data-testid="platform-applications">Applications and their tenants</a>
       }
     </div>
+    }
     <div class="na-tenant-page"><router-outlet /></div>`,
 })
 export class TenantShellPage {
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
   private readonly base = inject(NOTIFICATIONS_ADMIN_OPTIONS).basePath;
+  protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
   /** The platform's pages, for a platform admin (the menu, the same for everyone, has none). */
   protected readonly applications = under(this.base, 'applications');
   readonly tenantId = input.required<string>();

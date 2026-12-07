@@ -46,7 +46,8 @@ export class AccessService {
   private readonly http = inject(HttpClient);
   private readonly options = inject(NOTIFICATIONS_ADMIN_OPTIONS);
   private readonly signedIn = inject(NOTIFICATIONS_ADMIN_SIGNED_IN);
-  private readonly current = signal<string | null>(readStored());
+  // An embedded host has one tenant, the first listed: the session's is neither read nor written.
+  private readonly current = signal<string | null>(this.options.embedded ? null : readStored());
   private kept: { user: string; access: Access; until: number } | null = null;
   private reading: { user: string; access: Observable<Access> } | null = null;
 
