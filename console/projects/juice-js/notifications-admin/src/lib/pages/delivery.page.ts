@@ -5,7 +5,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
+import { Badge, DisabledInteractive, LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -15,7 +15,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [DisabledInteractive, NeedsRole, NaTableScroll, PageHeader, LoadError, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
   template: `
     <jc-page-header class="na-title-mono" [title]="id()" [crumbs]="[{ label: 'Deliveries', link: (['deliveries'] | naTenant: tenantId()) }]"
       data-testid="delivery-id">
@@ -30,7 +30,9 @@ import { tenantRights } from '../shared/rights';
           @if (d.delivery.failureCategory) { <span class="na-muted">{{ label(d.delivery.failureCategory) }}</span> }
           <span class="na-spacer"></span>
           @if (d.delivery.status === 'failed') {
-            @if (can.operate()) { <button mat-flat-button type="button" (click)="retry()" [disabled]="retrying()" data-testid="retry">Retry</button> }
+            <button mat-flat-button type="button" (click)="retry()" [disabled]="!can.operate() || retrying()" disabledInteractive
+              aria-describedby="retry-needs-role" data-testid="retry">Retry</button>
+            <na-needs-role id="retry-needs-role" class="na-muted na-small" [allowed]="can.operate()" role="operator" />
           }
           @if (retried(); as r) { <span data-testid="retry-result">Sent again: {{ label(r.status) }}, retry {{ r.replays }}.</span> }
           @if (retryError()) { <span class="na-error" data-testid="retry-error">{{ retryError() }}</span> }

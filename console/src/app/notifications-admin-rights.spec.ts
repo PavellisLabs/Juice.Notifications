@@ -50,8 +50,9 @@ async function shown(page: Type<unknown>, rights: AdminRight[], inputs: Record<s
 }
 
 /**
- * The pages hide what the user's rights don't allow (phase 5 M44-4, #17 review): a reader sees the data and no control; an operator gets
- * retry and replay and nothing that configures; an admin gets them all. The API refuses them anyway (not_allowed).
+ * The pages show what the user's rights don't allow disabled with its reason (role-reasons.spec.ts), and hide only the channel's form (phase 5
+ * M44-4, #17 review, #82): a reader can't press retry or replay, an operator nothing that configures; an admin everything. The API refuses them
+ * anyway (not_allowed).
  */
 describe('notifications admin pages, per right', () => {
   const pages: [string, Type<unknown>, Record<string, string>, string, string[]][] = [
@@ -60,15 +61,14 @@ describe('notifications admin pages, per right', () => {
     ['delivery', DeliveryPage, { id: 'd1' }, 'delivery-status', ['retry']],
     ['deliveries', DeliveriesPage, { status: 'failed' }, 'delivery-row', ['replay']],
   ];
-  const operating = new Set(['retry', 'replay']);
-  // What configures is shown disabled with its reason (role-reasons.spec.ts), not hidden; only the channel's form is the admin's alone.
-  const shownDisabled = new Set(['route-new', 'route-edit', 'route-delete', 'integration-delete', 'target-new', 'target-edit']);
+  // Shown to everyone, disabled without the right; only the channel's form is the admin's alone.
+  const shownDisabled = new Set(['route-new', 'route-edit', 'route-delete', 'integration-delete', 'target-new', 'target-edit', 'retry', 'replay']);
 
   for (const [name, page, inputs, data, controls] of pages) {
-    it(`${name}: a reader sees the data and nothing that works, an operator only what operates, an admin every control`, async () => {
+    it(`${name}: a reader and an operator see the data and the controls shown disabled, an admin every control`, async () => {
       for (const [rights, expected] of [
         [['read'], (c: string) => shownDisabled.has(c)],
-        [['read', 'operate'], (c: string) => operating.has(c) || shownDisabled.has(c)],
+        [['read', 'operate'], (c: string) => shownDisabled.has(c)],
         [['read', 'operate', 'configure'], () => true],
       ] as [AdminRight[], (c: string) => boolean][]) {
         const ids = await shown(page, rights, inputs);
