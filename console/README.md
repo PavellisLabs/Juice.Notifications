@@ -16,7 +16,7 @@ npx ng serve                                 # http://localhost:4300, /api and /
 
 # With the stack and the app container up (deploy/local: docker compose --profile app up -d --build --wait):
 node e2e/signin.mjs                          # tess (tenant admin) and paul (platform admin) sign in and land in a tenant
-node e2e/no-access.mjs                       # ann (no admin role) gets the no-access page on every page; her token is refused their reads
+node e2e/no-access.mjs                       # ann (no admin role) gets the no-access page on every page; her token is refused their reads; otto (operator) operates, changes nothing
 node e2e/tenant.mjs                          # tess opens every page of another tenant: none of it shown, every read and change refused
 node e2e/secrets.mjs                         # no secret on any page, in any field or in any answer, for tess and paul
 node e2e/deliveries.mjs                      # a failed delivery found, inspected, retried under its id; a bulk replay of a filter

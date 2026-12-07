@@ -10,7 +10,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DeliveryFilter, NotificationsAdminApi } from '../core/api.service';
 import { DELIVERY_STATUSES } from '../core/models';
 import { cursorList } from '../shared/resource';
-import { Badge, LoadError, NaTableScroll, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
+import { Badge, DisabledInteractive, LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 
@@ -21,7 +21,7 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
+  imports: [DisabledInteractive, NeedsRole, NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
     TenantLinkPipe],
   template: `
     <jc-page-header title="Deliveries">
@@ -54,8 +54,9 @@ import { tenantRights } from '../shared/rights';
         @if (request()) {
           <span class="na-muted na-small">Replay takes no notification id: clear it to replay what the other filters match.</span>
         } @else if (!confirming()) {
-          @if (can.operate()) { <button mat-stroked-button type="button" (click)="confirming.set(true)" [disabled]="!readAt() || replaying()" data-testid="replay">
-            Replay these failed deliveries</button> }
+          <button mat-stroked-button type="button" (click)="confirming.set(true)" [disabled]="!can.operate() || !readAt() || replaying()"
+            disabledInteractive aria-describedby="replay-needs-role" data-testid="replay">Replay these failed deliveries</button>
+          <na-needs-role id="replay-needs-role" class="na-muted na-small" [allowed]="can.operate()" role="operator" />
         } @else {
           <span>Put back every failed delivery this filter matches{{ list.hasMore() ? '' : ' (' + list.items().length + ')' }}, up to the newest
             shown ({{ readAt() | date: 'HH:mm:ss' }})?</span>

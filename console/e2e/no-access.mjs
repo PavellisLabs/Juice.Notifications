@@ -1,7 +1,8 @@
 // M36 and M42 (phase-4c-plan proof point 2): someone signed in without an admin role (ann) gets the no-access page from the home, a
 // tenant's deep link and a menu link, saying why, and no tenant data: the access read is answered (none) and nothing is refused. Every page:
 // each tenant page (detail pages by real ids) and the applications are the no-access page for her, and her token is refused every read they
-// start from, which paul (platform admin) is answered. Then (#80) an operator on Routes: New route disabled with the reason, inert by keyboard.
+// start from, which paul (platform admin) is answered. Then (#80, #82) the operator otto on Routes: New route disabled with the reason, inert by
+// keyboard; on failed deliveries, Replay gives him no role reason.
 import { launch, signIn, close, check, shot, finish, settled, base, testTenant, receiver, seedTenant, unseed, tenantPages, personToken,
   attempt, uncoveredTenantRoutes } from './lib.mjs';
 
@@ -67,14 +68,9 @@ try {
   }
   await close(ann);
 
-  // #80: an operator (read and operate, no configure) on Routes sees New route disabled with the reason, reaches it by keyboard, and Enter
-  // opens nothing. No local user has only those rights (ITenantAccess gives tess configure), so her access answer is narrowed in the browser.
-  const operator = await signIn(browser, 'tess', problems, { path: '/' });
-  await operator.context().route('**/api/v1/access', async r => {
-    const answer = await (await r.fetch()).json();
-    const tenant = answer.tenants.find(t => t.id === testTenant) ?? { id: testTenant, name: null };
-    await r.fulfill({ json: { ...answer, platformAdmin: false, allTenants: false, tenants: [{ ...tenant, rights: ['read', 'operate'] }] } });
-  });
+  // #80, #82: the operator otto (realm role notifications-operator: read and operate, no configure) on Routes sees New route disabled with
+  // the reason, reaches it by keyboard, and Enter opens nothing.
+  const operator = await signIn(browser, 'otto', problems, { path: '/' });
   await operator.goto(`${base}/tenants/${testTenant}/routes`);
   const newRoute = operator.getByTestId('route-new');
   // The seeded route rows: loaded, so New route is disabled for the role, not for loading.
@@ -85,6 +81,11 @@ try {
   await operator.keyboard.press('Enter');
   check(await operator.evaluate(() => document.activeElement?.getAttribute('data-testid')) === 'route-new'
     && await operator.getByTestId('route-form').count() === 0, 'operator: New route takes focus and Enter opens no form', problems);
+  // What operates is his: Replay on failed deliveries names no role. (The seeded delivery succeeds, so the list is empty and Replay is off for that.)
+  await operator.goto(`${base}/tenants/${testTenant}/deliveries?status=failed`);
+  const replay = operator.getByTestId('replay');
+  check(await replay.waitFor({ timeout: 15000 }).then(() => true, () => false) && await operator.locator('#replay-needs-role').count() === 1
+    && !await operator.locator('#replay-needs-role').isVisible(), 'operator: Replay names no role reason', problems);
   await close(operator);
 } finally {
   await browser?.close();

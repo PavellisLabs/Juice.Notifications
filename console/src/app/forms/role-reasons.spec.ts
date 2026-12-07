@@ -4,6 +4,8 @@ import { of } from 'rxjs';
 import { AdminRight } from '../../../projects/juice-js/notifications-admin/src/lib/core/pages';
 import { AllowlistPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/allowlist.page';
 import { CorrelationPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/correlation.page';
+import { DeliveriesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/deliveries.page';
+import { DeliveryPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/delivery.page';
 import { EscalationPoliciesPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/escalation-policies.page';
 import { IntegrationPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/integration.page';
 import { IntegrationsPage } from '../../../projects/juice-js/notifications-admin/src/lib/pages/integrations.page';
@@ -110,5 +112,40 @@ describe('a role-gated control', () => {
     byId(f, 'route-new').click();
     f.detectChanges();
     expect(root(f).querySelector('[data-testid="route-form"]')).toBeNull();
+  });
+});
+
+/** Retry and Replay need the operate right (#82): a reader sees them disabled, pointing at the operator reason, and pressing does nothing. */
+describe('an operate-gated control', () => {
+  const delivery = { id: 'd1', requestId: 'r1', type: 'app.thing', channel: 'webhook', integration: 'hooks', destinationKey: 'it:1', status: 'failed',
+    attempts: 1, failureCategory: 'destination', lastError: '404', createdAt: NOW, firstAttemptAt: NOW, completedAt: NOW, failovers: 0 };
+  const operates = vi.fn(() => of({ status: 'queued', replays: 1, replayed: 1 }));
+  const operatePages: [string, Type<unknown>, Record<string, unknown>, Record<string, unknown>, string][] = [
+    ['delivery', DeliveryPage, { delivery: () => of({ delivery, destinationSnapshot: '{}', templateVersion: 1, locale: 'en', rendererVersion: 'x',
+      providerMessageId: null, items: [], attempts: [] }), retry: operates }, { id: 'd1' }, 'retry'],
+    ['deliveries', DeliveriesPage, { deliveries: () => of({ items: [delivery], next: null }), replay: operates }, { status: 'failed' }, 'replay'],
+  ];
+
+  it.each(operatePages)('%s_NoOperateRight_ShownDisabled_PointingAtTheOperatorReason_Inert', async (_name, page, api, inputs, id) => {
+    operates.mockClear();
+    const f = await render(page, api, inputs, ['read'] as AdminRight[]);
+    const shown = reasons(f);
+    expect(shown).toHaveLength(1);
+    expect(shown[0].textContent?.trim()).toBe('This needs the operator role.');
+    const button = byId(f, id);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('aria-describedby')).toBe(shown[0].id);
+    expect(button.tabIndex).toBeGreaterThanOrEqual(0);
+    const before = root(f).innerHTML;
+    button.click();
+    f.detectChanges();
+    expect(root(f).innerHTML).toBe(before);
+    expect(operates).not.toHaveBeenCalled();
+  });
+
+  it.each(operatePages)('%s_OperateRight_Enabled_NoReason', async (_name, page, api, inputs, id) => {
+    const f = await render(page, api, inputs, ['read', 'operate'] as AdminRight[]);
+    expect(reasons(f)).toHaveLength(0);
+    expect(byId(f, id).getAttribute('aria-disabled')).not.toBe('true');
   });
 });
