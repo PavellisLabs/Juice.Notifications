@@ -34,9 +34,9 @@ import { tenantRights } from '../shared/rights';
         </mat-select>
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Channel</mat-label>
-        <input matInput name="channel" [(ngModel)]="draft.channel" data-testid="filter-channel"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Integration</mat-label>
         <input matInput name="integration" [(ngModel)]="draft.integration" data-testid="filter-integration"></mat-form-field>
+      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Channel type</mat-label>
+        <input matInput name="channel" [(ngModel)]="draft.channel" placeholder="email, webhook…" data-testid="filter-channel"></mat-form-field>
       <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Type</mat-label>
         <input matInput name="type" [(ngModel)]="draft.type" data-testid="filter-type"></mat-form-field>
       <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Notification id</mat-label>
@@ -74,24 +74,23 @@ import { tenantRights } from '../shared/rights';
     @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list.first.error()) { <na-load-error data-testid="deliveries-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll" naTableScroll="Deliveries"><table class="na-table" data-testid="deliveries">
-      <thead><tr><th>Delivery</th><th>Status</th><th>Channel</th><th>Integration</th><th>Type</th><th>Attempts</th><th>Created</th><th>Last error</th></tr></thead>
+      <thead><tr><th>Delivery</th><th>Status</th><th>Channel</th><th>Type</th><th>Attempts</th><th>Created</th><th>Last error</th></tr></thead>
       <tbody>
         @for (d of list.items(); track d.id) {
           <tr data-testid="delivery-row" [attr.data-id]="d.id">
             <td><a class="na-mono" [routerLink]="['deliveries', d.id] | naTenant: tenantId()">{{ d.id.slice(0, 8) }}…</a></td>
             <td><na-badge [state]="d.status" />@if (d.failureCategory) { <div class="na-muted na-small">{{ label(d.failureCategory) }}</div> }</td>
-            <td>{{ d.channel }}</td>
-            <td>{{ d.integration }}</td>
+            <td class="na-nowrap">{{ d.integration }}<div class="na-muted na-small">{{ d.channel }}</div></td>
             <td>{{ d.type ?? '—' }}</td>
             <td>{{ d.attempts }}</td>
             <td class="na-nowrap">{{ d.createdAt | date: 'MMM d, HH:mm:ss' }}</td>
             <td class="na-small">{{ d.lastError }}</td>
           </tr>
-        } @empty { @if (!list.first.isLoading() && !list.first.error()) { <tr><td colspan="8" class="na-muted">No deliveries match.</td></tr> } }
+        } @empty { @if (!list.first.isLoading() && !list.first.error()) { <tr><td colspan="7" class="na-muted">No deliveries match.</td></tr> } }
       </tbody>
     </table></div>
     <div class="na-more">
-      <span class="na-muted">{{ list.items().length }} shown</span>
+      @if (!list.first.error()) { <span class="na-muted">{{ list.items().length }} shown</span> }
       @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
     </div>`,
 })

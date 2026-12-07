@@ -484,21 +484,29 @@ export const SETTINGS_FIELDS: Record<string, SettingField[]> = {
   webhook: [], slack: [], 'slack-webhook': [], 'teams-workflow': [], telegram: [],
 };
 
-/** What a kind's secret reference names, and what its targets' addresses are (docs/providers.md); `ref`: the address is a secret, given as a reference. */
-export const KIND_HINTS: Record<string, { secret?: string; target?: string; ref?: boolean }> = {
-  smtp: { secret: "None needed: settings.server names one of the deployment's SMTP servers, which carries its own sign-in.", target: 'An email address.' },
-  ses: { secret: 'An AWS access key: {accessKeyId}:{secretAccessKey}.', target: 'An email address.' },
-  sendgrid: { secret: 'The SendGrid API key.', target: 'An email address.' },
-  webhook: { secret: 'The signing secret: every request is signed with it.', target: 'An https URL (http only to an allowlisted private host).' },
-  slack: { secret: 'A value {botToken}:{signingSecret}.', target: "A channel's id (C… or G…); invite the app to it." },
-  'slack-webhook': { target: "The incoming webhook's URL, as an address reference (it is a secret).", ref: true },
-  'teams-workflow': { target: "The Teams workflow's URL, as an address reference (it is a secret).", ref: true },
-  telegram: { secret: "The bot's token, from BotFather.", target: "A chat's id (-100… for a group or channel) or a public channel's @name." },
-  twilio: { secret: 'A value {accountSid}:{authToken}.', target: 'A phone number (E.164).' },
-  fcm: { secret: "The service account's JSON key." },
-  apns: { secret: 'The .p8 signing key (PEM).' },
-  webpush: { secret: 'The VAPID private key (base64url).' },
+/**
+ * A kind's name as the pages show it, what its secret reference names, and what its targets' addresses are (docs/providers.md); `ref`: the
+ * address is a secret, given as a reference.
+ */
+export const KIND_HINTS: Record<string, { name: string; secret?: string; target?: string; ref?: boolean }> = {
+  smtp: { name: 'Email (SMTP)', secret: "None needed: settings.server names one of the deployment's SMTP servers, which carries its own sign-in.", target: 'An email address.' },
+  ses: { name: 'Email (SES)', secret: 'An AWS access key: {accessKeyId}:{secretAccessKey}.', target: 'An email address.' },
+  sendgrid: { name: 'Email (SendGrid)', secret: 'The SendGrid API key.', target: 'An email address.' },
+  webhook: { name: 'Webhook', secret: 'The signing secret: every request is signed with it.', target: 'An https URL (http only to an allowlisted private host).' },
+  slack: { name: 'Slack', secret: 'A value {botToken}:{signingSecret}.', target: "A channel's id (C… or G…); invite the app to it." },
+  'slack-webhook': { name: 'Slack (incoming webhook)', target: "The incoming webhook's URL, as an address reference (it is a secret).", ref: true },
+  'teams-workflow': { name: 'Teams (workflow)', target: "The Teams workflow's URL, as an address reference (it is a secret).", ref: true },
+  telegram: { name: 'Telegram', secret: "The bot's token, from BotFather.", target: "A chat's id (-100… for a group or channel) or a public channel's @name." },
+  twilio: { name: 'SMS (Twilio)', secret: 'A value {accountSid}:{authToken}.', target: 'A phone number (E.164).' },
+  fcm: { name: 'Push (FCM)', secret: "The service account's JSON key." },
+  apns: { name: 'Push (APNs)', secret: 'The .p8 signing key (PEM).' },
+  webpush: { name: 'Web push', secret: 'The VAPID private key (base64url).' },
 };
+
+/** A provider kind by its name ("Webhook", "Email (SMTP)"); one this console doesn't know, by itself and its channel. */
+export function kindName(channel: string, kind: string): string {
+  return KIND_HINTS[kind]?.name ?? (kind === channel ? kind : `${kind} (${channel})`);
+}
 
 /** Where a secret reference may point (I53): a name, never the secret itself. */
 export const SECRET_REF_HINT = 'A reference, never the secret: env:NAME, file:/path, vault:path#field or keyvault:name, within what the deployment allows.';

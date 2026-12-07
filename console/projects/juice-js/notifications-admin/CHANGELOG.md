@@ -1,5 +1,27 @@
 # @juice-js/notifications-admin
 
+## 0.5.1
+
+Delivery channels, from the Pavellis Observability 2.1 UX re-audit (#88, #89, #90). No API or option changes.
+
+- **Delete only what can be deleted** (#90). A channel any delivery went through has no Delete…: the button is off, with the reason beside it
+  ("Deliveries went through this channel, so it stays for their history: untick Enabled and save to stop it."). Before, the page asked
+  "Delete …?" and the API then refused it (409 `integration_in_use`). The page reads one delivery of the channel to know.
+- **"Channel", not "integration"** (#88). The channels list heads its key column **Channel** and shows one **Kind** ("Webhook",
+  "Email (SMTP)") in place of Channel and Provider, which repeated each other; the channel page's header and New channel's provider list say
+  the kind the same way. Overview's card is **Failing channels**. Deliveries has one **Channel** column (the channel, its type under it) and
+  the filters **Channel** and **Channel type**; a delivery's page says Channel. URLs (`/integrations/<key>`) don't change.
+- **Keyboard focus** (#89). An inline Delete…/Remove… confirmation (channel, target, route, allowlist entry) focuses its Keep, and Keep
+  returns focus to the button that opened it; after a delete, focus goes to New route, Add a target or Allow a destination. Allow a destination
+  and Edit focus the form's first field; Cancel and Save return focus. A new channel's page focuses "Route alerts to it" (or Add a target).
+- **The channel form** (#90). Secret reference is marked required, and checked with the other fields, when the provider signs what it sends.
+- **"Route alerts to it"** (#90) stays on a channel's page while no route sends to any of its targets, not only right after Create.
+- **Errors and counts** (#90). A 5xx whose problem has only a title reads "The service is unavailable (503)." (or "The service failed
+  (500).") rather than "Service Unavailable"; a paged list in error doesn't show "0 shown".
+- **Narrow screens** (#90). Channel keys, secret references, route keys and a delivery's channel don't wrap at 390 px.
+- **A delivery's destination** (#90) is said in words ("Subscriber Erin's inbox", linked; "Target ops: https://…"), not the stored JSON.
+- "Delete hooks and its 1 target?" (no "target(s)").
+
 ## 0.5.0
 
 Single-tenant local console (W-60). New option `provideNotificationsAdmin({ basePath, embedded: true })` for a host that is a product's own

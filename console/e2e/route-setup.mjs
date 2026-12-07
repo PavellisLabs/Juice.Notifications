@@ -29,7 +29,7 @@ try {
   await tess.getByTestId('integration-new').click();
   await input(async () => {
     await tess.getByTestId('integration-kind').click();
-    await tess.getByRole('option', { name: /^webhook\b/ }).click();
+    await tess.getByRole('option', { name: /^Webhook\b/ }).click();
   });
   await input(() => tess.getByTestId('integration-key').fill(key));
   await input(() => tess.getByTestId('integration-secret-ref').fill('env:NOTIFICATIONS_SECRET_TEST_HOOK'));

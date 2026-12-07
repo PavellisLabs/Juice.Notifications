@@ -5,7 +5,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
-import { firstField, focuser, whenChanged } from '../shared/forms';
+import { firstField, focuser, kindName, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { Badge, LoadError, NaTableScroll, DisabledInteractive, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
@@ -33,20 +33,20 @@ import { IntegrationForm, SavedChannel } from './integration-form';
     }
     @if (integrations.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (integrations.error() || providers.error()) { <na-load-error data-testid="integrations-error" [message]="error()" (retry)="refresh()" /> }
-    <div class="na-table-scroll" naTableScroll="Integrations"><table class="na-table" data-testid="integrations">
-      <thead><tr><th>Integration</th><th>Channel</th><th>Provider</th><th>Priority</th><th>State</th><th>Targets</th><th>Secret reference</th><th>Updated</th></tr></thead>
+    <div class="na-table-scroll" naTableScroll="Channels"><table class="na-table" data-testid="integrations">
+      <thead><tr><th>Channel</th><th>Kind</th><th>Priority</th><th>State</th><th>Targets</th><th>Secret reference</th><th>Updated</th></tr></thead>
       <tbody>
         @for (i of sorted(); track i.key) {
           <tr data-testid="integration-row" [attr.data-key]="i.key" [class.na-off]="!i.enabled">
-            <td><a [routerLink]="['integrations', i.key] | naTenant: tenantId()">{{ i.key }}</a>
+            <td class="na-nowrap"><a [routerLink]="['integrations', i.key] | naTenant: tenantId()">{{ i.key }}</a>
               @if (i.managedBy !== 'api') { <div class="na-muted na-small">{{ i.managedBy === 'config' ? 'from configuration' : "the service's own" }}</div> }</td>
-            <td>{{ i.channel }}</td><td>{{ i.kind }}</td><td>{{ i.priority }}</td>
+            <td>{{ kindName(i.channel, i.kind) }}</td><td>{{ i.priority }}</td>
             <td><na-badge [state]="i.enabled ? 'enabled' : 'disabled'" /></td>
             <td>{{ i.targets.length }}</td>
-            <td class="na-mono">{{ i.secretRef ?? '—' }}</td>
+            <td class="na-mono na-nowrap">{{ i.secretRef ?? '—' }}</td>
             <td class="na-nowrap">{{ i.updatedAt | date: 'MMM d, HH:mm' }}</td>
           </tr>
-        } @empty { @if (!integrations.isLoading() && !integrations.error()) { <tr><td colspan="8" class="na-muted">No channels yet.</td></tr> } }
+        } @empty { @if (!integrations.isLoading() && !integrations.error()) { <tr><td colspan="7" class="na-muted">No channels yet.</td></tr> } }
       </tbody>
     </table></div>`,
 })
@@ -61,6 +61,7 @@ export class IntegrationsPage {
   protected readonly integrations = apiResource({ params: () => this.tenantId(), stream: ({ params }) => this.api.integrations(params) });
   protected readonly providers = apiResource({ params: () => this.tenantId(), stream: ({ params }) => this.api.providers(params) });
   protected readonly creating = signal(false);
+  protected readonly kindName = kindName;
   private readonly focusOn = focuser();
   protected readonly keys = computed(() => (this.integrations.value() ?? []).map(i => i.key));
   /** By channel, then in the order the dispatcher tries them. */
@@ -91,6 +92,6 @@ export class IntegrationsPage {
 
   protected created({ integration, handoff }: SavedChannel): void {
     this.creating.set(false);
-    void this.router.navigate([under(this.base, `tenants/${this.tenantId()}`), 'integrations', integration.key], { state: handoff });
+    void this.router.navigate([under(this.base, `tenants/${this.tenantId()}`), 'integrations', integration.key], { state: handoff ?? {} });
   }
 }

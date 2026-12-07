@@ -20,6 +20,12 @@ async function pickKind(f: Awaited<ReturnType<typeof render>>, kind: string) {
   await settle(f);
 }
 
+/** A webhook, with the reference to the signing secret it needs (#90). */
+async function pickWebhook(f: Awaited<ReturnType<typeof render>>) {
+  await pickKind(f, 'webhook');
+  await type(f, 'integration-secret-ref', 'env:HOOK');
+}
+
 const has = (f: Awaited<ReturnType<typeof render>>, id: string) => !!(f.nativeElement as HTMLElement).querySelector(`[data-testid="${id}"]`);
 
 describe('integration form', () => {
@@ -44,7 +50,7 @@ describe('integration form', () => {
 
   it('IntegrationForm_TakenKey_And_KeyThatIsNotAKey_AreErrorsOnTheKey', async () => {
     const { f, putIntegration } = await form();
-    await pickKind(f, 'webhook');
+    await pickWebhook(f);
     for (const bad of ['taken', ' Prod-1 ', 'a'.repeat(256), '<script>&"\'', 'bell\u0007']) {
       await type(f, 'integration-key', bad);
       await submitForm(f, 'integration-form');
@@ -142,7 +148,7 @@ describe('integration form', () => {
   it('Errors_SurviveTheBlurOfAFieldTypedBeforeTheSubmit', async () => {
     // The browser fires `change` on blur: the focus moving to the first marked field must not take another field's error away.
     const { f } = await form();
-    await pickKind(f, 'webhook');
+    await pickWebhook(f);
     await type(f, 'integration-priority', '-9');
     await submitForm(f, 'integration-form');
     byId(f, 'integration-priority').dispatchEvent(new Event('change', { bubbles: true }));
@@ -237,7 +243,7 @@ describe('integration form', () => {
     const g = await render(IntegrationForm, { putIntegration: vi.fn(() => of(integration)), putTarget }, { providers, takenKeys: [] });
     const out = vi.fn();
     g.componentInstance.saved.subscribe(out);
-    await pickKind(g, 'webhook');
+    await pickWebhook(g);
     await type(g, 'integration-key', 'hooks');
     await type(g, 'integration-address', 'https://example.test/hook');
     await submitForm(g, 'integration-form');
@@ -263,7 +269,7 @@ describe('integration form', () => {
     g.componentInstance.saved.subscribe(out);
     await pickKind(g, 'acme');
     expect(has(g, 'integration-address')).toBe(false);
-    await pickKind(g, 'webhook');
+    await pickWebhook(g);
     await type(g, 'integration-key', 'hooks');
     await submitForm(g, 'integration-form');
     expect(putTarget).not.toHaveBeenCalled();
@@ -276,7 +282,7 @@ describe('integration form', () => {
       { providers, takenKeys: [] });
     const out = vi.fn();
     g.componentInstance.saved.subscribe(out);
-    await pickKind(g, 'webhook');
+    await pickWebhook(g);
     await type(g, 'integration-key', 'hooks');
     await type(g, 'integration-address', 'https://example.test/hook');
     await submitForm(g, 'integration-form');

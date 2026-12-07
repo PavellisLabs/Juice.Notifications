@@ -7,7 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { NotificationsAdminApi } from '../core/api.service';
 import { AllowlistEntry } from '../core/models';
-import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
+import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, firstField, focuser, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { DisabledInteractive, LoadError, NaTableScroll, NeedsRole, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
@@ -72,7 +72,7 @@ export function portIssues(parts: string[]): FieldIssue[] {
         <na-form-errors [errors]="errors" [shown]="['/destination', '/ports']" [reload]="reloadFn" />
         <div class="na-actions">
           <button mat-flat-button type="submit" [disabled]="busy()" data-testid="allow-save">{{ e.isNew ? 'Allow' : 'Save' }}</button>
-          <button mat-button type="button" (click)="editing.set(null)">Cancel</button>
+          <button mat-button type="button" (click)="closeForm()">Cancel</button>
         </div>
       </form>
     }
@@ -92,9 +92,9 @@ export function portIssues(parts: string[]): FieldIssue[] {
                   aria-describedby="allowlist-needs-role" data-testid="allow-edit">Edit</button>
                 @if (confirming() === a.destination) {
                   <button mat-flat-button type="button" (click)="delete(a.destination)" [disabled]="busy()" data-testid="allow-delete-confirm">Remove</button>
-                  <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
+                  <button mat-button type="button" (click)="keep(a.destination)" data-testid="allow-delete-keep">Keep</button>
                 } @else {
-                  <button mat-button type="button" (click)="confirming.set(a.destination)" [disabled]="!can.configure()" disabledInteractive
+                  <button mat-button type="button" (click)="arm(a.destination)" [disabled]="!can.configure()" disabledInteractive
                     aria-describedby="allowlist-needs-role" data-testid="allow-delete">Remove…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(a)">read only</span> }
@@ -118,6 +118,9 @@ export class AllowlistPage {
   protected readonly busy = signal(false);
   protected readonly confirming = signal<string | null>(null);
   protected readonly rowError = signal('');
+  private readonly focusOn = focuser();
+  /** The destination whose Edit opened the form (null: Allow a destination). */
+  private opener: string | null = null;
   protected draft = { destination: '', ports: '' };
   protected readonly note = (a: AllowlistEntry) => managedNote(a.managedBy);
   protected readonly reloadFn = () => this.reload();
@@ -144,7 +147,29 @@ export class AllowlistPage {
     this.draft = a ? { destination: a.destination, ports: a.ports.join(', ') } : { destination: '', ports: '' };
     this.errors.clear();
     this.rowError.set('');
+    this.opener = a?.destination ?? null;
     this.editing.set({ isNew: !a });
+    this.focusOn(firstField('[data-testid="allow-form"]'));
+  }
+
+  /** The form is closed, and focus goes back to the Edit that opened it, or Allow a destination. */
+  protected closeForm(): void {
+    this.editing.set(null);
+    this.focusOn(this.opener && this.row(this.opener, 'allow-edit'), '[data-testid="allow-new"]');
+  }
+
+  protected arm(destination: string): void {
+    this.confirming.set(destination);
+    this.focusOn(this.row(destination, 'allow-delete-keep'));
+  }
+
+  protected keep(destination: string): void {
+    this.confirming.set(null);
+    this.focusOn(this.row(destination, 'allow-delete'));
+  }
+
+  private row(destination: string, testid: string): string {
+    return `[data-destination="${destination}"] [data-testid="${testid}"]`;
   }
 
   protected save(): void {
@@ -168,11 +193,12 @@ export class AllowlistPage {
       return;
     }
     submit(this.api.putAllowlistEntry(this.tenantId(), { destination: this.draft.destination.trim(), ports: parts.map(Number) }), this.busy, this.errors,
-      () => this.reload());
+      () => { this.reload(); this.closeForm(); });
   }
 
+  /** Removed, focus goes to Allow a destination (the row is gone); refused, back to the row's Remove…. */
   protected delete(destination: string): void {
-    rowAction(this.api.deleteAllowlistEntry(this.tenantId(), destination),
-      { busy: this.busy, error: this.rowError, disarm: () => this.confirming.set(null), done: () => this.reload() });
+    rowAction(this.api.deleteAllowlistEntry(this.tenantId(), destination), { busy: this.busy, error: this.rowError, disarm: () => this.keep(destination),
+      done: () => { this.reload(); this.focusOn('[data-testid="allow-new"]'); } });
   }
 }

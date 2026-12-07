@@ -63,7 +63,7 @@ try {
   await tess.getByTestId('integration-new').click();
   await tess.getByTestId('integration-key').fill(keys.mail);
   await tess.getByTestId('integration-kind').click();
-  await tess.getByRole('option', { name: /^smtp\b/ }).click();
+  await tess.getByRole('option', { name: /^Email \(SMTP\)/ }).click();
   await tess.getByTestId('setting-server').fill('local');
   await tess.getByTestId('integration-save').click();
   const settingsError = tess.locator('[data-testid=field-error][data-pointer="/settings"]');
@@ -91,7 +91,7 @@ try {
   await tess.getByTestId('integration-new').click();
   await tess.getByTestId('integration-key').fill(keys.hooks);
   await tess.getByTestId('integration-kind').click();
-  await tess.getByRole('option', { name: /^webhook\b/ }).click();
+  await tess.getByRole('option', { name: /^Webhook\b/ }).click();
   check(await tess.getByTestId('integration-settings').count() === 0, 'a webhook asks for no settings', problems);
   await tess.getByTestId('integration-secret-ref').fill('env:NOTIFICATIONS_SECRET_TEST_HOOK');
   await tess.getByTestId('integration-address').fill(hook.url);
@@ -179,11 +179,11 @@ try {
   check(await routeRow.count() === 0, 'the route is deleted', problems);
   for (const key of [keys.mail, keys.hooks]) {
     await go(`integrations/${key}`);
-    await tess.getByTestId('integration-delete').click();
-    await tess.getByTestId('integration-delete-confirm').click();
-    await tess.getByTestId('integration-action-error').waitFor({ timeout: 10000 }).catch(() => {});
-    const inUse = await tess.getByTestId('integration-action-error').innerText().catch(() => '');
-    check(inUse.includes('disable it instead'), `${key} that sent isn't deleted: the Console says why (${inUse})`, problems);
+    // Not offered, then refused (#90): Delete… is off, with the reason beside it.
+    await tess.getByTestId('integration-in-use').waitFor({ timeout: 10000 }).catch(() => {});
+    const inUse = await tess.getByTestId('integration-in-use').innerText().catch(() => '');
+    check(await tess.getByTestId('integration-delete').isDisabled() && inUse.includes('untick Enabled'),
+      `${key} that sent offers no Delete, and the Console says why (${inUse})`, problems);
     await tess.locator('[data-testid=integration-enabled] input').uncheck();
     await tess.getByTestId('integration-save').click();
     await until(() => tess.getByTestId('integration-state').innerText().catch(() => ''), s => s.includes('disabled'), 10);

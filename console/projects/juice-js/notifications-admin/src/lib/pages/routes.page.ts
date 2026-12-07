@@ -86,7 +86,7 @@ import { tenantRights } from '../shared/rights';
       <tbody>
         @for (r of routes.value() ?? []; track r.key) {
           <tr data-testid="route-row" [attr.data-key]="r.key" [class.na-off]="!r.enabled">
-            <td>{{ r.key }}@if (r.managedBy === 'config') { <div class="na-muted na-small">from configuration</div> }</td>
+            <td class="na-nowrap">{{ r.key }}@if (r.managedBy === 'config') { <div class="na-muted na-small">from configuration</div> }</td>
             <td class="na-small">{{ text(r) }}</td>
             <td>{{ r.targets.join(', ') }}</td>
             <td class="na-nowrap" data-testid="route-digest-shown">@if (r.digestSeconds) { {{ r.digestSeconds }} s } @else { at once }</td>
@@ -98,9 +98,9 @@ import { tenantRights } from '../shared/rights';
                   data-testid="route-edit">Edit</button>
                 @if (confirming() === r.key) {
                   <button mat-flat-button type="button" (click)="delete(r.key)" [disabled]="busy()" data-testid="route-delete-confirm">Delete</button>
-                  <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
+                  <button mat-button type="button" (click)="keep(r.key)" data-testid="route-delete-keep">Keep</button>
                 } @else {
-                  <button mat-button type="button" (click)="confirming.set(r.key)" [disabled]="!can.configure()"
+                  <button mat-button type="button" (click)="arm(r.key)" [disabled]="!can.configure()"
                     disabledInteractive aria-describedby="routes-needs-role" data-testid="route-delete">Delete…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(r)">read only</span> }
@@ -234,8 +234,19 @@ export class RoutesPage {
       this.busy, this.errors, () => { this.reload(); this.closeForm(); });
   }
 
+  protected arm(key: string): void {
+    this.confirming.set(key);
+    this.focusOn(`[data-key="${key}"] [data-testid="route-delete-keep"]`);
+  }
+
+  protected keep(key: string): void {
+    this.confirming.set(null);
+    this.focusOn(`[data-key="${key}"] [data-testid="route-delete"]`);
+  }
+
+  /** Deleted, focus goes to New route (the row is gone); refused, back to the row's Delete…. */
   protected delete(key: string): void {
-    rowAction(this.api.deleteRoute(this.tenantId(), key),
-      { busy: this.busy, error: this.rowError, disarm: () => this.confirming.set(null), done: () => this.reload() });
+    rowAction(this.api.deleteRoute(this.tenantId(), key), { busy: this.busy, error: this.rowError, disarm: () => this.keep(key),
+      done: () => { this.reload(); this.focusOn('[data-testid="route-new"]'); } });
   }
 }

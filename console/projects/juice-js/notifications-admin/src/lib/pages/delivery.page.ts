@@ -43,9 +43,10 @@ import { tenantRights } from '../shared/rights';
               <a class="na-mono" [routerLink]="['notifications', request] | naTenant: tenantId()" data-testid="delivery-notification">{{ request }}</a>
             } @else { <span class="na-muted">A digest of several</span> }</td></tr>
           <tr><th>Type</th><td>{{ d.delivery.type ?? '—' }}</td></tr>
-          <tr><th>Channel</th><td>{{ d.delivery.channel }}</td></tr>
-          <tr><th>Integration</th><td>{{ d.delivery.integration }}@if (d.delivery.failovers) { <span class="na-muted"> (after {{ d.delivery.failovers }} failover{{ d.delivery.failovers > 1 ? 's' : '' }})</span> }</td></tr>
-          <tr><th>Destination</th><td class="na-mono">{{ d.destinationSnapshot }}</td></tr>
+          <tr><th>Channel</th><td>{{ d.delivery.integration }} <span class="na-muted">({{ d.delivery.channel }})</span>@if (d.delivery.failovers) { <span class="na-muted"> (after {{ d.delivery.failovers }} failover{{ d.delivery.failovers > 1 ? 's' : '' }})</span> }</td></tr>
+          <tr><th>Destination</th><td data-testid="delivery-destination">@if (destination(); as to) {
+            @if (to.subscriber) { Subscriber <a [routerLink]="['subscribers', to.subscriber] | naTenant: tenantId()">{{ subscriber.value()?.name || to.subscriber }}</a>'s inbox }
+            @else { {{ to.text }} } }</td></tr>
           <tr><th>Template</th><td>version {{ d.templateVersion }}, {{ d.locale }}</td></tr>
           <tr><th>Created</th><td>{{ d.delivery.createdAt | date: 'MMM d, y, HH:mm:ss' }}</td></tr>
           <tr><th>Completed</th><td>{{ (d.delivery.completedAt | date: 'MMM d, y, HH:mm:ss') ?? '—' }}</td></tr>
@@ -55,7 +56,7 @@ import { tenantRights } from '../shared/rights';
       <section class="na-card">
         <h2>Attempts</h2>
         <div class="na-table-scroll" naTableScroll="Attempts"><table class="na-table" data-testid="attempts">
-          <thead><tr><th>#</th><th>At</th><th>Outcome</th><th>Integration</th><th>Status</th><th>Took</th><th>Error</th></tr></thead>
+          <thead><tr><th>#</th><th>At</th><th>Outcome</th><th>Channel</th><th>Status</th><th>Took</th><th>Error</th></tr></thead>
           <tbody>
             @for (a of d.attempts; track a.number) {
               <tr data-testid="attempt">
@@ -96,6 +97,23 @@ export class DeliveryPage {
   protected readonly detail = apiResource({ params: () => ({ tenantId: this.tenantId(), id: this.id() }),
     stream: ({ params }) => this.api.delivery(params.tenantId, params.id) });
   protected readonly error = computed(() => problemText(this.detail.error()));
+  /** Where it went, from the snapshot the planner kept (a subscriber's inbox, a target, an address, a device or a contact point); as stored when unknown. */
+  protected readonly destination = computed((): { subscriber?: string; text?: string } | null => {
+    const raw = this.detail.value()?.destinationSnapshot;
+    if (!raw) return null;
+    let s: Record<string, string | null>;
+    try { s = JSON.parse(raw); } catch { return { text: raw }; }
+    if (s['subscriber']) return { subscriber: s['subscriber'] };
+    if (s['target']) return { text: `Target ${s['target']}: ${s['address'] ?? `${s['addressRef']} (a reference)`}` };
+    if (s['address']) return { text: s['address'] };
+    if (s['device']) return { text: `Device ${s['device']} (${[s['platform'], s['app']].filter(Boolean).join(', ')})` };
+    if (s['contactPoint']) return { text: `Contact point ${s['masked'] ?? s['contactPoint']}` };
+    return { text: raw };
+  });
+  // The inbox's subscriber, for its name (a failed read leaves the id).
+  protected readonly subscriber = apiResource({
+    params: () => { const id = this.destination()?.subscriber; return id ? { tenantId: this.tenantId(), id } : undefined; },
+    stream: ({ params }) => this.api.subscriber(params.tenantId, params.id) });
   protected readonly retrying = signal(false);
   protected readonly retried = signal<{ status: string; replays: number } | null>(null);
   protected readonly retryError = signal('');

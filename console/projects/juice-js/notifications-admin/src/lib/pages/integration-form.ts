@@ -7,7 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Integration, Provider } from '../core/models';
-import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, SETTINGS_FIELDS, isBlankNumber, keyIssue, submit, validateAll } from '../shared/forms';
+import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, SETTINGS_FIELDS, isBlankNumber, keyIssue, kindName, submit, validateAll } from '../shared/forms';
 
 /**
  * A channel's (an integration's) fields (design §9, docs/providers.md): the provider kind, which gives the delivery channel, a new one's
@@ -29,7 +29,7 @@ import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_H
           <mat-select name="kind" [(ngModel)]="draft.kind" (ngModelChange)="kindChanged()" required data-testid="integration-kind"
             [naError]="errors" naPointer="/kind">
             @for (p of kinds(); track p.kind) {
-              <mat-option [value]="p.kind">{{ p.kind }} <span class="na-muted">({{ p.channel }}{{ p.unlisted ? ', not in this deployment' : '' }})</span></mat-option>
+              <mat-option [value]="p.kind">{{ kindName(p.channel, p.kind) }}@if (p.unlisted) { <span class="na-muted">(not in this deployment)</span> }</mat-option>
             }
           </mat-select>
           @for (e of errors.of('/kind'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
@@ -72,7 +72,7 @@ import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_H
         }
         <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Secret reference</mat-label>
           <input matInput name="secretRef" [(ngModel)]="draft.secretRef" autocomplete="off" spellcheck="false" placeholder="env:NOTIFICATIONS_SECRET_…"
-            data-testid="integration-secret-ref" [naError]="errors" naPointer="/secretRef">
+            [required]="signs()" data-testid="integration-secret-ref" [naError]="errors" naPointer="/secretRef">
           <mat-hint>{{ secretHint() }}</mat-hint>
           @for (e of errors.of('/secretRef'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
         </mat-form-field>
@@ -131,11 +131,10 @@ export class IntegrationForm {
   protected readonly showJson = computed(() => !!this.kind() && !this.fields());
   protected readonly targetHint = computed(() => this.existing() ? '' : KIND_HINTS[this.kind()]?.target ?? '');
   protected readonly refTarget = computed(() => !!KIND_HINTS[this.kind()]?.ref);
-  protected readonly secretHint = computed(() => {
-    const provider = this.providers().find(p => p.kind === this.kind());
-    const own = KIND_HINTS[this.kind()]?.secret;
-    return [provider?.signs ? 'Required: this provider signs what it sends.' : '', own ?? '', SECRET_REF_HINT].filter(Boolean).join(' ');
-  });
+  protected readonly signs = computed(() => !!this.providers().find(p => p.kind === this.kind())?.signs);
+  protected readonly secretHint = computed(() =>
+    [this.signs() ? 'Required: this provider signs what it sends.' : '', KIND_HINTS[this.kind()]?.secret ?? '', SECRET_REF_HINT].filter(Boolean).join(' '));
+  protected readonly kindName = kindName;
 
   /**
    * Which version of the integration the fields hold: its key and when it last changed. A page reload that reads the same version (after a
@@ -205,7 +204,8 @@ export class IntegrationForm {
         ? { pointer: '/priority', message: 'Priority: a whole number, 0 or more; lower is tried first.' } : null,
       // A secret reference left out keeps the stored one (the API's PUT keeps what isn't sent): emptied, it would stay without a word.
       () => !secretRef && this.existing()?.secretRef
-        ? { pointer: '/secretRef', message: 'Secret reference: can be changed but not removed, the stored one stays. Point it at another, or create an integration without one.' } : null,
+        ? { pointer: '/secretRef', message: 'Secret reference: can be changed but not removed, the stored one stays. Point it at another, or create a channel without one.' } : null,
+      () => !secretRef && this.signs() && !this.existing()?.secretRef ? { pointer: '/secretRef', message: 'Secret reference: this provider signs what it sends; name its secret.' } : null,
       () => this.existing() ? null : keyIssue(key, 'channel'),
       () => !this.existing() && key && this.takenKeys().includes(key)
         ? { pointer: '/key', message: 'Key: there is a channel with this key already; open it to change it.' } : null,
