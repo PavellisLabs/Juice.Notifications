@@ -63,7 +63,7 @@ try {
   await tess.getByTestId('integration-new').click();
   await tess.getByTestId('integration-key').fill(keys.mail);
   await tess.getByTestId('integration-kind').click();
-  await tess.getByRole('option', { name: /^smtp\b/ }).click();
+  await tess.getByRole('option', { name: /^Email \(SMTP\)/ }).click();
   await tess.getByTestId('setting-server').fill('local');
   await tess.getByTestId('integration-save').click();
   const settingsError = tess.locator('[data-testid=field-error][data-pointer="/settings"]');
@@ -91,7 +91,7 @@ try {
   await tess.getByTestId('integration-new').click();
   await tess.getByTestId('integration-key').fill(keys.hooks);
   await tess.getByTestId('integration-kind').click();
-  await tess.getByRole('option', { name: /^webhook\b/ }).click();
+  await tess.getByRole('option', { name: /^Webhook\b/ }).click();
   check(await tess.getByTestId('integration-settings').count() === 0, 'a webhook asks for no settings', problems);
   await tess.getByTestId('integration-secret-ref').fill('env:NOTIFICATIONS_SECRET_TEST_HOOK');
   await tess.getByTestId('integration-address').fill(hook.url);
