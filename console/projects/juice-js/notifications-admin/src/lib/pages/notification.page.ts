@@ -96,7 +96,7 @@ const BYPASSED_EMBEDDED: Record<string, string> = { ...BYPASSED, 'tenant-mute': 
         </tbody>
       </table></div>
       @if (recipients.hasMore()) {
-        <div class="na-more"><span class="na-muted">{{ recipients.items().length }} shown</span>
+        <div class="na-more">@if (!recipients.first.error()) { <span class="na-muted">{{ recipients.items().length }} shown</span> }
           <button mat-stroked-button type="button" (click)="recipients.more()" [disabled]="recipients.loadingMore()">More</button></div>
       }
     </section>`,

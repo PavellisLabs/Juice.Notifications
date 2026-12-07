@@ -63,7 +63,7 @@ import { PageHeader } from '@juice-js/layout';
       </tbody>
     </table></div>
     <div class="na-more">
-      <span class="na-muted">{{ list.items().length }} shown</span>
+      @if (!list.first.error()) { <span class="na-muted">{{ list.items().length }} shown</span> }
       @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
     </div>`,
 })

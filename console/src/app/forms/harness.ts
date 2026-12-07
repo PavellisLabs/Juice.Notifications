@@ -15,6 +15,7 @@ export const TENANT = 't1';
 export const emptyApi = {
   routes: () => of([]),
   integrations: () => of([]),
+  deliveries: () => of({ items: [], next: null }),
   providers: () => of([{ channel: 'webhook', kind: 'webhook', signs: true, registersCallbacks: false }]),
   mutes: () => of([]),
   allowlist: () => of([]),

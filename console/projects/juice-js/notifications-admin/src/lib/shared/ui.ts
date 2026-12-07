@@ -103,6 +103,10 @@ export function problemText(error: unknown): string {
   if (e.status === 0) return "The API couldn't be reached.";
   if (e.status === 401) return 'Your sign-in has ended: sign in again.';
   if (e.status === 403) return problem?.detail ?? "You don't administer this tenant.";
+  // A gateway's or the server's own failure says no more than its status's title ("Service Unavailable"): a sentence, with the status.
+  if (problem && !problem.detail && e.status && e.status >= 500) {
+    return [502, 503, 504].includes(e.status) ? `The service is unavailable (${e.status}).` : `The service failed (${e.status}).`;
+  }
   return problem?.detail ?? problem?.title ?? (typeof e.error === 'string' && e.error ? e.error : e.message ?? 'Something went wrong.');
 }
 

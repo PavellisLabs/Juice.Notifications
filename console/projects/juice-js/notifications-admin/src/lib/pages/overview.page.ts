@@ -53,9 +53,9 @@ import { PageHeader } from '@juice-js/layout';
           </table></div>
         </section>
         <section class="na-card">
-          <h2>Failing integrations</h2>
-          <div class="na-table-scroll" naTableScroll="Failing integrations"><table class="na-table" data-testid="overview-failing">
-            <thead><tr><th>Integration</th><th>Failed</th><th>Latest</th></tr></thead>
+          <h2>Failing channels</h2>
+          <div class="na-table-scroll" naTableScroll="Failing channels"><table class="na-table" data-testid="overview-failing">
+            <thead><tr><th>Channel</th><th>Failed</th><th>Latest</th></tr></thead>
             <tbody>
               @for (i of o.failingIntegrations; track i.integration) {
                 <tr>

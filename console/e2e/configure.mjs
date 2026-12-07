@@ -179,11 +179,11 @@ try {
   check(await routeRow.count() === 0, 'the route is deleted', problems);
   for (const key of [keys.mail, keys.hooks]) {
     await go(`integrations/${key}`);
-    await tess.getByTestId('integration-delete').click();
-    await tess.getByTestId('integration-delete-confirm').click();
-    await tess.getByTestId('integration-action-error').waitFor({ timeout: 10000 }).catch(() => {});
-    const inUse = await tess.getByTestId('integration-action-error').innerText().catch(() => '');
-    check(inUse.includes('disable it instead'), `${key} that sent isn't deleted: the Console says why (${inUse})`, problems);
+    // Not offered, then refused (#90): Delete… is off, with the reason beside it.
+    await tess.getByTestId('integration-in-use').waitFor({ timeout: 10000 }).catch(() => {});
+    const inUse = await tess.getByTestId('integration-in-use').innerText().catch(() => '');
+    check(await tess.getByTestId('integration-delete').isDisabled() && inUse.includes('untick Enabled'),
+      `${key} that sent offers no Delete, and the Console says why (${inUse})`, problems);
     await tess.locator('[data-testid=integration-enabled] input').uncheck();
     await tess.getByTestId('integration-save').click();
     await until(() => tess.getByTestId('integration-state').innerText().catch(() => ''), s => s.includes('disabled'), 10);
