@@ -34,4 +34,8 @@ node e2e/ux.mjs                              # M59: no sideways scroll at 390 px
 ../deploy/local/scripts/demo-console.sh
 ```
 
+The journeys sign in through the App on :5280 (their default `BASE`), whose `config.json` names the issuer `PUBLIC_HOST` gives. `ng serve`
+(:4300) can't sign in when `PUBLIC_HOST` is a LAN address: its `config.json` names localhost, and the OIDC client refuses a plain-HTTP
+issuer that isn't localhost.
+
 The local realm's Console admins are `tess` and `paul` (password `PEOPLE_TEST_PASSWORD` in `deploy/local/.env`).
