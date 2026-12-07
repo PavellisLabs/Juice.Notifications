@@ -14,6 +14,8 @@ export interface NotificationsAdminOptions {
    * `{base}/tenants/{id}/…` goes to the same page without it). False: the multi-tenant service.
    */
   embedded: boolean;
+  /** An embedded host's Silences page (Observability's), linked from Mutes; the host knows where it mounts it. */
+  silencesUrl?: string;
 }
 
 /** What {@link provideNotificationsAdmin} takes: the options, and how the pages know the user is signed in. */
@@ -65,7 +67,8 @@ export function provideNotificationsAdmin(setup: NotificationsAdminSetup): Envir
     { provide: HTTP_INTERCEPTORS, useClass: TenantRefusalInterceptor, multi: true },
     {
       provide: NOTIFICATIONS_ADMIN_OPTIONS,
-      useValue: { apiBase: setup.apiBase ?? '', basePath: setup.basePath ?? '/', embedded: setup.embedded ?? false } satisfies NotificationsAdminOptions,
+      useValue: { apiBase: setup.apiBase ?? '', basePath: setup.basePath ?? '/', embedded: setup.embedded ?? false,
+        silencesUrl: setup.silencesUrl } satisfies NotificationsAdminOptions,
     },
     { provide: NOTIFICATIONS_ADMIN_SIGNED_IN, useFactory: setup.signedIn },
     ...(setup.roles ? [{ provide: NOTIFICATIONS_ADMIN_ROLES, useFactory: setup.roles }] : []),

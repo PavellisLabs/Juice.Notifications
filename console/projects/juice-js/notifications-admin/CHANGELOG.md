@@ -16,6 +16,11 @@ With `embedded: true`:
   tenant-less links.
 - No tenant bar. The no-access page, and a refusal the API sends for a tenant (403, `tenant_*`), say it plainly ("This link isn't one you can
   open.", "Notifications aren't available right now.", "You don't have access to this."), never with the server's own words.
-- Wording: "your own", "workspace" (a workspace mute) in place of "the tenant's own", "a tenant mute" and the like.
+- Wording: "your own", "workspace" (a workspace mute) in place of "the tenant's own", "a tenant mute" and the like. The reason by a control
+  the user may not use reads "Changing this needs the admin role." ("…the tenant admin role." in the service).
+- Mutes says how they differ from Observability's Silences; with the new option `silencesUrl` (the host's Silences page) "Silences" links
+  there.
+
+In both: `na-needs-role` takes `role: 'admin' | 'operator'` (default `admin`); the operator's reason is "This needs the operator role."
 - `notificationsAdminMenus(base, order, pages)` also marks `{base}/{page}` as each entry's active path (a service host has no such page).
 - Hosts: pass the same `pages` as before; links to `tenants/{id}/…` that a host built itself keep working (they redirect).

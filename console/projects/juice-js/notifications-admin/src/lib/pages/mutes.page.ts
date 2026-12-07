@@ -36,6 +36,10 @@ const REASON_MAX = 500;
       @if (!adding()) { <button mat-flat-button type="button" (click)="add()" [disabled]="!can.configure()"
         disabledInteractive aria-describedby="mutes-needs-role" data-testid="mute-new">New mute</button> }
       <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
+    @if (embedded) {
+      <p class="na-hint" data-testid="mutes-vs-silences">Stops one recipient or route from receiving; to stop an alert's notifications for a
+        time window, use @if (silencesUrl) { <a [href]="silencesUrl">Silences</a> } @else { Silences } in Observability.</p>
+    }
     <na-needs-role id="mutes-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     @if (adding()) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="mute-form">
@@ -122,6 +126,7 @@ export class MutesPage {
   /** The user's rights here: controls they may not use are hidden (the API refuses them anyway). */
   protected readonly can = tenantRights(() => this.tenantId());
   protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
+  protected readonly silencesUrl = inject(NOTIFICATIONS_ADMIN_OPTIONS).silencesUrl;
 
   protected readonly all = signal(false);
   // The API pages mutes by the last one's id (newest first) and answers a plain list: a full page may have more after it.

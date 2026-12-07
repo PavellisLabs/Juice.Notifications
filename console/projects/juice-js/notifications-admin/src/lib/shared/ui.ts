@@ -39,16 +39,20 @@ export class LoadError {
 
 /**
  * Why a control is off for this user: one line a page's disabled controls point at (`aria-describedby` its `id`). Empty and hidden when
- * the user has the right. The wording is the no-access page's: the role is the tenant admin.
+ * the user has the right. The roles are the service's (`notifications-tenant-admin`, `notifications-operator`); an embedded host names no tenant.
  */
 @Component({
   selector: 'na-needs-role',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[hidden]': 'allowed()' },
-  template: `@if (!allowed()) { Changing this needs the tenant admin role. }`,
+  template: `@if (!allowed()) {
+    @if (role() === 'operator') { This needs the operator role. } @else { Changing this needs the {{ embedded ? 'admin' : 'tenant admin' }} role. }
+  }`,
 })
 export class NeedsRole {
   readonly allowed = input.required<boolean>();
+  readonly role = input<'admin' | 'operator'>('admin');
+  protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
 }
 
 /**
