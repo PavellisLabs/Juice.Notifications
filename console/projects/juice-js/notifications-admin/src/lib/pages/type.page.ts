@@ -16,6 +16,7 @@ import { FormErrors, FormErrorsComponent, NaFieldError, Pending, submit, whenCha
 import { apiResource } from '../shared/resource';
 import { LoadError, NaTableScroll, DisabledInteractive, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { tenantRights } from '../shared/rights';
 
 /** The locale every type has; others only as the type declares them (the API refuses a tenant's own in any other). */
@@ -59,7 +60,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
         <section class="na-card" data-testid="type-group">
           <h2>Display group</h2>
           <p class="na-hint">Where its items go in people's inboxes here. The type declares <span class="na-mono">{{ t.displayGroup }}</span>;
-            its items go to <strong data-testid="type-group-now">{{ groupName(t.group) }}</strong>{{ t.groupChosen ? ', as the tenant chose' : '' }}.</p>
+            its items go to <strong data-testid="type-group-now">{{ groupName(t.group) }}</strong>{{ t.groupChosen ? (embedded ? ', as chosen here' : ', as the tenant chose') : '' }}.</p>
           <!-- Made afresh after a refused move: ngModel doesn't rewrite a select whose bound value didn't change. -->
           @for (g of [groupGeneration()]; track g) {
           <div class="na-filters">
@@ -103,9 +104,9 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
           <div class="na-grid-2">
             <div>
               <p class="na-small" data-testid="template-source">
-                @if (tpl.tenant !== null) { The tenant's own (version {{ tpl.tenantVersion }}, {{ tpl.updatedAt | date: 'MMM d, y, HH:mm' }}), used instead of the application's. }
-                @else if (tpl.application !== null) { The application's. Change it and save to make it the tenant's own. }
-                @else { No template on this channel{{ locale() === defaultLocale ? '' : ' in this locale' }}: one written here is the tenant's own. }
+                @if (tpl.tenant !== null) { {{ own }} (version {{ tpl.tenantVersion }}, {{ tpl.updatedAt | date: 'MMM d, y, HH:mm' }}), used instead of the application's. }
+                @else if (tpl.application !== null) { The application's. Change it and save to make it {{ own.toLowerCase() }}. }
+                @else { No template on this channel{{ locale() === defaultLocale ? '' : ' in this locale' }}: one written here is {{ own.toLowerCase() }}. }
               </p>
               <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Template (Scriban)</mat-label>
                 <textarea matInput class="na-code" rows="14" spellcheck="false" [ngModel]="body()" (ngModelChange)="edited($event)" [disabled]="t.serviceType || !can.configure()"
@@ -139,7 +140,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
                 </div>
               }
               <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Sample data (JSON)</mat-label>
-                <textarea matInput class="na-code" rows="8" spellcheck="false" [ngModel]="dataShown()" (ngModelChange)="data.set($event)" data-testid="template-data"></textarea>
+                <textarea matInput class="na-code" rows="8" spellcheck="false" [ngModel]="dataShown" (ngModelChange)="data.set($event)" data-testid="template-data"></textarea>
                 <mat-hint>Empty: a sample from the type's schema.</mat-hint>
               </mat-form-field>
             </div>
@@ -190,6 +191,9 @@ export class TypePage {
   readonly tenantId = input.required<string>();
   /** The user's rights here: controls they may not use are hidden (the API refuses them anyway). */
   protected readonly can = tenantRights(() => this.tenantId());
+  protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
+  /** Whose a template is that the application's isn't. */
+  protected readonly own = this.embedded ? 'Your own' : "The tenant's own";
   readonly key = input.required<string>();
   protected readonly defaultLocale = DEFAULT_LOCALE;
 
@@ -366,7 +370,7 @@ export class TypePage {
     const t = this.template.value();
     if (!t) return;
     this.pending.track(submit(this.api.putTemplate(this.tenantId(), this.key(), t.channel, t.locale, this.body()), this.busy, this.errors, () => {
-      this.saved.set('Saved: the tenant\'s own from now on.');
+      this.saved.set(`Saved: ${this.own.toLowerCase()} from now on.`);
       this.template.reload();
       this.detail.reload();
     }));

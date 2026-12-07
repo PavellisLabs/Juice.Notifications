@@ -268,14 +268,13 @@ export function tenantPages(tenant, ids) {
 }
 
 /**
- * The Console's tenant routes its route list declares (`NOTIFICATIONS_ADMIN_ROUTES`, the children of `tenants/:tenantId`) that
+ * The Console's tenant routes its route list declares (`TENANT_PAGES`, the children of `tenants/:tenantId`) that
  * {@link tenantPages} doesn't walk, and those it walks that aren't declared: both empty, or "every page" in a proof point would skip one.
  */
 export function uncoveredTenantRoutes() {
   const source = readFileSync(fileURLToPath(new URL('../projects/juice-js/notifications-admin/src/lib/notifications-admin.routes.ts', import.meta.url)), 'utf8');
-  const children = source.slice(source.indexOf("path: 'tenants/:tenantId'"));
-  const declared = [...children.slice(0, children.indexOf('\n    ],')).matchAll(/page\('([^']*)'/g)].map(m => m[1]);
-  const walked = tenantPages('t', {}).map(p => p.declared);
+  const pages = source.slice(source.indexOf('const TENANT_PAGES'));
+  const declared = [...pages.slice(0, pages.indexOf('\n];')).matchAll(/page\('([^']*)'/g)].map(m => m[1]);  const walked = tenantPages('t', {}).map(p => p.declared);
   return { missing: declared.filter(d => !walked.includes(d)), extra: walked.filter(w => !declared.includes(w)), declared: declared.length };
 }
 

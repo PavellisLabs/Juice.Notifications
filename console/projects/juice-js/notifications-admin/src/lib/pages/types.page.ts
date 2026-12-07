@@ -7,6 +7,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
+import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
@@ -20,7 +21,8 @@ import { PageHeader } from '@juice-js/layout';
   template: `
     <jc-page-header title="Types">
       <button mat-stroked-button type="button" (click)="types.reload()" data-testid="refresh">Refresh</button></jc-page-header>
-    <p class="na-hint">What the tenant's applications send. A type's templates are the application's; the tenant can put its own over them.</p>
+    <p class="na-hint">@if (embedded) { What your applications send. A type's templates are the application's; you can put your own over them. }
+      @else { What the tenant's applications send. A type's templates are the application's; the tenant can put its own over them. }</p>
     <div class="na-filters">
       <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Find</mat-label>
         <input matInput [ngModel]="find()" (ngModelChange)="find.set($event)" placeholder="key, name or application" data-testid="types-find"></mat-form-field>
@@ -38,17 +40,18 @@ import { PageHeader } from '@juice-js/layout';
             <td>{{ t.version }}</td>
             <td class="na-small">
               @for (c of templated(t.channels); track c.channel; let last = $last) {
-                <span [class.na-warn-text]="c.overridden" [title]="c.overridden ? 'The tenant has its own' : ''">{{ c.channel }}{{ c.overridden ? ' (own)' : '' }}</span>{{ last ? '' : ', ' }}
+                <span [class.na-warn-text]="c.overridden" [title]="c.overridden ? (embedded ? 'You have your own' : 'The tenant has its own') : ''">{{ c.channel }}{{ c.overridden ? ' (own)' : '' }}</span>{{ last ? '' : ', ' }}
               } @empty { <span class="na-muted">none</span> }
             </td>
           </tr>
-        } @empty { @if (!types.isLoading() && !types.error()) { <tr><td colspan="5" class="na-muted">{{ find() ? 'No type matches.' : 'No types yet: an application linked to the tenant declares them.' }}</td></tr> } }
+        } @empty { @if (!types.isLoading() && !types.error()) { <tr><td colspan="5" class="na-muted">{{ find() ? 'No type matches.' : (embedded ? 'No types yet: an application declares them.' : 'No types yet: an application linked to the tenant declares them.') }}</td></tr> } }
       </tbody>
     </table></div>`,
 })
 export class TypesPage {
   private readonly api = inject(NotificationsAdminApi);
   readonly tenantId = input.required<string>();
+  protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
 
   protected readonly types = apiResource({ params: () => this.tenantId(), stream: ({ params }) => this.api.types(params) });
   protected readonly error = computed(() => problemText(this.types.error()));

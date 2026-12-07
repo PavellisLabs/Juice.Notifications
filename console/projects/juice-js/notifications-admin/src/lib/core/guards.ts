@@ -1,8 +1,8 @@
 import { inject } from '@angular/core';
-import { CanActivateChildFn, CanActivateFn, Router, UrlTree } from '@angular/router';
+import { CanActivateChildFn, CanActivateFn, CanMatchFn, ResolveFn, Router, UrlTree } from '@angular/router';
 import { map } from 'rxjs';
 import { Access, AccessService, hasPage } from './access.service';
-import { NOTIFICATIONS_ADMIN_OPTIONS, under } from './options';
+import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from './options';
 
 /**
  * Why the no-access page is shown: nothing to administer, not the user's tenant (or not a tenant id), the platform's pages without being a
@@ -25,11 +25,11 @@ function noAccess(router: Router, base: string, access: Access, reason: NoAccess
 export const homeGuard: CanActivateFn = (_, state) => {
   const access = inject(AccessService);
   const router = inject(Router);
-  const base = inject(NOTIFICATIONS_ADMIN_OPTIONS).basePath;
+  const { basePath: base, embedded } = inject(NOTIFICATIONS_ADMIN_OPTIONS);
   return access.load().pipe(map(a => {
     const tenant = access.pick(a);
-    if (tenant) return router.parseUrl(under(base, `tenants/${tenant}`));
-    return a.platformAdmin ? router.parseUrl(under(base, 'applications')) : noAccess(router, base, a, 'none', state.url);
+    if (tenant) return router.parseUrl(under(base, embedded ? 'overview' : `tenants/${tenant}`));
+    return a.platformAdmin && !embedded ? router.parseUrl(under(base, 'applications')) : noAccess(router, base, a, 'none', state.url);
   }));
 };
 
@@ -40,13 +40,13 @@ export const homeGuard: CanActivateFn = (_, state) => {
 export const goGuard: CanActivateFn = (route, state) => {
   const access = inject(AccessService);
   const router = inject(Router);
-  const base = inject(NOTIFICATIONS_ADMIN_OPTIONS).basePath;
+  const { basePath: base, embedded } = inject(NOTIFICATIONS_ADMIN_OPTIONS);
   // The wildcard under `go`: its segments are the page's path.
   const page = route.url.map(s => s.path).join('/');
   return access.load().pipe(map(a => {
     const tenant = access.pick(a);
     if (!tenant) return noAccess(router, base, a, 'none', state.url);
-    const tree = router.parseUrl(under(base, `tenants/${tenant}/${page}`));
+    const tree = router.parseUrl(under(base, embedded ? page : `tenants/${tenant}/${page}`));
     tree.queryParams = route.queryParams;
     return tree;
   }));
@@ -64,6 +64,38 @@ export const tenantGuard: CanActivateFn = (route, state) => {
     return true;
   }));
 };
+
+/**
+ * An embedded host's link `{base}/tenants/{id}/…` (an old bookmark): the same link without those two segments, its query and fragment kept.
+ * The id is not checked: the host has one workspace, and the API still decides what the user may open.
+ */
+export const legacyTenantGuard: CanActivateFn = (_, state) => {
+  const router = inject(Router);
+  const tree = router.parseUrl(state.url);
+  const group = tree.root.children['primary'];
+  const at = normalizeBasePath(inject(NOTIFICATIONS_ADMIN_OPTIONS).basePath).split('/').filter(Boolean).length;
+  // A trailing slash is an empty last segment, which no page matches.
+  group.segments = group.segments.filter((s, i) => s.path && (i < at || i > at + 1));
+  return tree;
+};
+
+/** An embedded host's tenant pages, at `{base}/{page}`: the tenant is the one the access answer lists ({@link embeddedTenant}). */
+export const embeddedGuard: CanActivateFn = (_, state) => {
+  const access = inject(AccessService);
+  const router = inject(Router);
+  const base = inject(NOTIFICATIONS_ADMIN_OPTIONS).basePath;
+  return access.load().pipe(map(a => access.pick(a) ? true : noAccess(router, base, a, 'none', state.url)));
+};
+
+/** The embedded host's tenant, from the access answer only. */
+export const embeddedTenant: ResolveFn<string> = () => {
+  const access = inject(AccessService);
+  return access.load().pipe(map(a => access.pick(a) ?? ''));
+};
+
+/** Whether the host is a product's own console ({@link NotificationsAdminOptions.embedded}): the routes only it has, or only the service. */
+export const embeddedHost: CanMatchFn = () => inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
+export const serviceHost: CanMatchFn = () => !inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
 
 /** The platform's pages (applications): platform admins only, as the API requires. */
 export const platformGuard: CanActivateFn = (_, state) => {

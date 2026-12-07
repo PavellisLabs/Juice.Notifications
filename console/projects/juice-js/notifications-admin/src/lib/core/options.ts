@@ -9,6 +9,11 @@ export interface NotificationsAdminOptions {
   apiBase: string;
   /** Where the host mounts {@link NOTIFICATIONS_ADMIN_ROUTES}: `/` for the whole app, or a path such as `/notifications`. */
   basePath: string;
+  /**
+   * The host is a product's own console: one workspace, and no tenant in its pages, URLs or words (the routes `{base}/{page}`; a link
+   * `{base}/tenants/{id}/…` goes to the same page without it). False: the multi-tenant service.
+   */
+  embedded: boolean;
 }
 
 /** What {@link provideNotificationsAdmin} takes: the options, and how the pages know the user is signed in. */
@@ -44,7 +49,7 @@ export const NOTIFICATIONS_ADMIN_ADMIN_ROLES = new InjectionToken<readonly strin
 
 export const NOTIFICATIONS_ADMIN_OPTIONS = new InjectionToken<NotificationsAdminOptions>('NOTIFICATIONS_ADMIN_OPTIONS', {
   providedIn: 'root',
-  factory: () => ({ apiBase: '', basePath: '/' }),
+  factory: () => ({ apiBase: '', basePath: '/', embedded: false }),
 });
 
 /** The signed-in user's id, as {@link NotificationsAdminSetup.signedIn} gives it. No default: a host must say how sign-in is known. */
@@ -60,7 +65,7 @@ export function provideNotificationsAdmin(setup: NotificationsAdminSetup): Envir
     { provide: HTTP_INTERCEPTORS, useClass: TenantRefusalInterceptor, multi: true },
     {
       provide: NOTIFICATIONS_ADMIN_OPTIONS,
-      useValue: { apiBase: setup.apiBase ?? '', basePath: setup.basePath ?? '/' } satisfies NotificationsAdminOptions,
+      useValue: { apiBase: setup.apiBase ?? '', basePath: setup.basePath ?? '/', embedded: setup.embedded ?? false } satisfies NotificationsAdminOptions,
     },
     { provide: NOTIFICATIONS_ADMIN_SIGNED_IN, useFactory: setup.signedIn },
     ...(setup.roles ? [{ provide: NOTIFICATIONS_ADMIN_ROLES, useFactory: setup.roles }] : []),

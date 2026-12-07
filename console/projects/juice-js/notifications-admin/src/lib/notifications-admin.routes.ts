@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { Menus } from '@juice-js/core';
-import { goGuard, homeGuard, pageGuard, platformGuard, tenantGuard } from './core/guards';
+import { embeddedGuard, embeddedHost, embeddedTenant, goGuard, homeGuard, legacyTenantGuard, pageGuard, platformGuard, serviceHost, tenantGuard } from './core/guards';
 import { NotificationsAdminMenuGuard } from './core/menu.guard';
 import { under } from './core/options';
 
@@ -8,10 +8,41 @@ function page(path: string, title: string, load: Routes[number]['loadComponent']
   return { path, title: `${title} · Juice Notifications`, loadComponent: load, ...(id ? { data: { page: id } } : {}) };
 }
 
+/** The tenant's pages, as the service has them under `tenants/:tenantId`; an embedded host has the same ones with the overview at `overview`. */
+const TENANT_PAGES: Routes = [
+  page('', 'Overview', () => import('./pages/overview.page').then(m => m.OverviewPage), 'overview'),
+  page('deliveries', 'Deliveries', () => import('./pages/deliveries.page').then(m => m.DeliveriesPage), 'deliveries'),
+  page('deliveries/:id', 'Delivery', () => import('./pages/delivery.page').then(m => m.DeliveryPage), 'deliveries'),
+  page('notifications', 'Notifications', () => import('./pages/notifications.page').then(m => m.NotificationsPage), 'notifications'),
+  page('notifications/:id', 'Notification', () => import('./pages/notification.page').then(m => m.NotificationPage), 'notifications'),
+  page('correlations', 'Correlations', () => import('./pages/correlations.page').then(m => m.CorrelationsPage), 'correlations'),
+  // Keys are per application: the application, then the key (a slash in it encoded in its segment).
+  page('correlations/:application/:key', 'Correlation', () => import('./pages/correlation.page').then(m => m.CorrelationPage), 'correlations'),
+  page('storms', 'Storms', () => import('./pages/storms.page').then(m => m.StormsPage), 'storms'),
+  page('integrations', 'Delivery channels', () => import('./pages/integrations.page').then(m => m.IntegrationsPage), 'integrations'),
+  page('integrations/:key', 'Integration', () => import('./pages/integration.page').then(m => m.IntegrationPage), 'integrations'),
+  page('routes', 'Routes', () => import('./pages/routes.page').then(m => m.RoutesPage), 'routes'),
+  page('mutes', 'Mutes', () => import('./pages/mutes.page').then(m => m.MutesPage), 'mutes'),
+  page('escalation-policies', 'Escalation policies', () => import('./pages/escalation-policies.page').then(m => m.EscalationPoliciesPage), 'escalation-policies'),
+  page('allowlist', 'Destination allowlist', () => import('./pages/allowlist.page').then(m => m.AllowlistPage), 'allowlist'),
+  page('types', 'Types', () => import('./pages/types.page').then(m => m.TypesPage), 'types'),
+  page('types/:key', 'Type', () => import('./pages/type.page').then(m => m.TypePage), 'types'),
+  page('display-groups', 'Display groups', () => import('./pages/display-groups.page').then(m => m.DisplayGroupsPage), 'display-groups'),
+  page('subscribers', 'Subscribers', () => import('./pages/subscribers.page').then(m => m.SubscribersPage), 'subscribers'),
+  page('subscribers/:id', 'Subscriber', () => import('./pages/subscriber.page').then(m => m.SubscriberPage), 'subscribers'),
+  page('groups', 'Groups', () => import('./pages/groups.page').then(m => m.GroupsPage), 'groups'),
+  page('topics', 'Topics', () => import('./pages/topics.page').then(m => m.TopicsPage), 'topics'),
+  page('resolvers', 'Resolvers', () => import('./pages/resolvers.page').then(m => m.ResolversPage), 'resolvers'),
+  page('settings', 'Settings', () => import('./pages/settings.page').then(m => m.SettingsPage), 'settings'),
+];
+
 /**
  * The Console's pages (phase-4c-plan §4). A tenant's pages sit under `tenants/:tenantId`; the home and the menu's `go/…` links lead to the
- * tenant being worked in. The host mounts them at its `basePath` (see {@link provideNotificationsAdmin}), adds sign-in in front of each,
- * and routes with `paramsInheritanceStrategy: 'always'` and `bindToComponentInputs` (pages read the tenant id as an input).
+ * tenant being worked in. An embedded host has one tenant and none in its URLs: its pages sit at the mount itself (`{base}/deliveries`),
+ * the tenant being the access answer's (W-60), and a link naming one is sent there. Which of the two sets applies is the host's
+ * `embedded` option ({@link provideNotificationsAdmin}), known before anything is read. The host mounts them at its `basePath` (see
+ * {@link provideNotificationsAdmin}), adds sign-in in front of each, and routes with `paramsInheritanceStrategy: 'always'` and
+ * `bindToComponentInputs` (pages read the tenant id as an input).
  */
 export const NOTIFICATIONS_ADMIN_ROUTES: Routes = [
   { path: '', pathMatch: 'full', canActivate: [homeGuard], children: [] },
@@ -22,36 +53,26 @@ export const NOTIFICATIONS_ADMIN_ROUTES: Routes = [
   { ...page('applications/:key', 'Application', () => import('./pages/application.page').then(m => m.ApplicationPage)), canActivate: [platformGuard] },
   {
     path: 'tenants/:tenantId',
+    canMatch: [serviceHost],
     canActivate: [tenantGuard],
     // Each page names its id (NOTIFICATIONS_ADMIN_PAGES): one the deployment doesn't have (an embedded host's people) is no-access.
     canActivateChild: [pageGuard],
     loadComponent: () => import('./pages/tenant-shell.page').then(m => m.TenantShellPage),
-    children: [
-      page('', 'Overview', () => import('./pages/overview.page').then(m => m.OverviewPage), 'overview'),
-      page('deliveries', 'Deliveries', () => import('./pages/deliveries.page').then(m => m.DeliveriesPage), 'deliveries'),
-      page('deliveries/:id', 'Delivery', () => import('./pages/delivery.page').then(m => m.DeliveryPage), 'deliveries'),
-      page('notifications', 'Notifications', () => import('./pages/notifications.page').then(m => m.NotificationsPage), 'notifications'),
-      page('notifications/:id', 'Notification', () => import('./pages/notification.page').then(m => m.NotificationPage), 'notifications'),
-      page('correlations', 'Correlations', () => import('./pages/correlations.page').then(m => m.CorrelationsPage), 'correlations'),
-      // Keys are per application: the application, then the key (a slash in it encoded in its segment).
-      page('correlations/:application/:key', 'Correlation', () => import('./pages/correlation.page').then(m => m.CorrelationPage), 'correlations'),
-      page('storms', 'Storms', () => import('./pages/storms.page').then(m => m.StormsPage), 'storms'),
-      page('integrations', 'Delivery channels', () => import('./pages/integrations.page').then(m => m.IntegrationsPage), 'integrations'),
-      page('integrations/:key', 'Integration', () => import('./pages/integration.page').then(m => m.IntegrationPage), 'integrations'),
-      page('routes', 'Routes', () => import('./pages/routes.page').then(m => m.RoutesPage), 'routes'),
-      page('mutes', 'Mutes', () => import('./pages/mutes.page').then(m => m.MutesPage), 'mutes'),
-      page('escalation-policies', 'Escalation policies', () => import('./pages/escalation-policies.page').then(m => m.EscalationPoliciesPage), 'escalation-policies'),
-      page('allowlist', 'Destination allowlist', () => import('./pages/allowlist.page').then(m => m.AllowlistPage), 'allowlist'),
-      page('types', 'Types', () => import('./pages/types.page').then(m => m.TypesPage), 'types'),
-      page('types/:key', 'Type', () => import('./pages/type.page').then(m => m.TypePage), 'types'),
-      page('display-groups', 'Display groups', () => import('./pages/display-groups.page').then(m => m.DisplayGroupsPage), 'display-groups'),
-      page('subscribers', 'Subscribers', () => import('./pages/subscribers.page').then(m => m.SubscribersPage), 'subscribers'),
-      page('subscribers/:id', 'Subscriber', () => import('./pages/subscriber.page').then(m => m.SubscriberPage), 'subscribers'),
-      page('groups', 'Groups', () => import('./pages/groups.page').then(m => m.GroupsPage), 'groups'),
-      page('topics', 'Topics', () => import('./pages/topics.page').then(m => m.TopicsPage), 'topics'),
-      page('resolvers', 'Resolvers', () => import('./pages/resolvers.page').then(m => m.ResolversPage), 'resolvers'),
-      page('settings', 'Settings', () => import('./pages/settings.page').then(m => m.SettingsPage), 'settings'),
-    ],
+    children: TENANT_PAGES,
+  },
+  // An old link `tenants/{id}/…` (any case, a trailing slash): sent on to the page without the tenant.
+  {
+    matcher: segments => segments.length > 1 && segments[0].path === 'tenants' ? { consumed: segments } : null,
+    canMatch: [embeddedHost], canActivate: [legacyTenantGuard], children: [],
+  },
+  {
+    path: '',
+    canMatch: [embeddedHost],
+    canActivate: [embeddedGuard],
+    canActivateChild: [pageGuard],
+    resolve: { tenantId: embeddedTenant },
+    loadComponent: () => import('./pages/tenant-shell.page').then(m => m.TenantShellPage),
+    children: TENANT_PAGES.map(r => r.path === '' ? { ...r, path: 'overview' } : r),
   },
 ];
 
@@ -102,7 +123,17 @@ export function notificationsAdminMenus(basePath = '/', order = 1, pages?: reado
     ]),
     { id: 'settings', label: 'Settings', icon: 'settings', routerLink: goLink(basePath, 'settings'), activePaths: [landing(basePath, 'settings')] },
   ];
-  return guarded(keep(menus, pages).map((menu, index) => ({ ...menu, order: order + index })));
+  const kept = keep(menus, pages);
+  return guarded(tenantless(kept).map((menu, index) => ({ ...menu, order: order + index })));
+}
+
+/** An embedded host's pages have no tenant in their path: each entry also marks `{base}/{page}` (the overview: `{base}/overview`), which a service host never has. */
+function tenantless(menus: Menus): Menus {
+  return menus.map(menu => ({
+    ...menu,
+    ...(menu.activePaths ? { activePaths: [...menu.activePaths, menu.activePaths[0].replace('/tenants/*', menu.id === 'overview' ? '/overview' : '')] } : {}),
+    ...(menu.children ? { children: tenantless(menu.children) } : {}),
+  }));
 }
 
 /** Every item, at every level, shown only where {@link NotificationsAdminMenuGuard} says so. */

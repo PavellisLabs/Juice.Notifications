@@ -15,6 +15,7 @@ import { FormErrors, FormErrorsComponent, MatchDraft, MatchEditorComponent, NaFi
 import { cursorList } from '../shared/resource';
 import { Badge, LoadError, NaTableScroll, DisabledInteractive, NeedsRole, instant, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { tenantRights } from '../shared/rights';
 
 const PAGE = 50;
@@ -39,8 +40,8 @@ const REASON_MAX = 500;
     @if (adding()) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="mute-form">
         @if (confirmingAll()) {
-          <h2 data-testid="mute-confirm-title">Mute every notification for this tenant?</h2>
-          <p class="na-hint">Nothing the tenant is sent will reach anyone while this lasts. A mandatory type is held only by a mute that names it
+          <h2 data-testid="mute-confirm-title">{{ embedded ? 'Mute every notification?' : 'Mute every notification for this tenant?' }}</h2>
+          <p class="na-hint">{{ embedded ? 'Nothing sent will reach anyone' : 'Nothing the tenant is sent will reach anyone' }} while this lasts. A mandatory type is held only by a mute that names it
             exactly.</p>
           <na-form-errors [errors]="errors" [shown]="[]" />
           <div class="na-actions">
@@ -49,7 +50,7 @@ const REASON_MAX = 500;
           </div>
         } @else {
           <h2>New mute</h2>
-          <p class="na-hint">Notifications this matches reach no one in the tenant while it lasts. A mandatory type is held only when the mute names
+          <p class="na-hint">Notifications this matches reach {{ embedded ? 'no one' : 'no one in the tenant' }} while it lasts. A mandatory type is held only when the mute names
             it exactly (no *).</p>
           <na-match-editor [draft]="draft.match" [errors]="errors" />
           <mat-checkbox name="everything" [(ngModel)]="draft.everything" data-testid="mute-everything">Mute everything: name no type or label</mat-checkbox>
@@ -120,6 +121,7 @@ export class MutesPage {
   readonly tenantId = input.required<string>();
   /** The user's rights here: controls they may not use are hidden (the API refuses them anyway). */
   protected readonly can = tenantRights(() => this.tenantId());
+  protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
 
   protected readonly all = signal(false);
   // The API pages mutes by the last one's id (newest first) and answers a plain list: a full page may have more after it.

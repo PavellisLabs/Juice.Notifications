@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Recipient, RecipientOutcome } from '../core/models';
 import { apiResource, cursorList } from '../shared/resource';
+import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 
@@ -26,6 +27,10 @@ const WHY: Record<RecipientOutcome, string> = {
 const BYPASSED: Record<string, string> = {
   'tenant-mute': 'a tenant mute', 'opt-out': 'their opt-out', 'personal-mute': 'their mute', 'quiet-hours': 'their quiet hours',
 };
+
+/** The same in an embedded host, which has a workspace, not a tenant. */
+const MUTED_EMBEDDED = 'Muted: a mute matched (their own, or the workspace\'s), so nothing was sent.';
+const BYPASSED_EMBEDDED: Record<string, string> = { ...BYPASSED, 'tenant-mute': 'a workspace mute' };
 
 /**
  * One notification (phase-4c-plan §4): what was sent, by which application, and each recipient with what came of them and why, the ones
@@ -100,6 +105,7 @@ export class NotificationPage {
   private readonly api = inject(NotificationsAdminApi);
   readonly tenantId = input.required<string>();
   readonly id = input.required<string>();
+  protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
 
   protected readonly label = words;
   protected readonly detail = apiResource({ params: () => ({ tenantId: this.tenantId(), id: this.id() }),
@@ -129,10 +135,12 @@ export class NotificationPage {
 
   protected why(r: Recipient): string {
     if (r.outcome === 'planned' && r.digest && r.deliveries.length === 0) return 'Planned into a digest: sent with the others when it closes.';
+    if (r.outcome === 'muted' && this.embedded) return MUTED_EMBEDDED;
     return WHY[r.outcome] ?? words(r.outcome);
   }
 
   protected bypassed(r: Recipient): string {
-    return r.bypassed.map(b => BYPASSED[b] ?? b).join(', ');
+    const names = this.embedded ? BYPASSED_EMBEDDED : BYPASSED;
+    return r.bypassed.map(b => names[b] ?? b).join(', ');
   }
 }

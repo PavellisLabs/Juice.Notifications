@@ -17,6 +17,7 @@ import {
 import { apiResource } from '../shared/resource';
 import { Badge, LoadError, NaTableScroll, DisabledInteractive, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { tenantRights } from '../shared/rights';
 
 /**
@@ -67,7 +68,7 @@ import { tenantRights } from '../shared/rights';
           <p class="na-error" data-testid="route-targets-error">The targets couldn't be read: {{ targetsError() }}</p>
         } @else if (noTargets()) {
           <!-- Create is off until there is a target to send to: the reason, and the way to get one (a target belongs to an integration). -->
-          <p class="na-notice" id="route-no-targets" data-testid="route-no-targets">A route sends to targets, and this tenant has none yet, so Create is off.
+          <p class="na-notice" id="route-no-targets" data-testid="route-no-targets">A route sends to targets, and this {{ embedded ? 'workspace' : 'tenant' }} has none yet, so Create is off.
             <a [routerLink]="addTarget() | naTenant: tenantId()" data-testid="route-add-target">{{ addTargetText() }}</a>, then come back.</p>
         }
         <na-form-errors [errors]="errors" [shown]="shown" [reload]="reloadFn" />
@@ -116,6 +117,7 @@ export class RoutesPage {
   readonly tenantId = input.required<string>();
   /** The user's rights here: controls they may not use are hidden (the API refuses them anyway). */
   protected readonly can = tenantRights(() => this.tenantId());
+  protected readonly embedded = inject(NOTIFICATIONS_ADMIN_OPTIONS).embedded;
 
   protected readonly routes = apiResource({ params: () => this.tenantId(), stream: ({ params }) => this.api.routes(params) });
   protected readonly integrations = apiResource({ params: () => this.tenantId(), stream: ({ params }) => this.api.integrations(params) });

@@ -30,7 +30,8 @@ describe('the menu marks the page a go/ link lands on', () => {
       const entries = flat(base);
       expect(entries.length).toBe(17);
       for (const m of entries) {
-        expect(m.activePaths?.length, m.id).toBe(1);
+        // The service's page, and the embedded host's tenant-less one (which a service host never has).
+        expect(m.activePaths?.length, m.id).toBe(2);
         const page = m.id === 'overview' ? '' : `/${m.id}`;
         expect(m.activePaths![0]).toBe(`${prefix}/tenants/*${page}`);
         expect(matches(`${prefix}/tenants/t1${page}`, m.activePaths![0]), m.id).toBe(true);

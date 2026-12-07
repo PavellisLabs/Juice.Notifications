@@ -82,12 +82,12 @@ export function words(value: string | null | undefined): string {
   return (value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 }
 
-/** A tenant page's link: `['deliveries', id] | naTenant: tenantId` → `['/tenants', tenantId, 'deliveries', id]` under the mount. */
+/** A tenant page's link: `['deliveries', id] | naTenant: tenantId` → `['/tenants', tenantId, 'deliveries', id]` under the mount; with no tenant when embedded. */
 @Pipe({ name: 'naTenant' })
 export class TenantLinkPipe implements PipeTransform {
-  private readonly base = inject(NOTIFICATIONS_ADMIN_OPTIONS).basePath;
+  private readonly options = inject(NOTIFICATIONS_ADMIN_OPTIONS);
   transform(segments: unknown[], tenantId: string): unknown[] {
-    return [under(this.base, `tenants/${tenantId}`), ...segments];
+    return [under(this.options.basePath, this.options.embedded ? '' : `tenants/${tenantId}`), ...segments];
   }
 }
 
