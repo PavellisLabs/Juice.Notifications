@@ -55,6 +55,8 @@ namespace Juice.Notifications.Planning
         public string ClientId { get; set; } = "";
         /// <summary>A secret reference (<c>env:</c>, <c>file:</c>, design D15) to the client's secret.</summary>
         public string ClientSecretRef { get; set; } = "";
+        /// <summary>A PEM file with the CA of <see cref="BaseUrl"/>'s certificate, for this directory's requests only. Empty: the system's roots.</summary>
+        public string? CaFile { get; set; }
         /// <summary>
         /// The subscribers' source. <c>oidc</c> when the directory is the provider people sign in with, so the person a resolver reaches and the
         /// signed-in person (the token's <c>sub</c>) are one subscriber (phase-2-plan I16).
@@ -88,6 +90,10 @@ namespace Juice.Notifications.Planning
                 || !string.IsNullOrEmpty(url.Fragment))
             {
                 return "BaseUrl is an absolute http(s) URL with no query or fragment";
+            }
+            if (!string.IsNullOrWhiteSpace(CaFile) && (url.Scheme != "https" || !File.Exists(CaFile)))
+            {
+                return "CaFile is an existing PEM file, for an https BaseUrl";
             }
             if (string.IsNullOrWhiteSpace(Realm) || string.IsNullOrWhiteSpace(ClientId))
             {
@@ -229,7 +235,8 @@ namespace Juice.Notifications.Planning
         private readonly IOptions<IdentityOptions> _options;
         private readonly TimeProvider _clock;
         private readonly ILogger<KeycloakIdentityDirectory> _logger;
-        private readonly HttpClient _http;
+        /// <summary>One per directory: each trusts its own CA.</summary>
+        private readonly Dictionary<string, HttpClient> _http;
         private readonly Dictionary<string, (SemaphoreSlim Gate, TokenHolder Token)> _tokens;
         /// <summary>
         /// When each refusal (directory, resource kind, status) was last logged at Error: once a minute, then Debug, so a wrong secret doesn't
@@ -244,21 +251,33 @@ namespace Juice.Notifications.Planning
         }
 
         public KeycloakIdentityDirectory(IOptions<IdentityOptions> options, TimeProvider clock, ILogger<KeycloakIdentityDirectory> logger)
-            : this(options, clock, logger, new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false })
+            : this(options, clock, logger, Handler)
         {
         }
 
         /// <summary>Over the given handler (the unit tests' fake server).</summary>
         internal KeycloakIdentityDirectory(IOptions<IdentityOptions> options, TimeProvider clock, ILogger<KeycloakIdentityDirectory> logger,
             HttpMessageHandler handler)
+            : this(options, clock, logger, _ => handler)
+        {
+        }
+
+        private KeycloakIdentityDirectory(IOptions<IdentityOptions> options, TimeProvider clock, ILogger<KeycloakIdentityDirectory> logger,
+            Func<KeycloakDirectoryOptions, HttpMessageHandler> handler)
         {
             (_options, _clock, _logger) = (options, clock, logger);
-            _http = new HttpClient(handler)
+            _http = options.Value.Directories.ToDictionary(d => d.Key, d => new HttpClient(handler(d.Value))
             {
                 Timeout = System.Threading.Timeout.InfiniteTimeSpan, // per request, from the directory's options
                 MaxResponseContentBufferSize = 16 * 1024 * 1024,
-            };
+            }, StringComparer.Ordinal);
             _tokens = options.Value.Directories.Keys.ToDictionary(k => k, _ => (new SemaphoreSlim(1, 1), new TokenHolder()), StringComparer.Ordinal);
+        }
+
+        private static SocketsHttpHandler Handler(KeycloakDirectoryOptions settings)
+        {
+            var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false };
+            return string.IsNullOrWhiteSpace(settings.CaFile) ? handler : PrivateCa.Trust(handler, settings.CaFile);
         }
 
         public bool Has(string directory) => _options.Value.Directories.ContainsKey(directory);
@@ -537,7 +556,7 @@ namespace Juice.Notifications.Planning
             timeout.CancelAfter(settings.Timeout);
             try
             {
-                return await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeout.Token);
+                return await _http[directory].SendAsync(request, HttpCompletionOption.ResponseContentRead, timeout.Token);
             }
             catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
             {
@@ -587,7 +606,10 @@ namespace Juice.Notifications.Planning
 
         public void Dispose()
         {
-            _http.Dispose();
+            foreach (var client in _http.Values)
+            {
+                client.Dispose();
+            }
             foreach (var (gate, _) in _tokens.Values)
             {
                 gate.Dispose();
