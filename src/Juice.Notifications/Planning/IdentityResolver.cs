@@ -91,9 +91,9 @@ namespace Juice.Notifications.Planning
             {
                 return "BaseUrl is an absolute http(s) URL with no query or fragment";
             }
-            if (!string.IsNullOrWhiteSpace(CaFile) && (url.Scheme != "https" || !File.Exists(CaFile)))
+            if (!string.IsNullOrWhiteSpace(CaFile) && (url.Scheme != "https" || !PrivateCa.Readable(CaFile)))
             {
-                return "CaFile is an existing PEM file, for an https BaseUrl";
+                return "CaFile is a readable PEM certificate, for an https BaseUrl";
             }
             if (string.IsNullOrWhiteSpace(Realm) || string.IsNullOrWhiteSpace(ClientId))
             {

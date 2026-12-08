@@ -55,7 +55,7 @@ docker compose --profile app stop app
 
 The container reads Keycloak's metadata and its directory from `https://keycloak:8443` (`Auth:MetadataAddress`) while tokens name
 `http://localhost:8080` as issuer, which Keycloak's `KC_HOSTNAME_BACKCHANNEL_DYNAMIC` allows. It trusts dev-infra's CA
-(`../dev-infra/secrets/tls/ca.crt`, or `KEYCLOAK_CA_FILE`) for those calls only (`Auth:CaFile`, `Identity:Directories:keycloak:CaFile`).
+(`../../../../dev-infra/secrets/tls/ca.crt`, or `KEYCLOAK_CA_FILE`) for those calls only (`Auth:CaFile`, `Identity:Directories:keycloak:CaFile`).
 
 ## Samples
 

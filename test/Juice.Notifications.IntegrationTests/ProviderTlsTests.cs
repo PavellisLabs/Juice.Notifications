@@ -92,7 +92,7 @@ namespace Juice.Notifications.IntegrationTests
 
         [Fact]
         public async Task A_certificate_is_refused_without_the_CA()
-            => Assert.Contains("IDX20803", (await Assert.ThrowsAsync<InvalidOperationException>(() => ReadSigningKeysAsync(null))).Message);
+            => Assert.Contains("AuthenticationException", (await Assert.ThrowsAsync<InvalidOperationException>(() => ReadSigningKeysAsync(null))).ToString());
 
         [Fact]
         public async Task Signing_keys_over_plain_http_are_refused()
@@ -126,6 +126,14 @@ namespace Juice.Notifications.IntegrationTests
 
         [Fact]
         public async Task The_directory_refuses_a_certificate_without_the_CA()
-            => Assert.Contains("can't be reached", (await Assert.ThrowsAsync<ResolverUnavailableException>(() => ReadUserAsync(null))).Message);
+            => Assert.Contains("AuthenticationException", (await Assert.ThrowsAsync<ResolverUnavailableException>(() => ReadUserAsync(null))).ToString());
+
+        [Fact]
+        public async Task A_CA_file_with_no_certificate_is_a_problem_at_start()
+        {
+            await File.WriteAllTextAsync(_caFile, "not a certificate", TestContext.Current.CancellationToken);
+            var directory = new KeycloakDirectoryOptions { BaseUrl = _url, Realm = "juice", ClientId = "c", ClientSecretRef = "env:X", CaFile = _caFile };
+            Assert.Contains("CaFile", directory.Problem());
+        }
     }
 }
