@@ -1,5 +1,12 @@
 # @juice-js/notifications-admin
 
+## 0.5.2
+
+The `@juice-js/layout` and `@juice-js/core` peers admit the 3.1 prereleases: `^2.5.0 || ^3.0.0-alpha.0 || ^3.1.0-alpha.0` (#93). A host
+on juice-layout 3.1.0-alpha.3 failed `npm install` with ERESOLVE: a prerelease satisfies a range only through a bound with the same
+major.minor.patch, so `^3.0.0-alpha.0` (and `>=3.0.0-alpha.0 <4.0.0-0` too) admits no `3.1.0-alpha.N`. Stable 3.x was and is
+admitted. A later minor's prereleases need their own entry. No code changes.
+
 ## 0.5.1
 
 Delivery channels, from the Pavellis Observability 2.1 UX re-audit (#88, #89, #90). No API or option changes.
