@@ -1,5 +1,12 @@
 <Project>
+  <PropertyGroup>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
   <ItemGroup>
+    <!-- CVE-2026-128145 (GHSA-jhxf-6qff-p2jg), fixed in 10.0.16: transitive pins; remove once the packages that pull them require 10.0.16. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="System.Formats.Cbor" Version="10.0.16" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <!-- The same Juice versions as Juice.Observability, the first producer (phase-1-plan I1). Ahead of it (10.12.0) at 10.13.1: the commit-failure fix and the RabbitMQ consumer fixes (docs/deferred.md #2, #17-#19, #21). -->
     <PackageVersion Include="JsonSchema.Net" Version="9.5.0" />
