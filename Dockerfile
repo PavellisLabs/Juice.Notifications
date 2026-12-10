@@ -10,7 +10,7 @@ RUN npm ci --no-audit --no-fund
 COPY console/ ./
 RUN npx ng build notifications-console --configuration production
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.402 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props nuget.config ./
 COPY src/ src/
@@ -23,7 +23,7 @@ RUN --mount=type=secret,id=gh_user,required=false --mount=type=secret,id=gh_toke
     fi && \
     dotnet publish src/Juice.Notifications.App -c Release -o /app --no-self-contained
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.9-alpine3.24
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-alpine3.24
 # icu-libs: host names in targets and the allowlist go through IDN mapping, which needs ICU.
 # krb5-libs: Npgsql probes for GSSAPI at start and logs an error without it.
 RUN apk add --no-cache icu-libs krb5-libs

@@ -1,10 +1,10 @@
 # The local stack's audit service (docker-compose.yml). Build context: deploy/local/audit.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.402 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 COPY . .
 RUN dotnet publish Juice.Notifications.LocalAudit.csproj -c Release -o /app --no-self-contained
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.9-alpine3.24
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-alpine3.24
 # krb5-libs: Npgsql probes for GSSAPI at start and logs an error without it.
 RUN apk add --no-cache icu-libs krb5-libs
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false \
