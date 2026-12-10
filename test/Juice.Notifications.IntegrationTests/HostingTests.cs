@@ -44,6 +44,10 @@ namespace Juice.Notifications.IntegrationTests
             => Register(("Auth:Authority", "http://localhost:8080/realms/juice"), ("Auth:RequireHttpsMetadata", "false"));
 
         [Fact]
+        public void An_http_issuer_is_allowed_when_the_metadata_comes_over_https()
+            => Register(("Auth:Authority", "http://localhost:8080/realms/juice"), ("Auth:MetadataAddress", "https://idp.example/metadata"));
+
+        [Fact]
         public void An_https_authority_is_allowed()
             => Register(("Auth:Authority", "https://idp.example/realms/juice"));
     }

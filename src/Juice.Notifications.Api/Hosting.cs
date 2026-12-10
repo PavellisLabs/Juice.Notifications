@@ -32,6 +32,11 @@ namespace Juice.Notifications.Api
         public string? MetadataAddress { get; set; }
 
         /// <summary>
+        /// A PEM file with the CA of the identity provider's certificate, for the metadata and signing-key requests only. Empty: the system's roots.
+        /// </summary>
+        public string? CaFile { get; set; }
+
+        /// <summary>
         /// How a producer token shows it was issued to a client acting as itself (client credentials), not to a person signing in through that
         /// client. <see cref="ProducerProofs.ClientIdClaim"/> (default): the token's <c>client_id</c> equals <c>azp</c>, and the identity
         /// provider puts <c>client_id</c> on client-credentials tokens only (Keycloak: a user-session-note mapper, deploy/local).
@@ -164,7 +169,9 @@ namespace Juice.Notifications.Api
             {
                 throw new InvalidOperationException("Auth:Authority is required: the OIDC issuer whose tokens the API accepts.");
             }
-            if (auth.RequireHttpsMetadata && !auth.Authority.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            // With a MetadataAddress nothing is read from the Authority: it only names the issuer.
+            if (auth.RequireHttpsMetadata && string.IsNullOrWhiteSpace(auth.MetadataAddress)
+                && !auth.Authority.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     $"Auth:Authority '{auth.Authority}' is not https. Use https, or set Auth:RequireHttpsMetadata to false for local development.");
@@ -176,12 +183,15 @@ namespace Juice.Notifications.Api
                 throw new InvalidOperationException(
                     $"Auth:MetadataAddress '{auth.MetadataAddress}' is not https. Use https, or set Auth:RequireHttpsMetadata to false.");
             }
+            // Read now, so a missing or empty file stops the start.
+            var backchannel = string.IsNullOrWhiteSpace(auth.CaFile) ? null : PrivateCa.Trust(new SocketsHttpHandler(), auth.CaFile);
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(options =>
                 {
                     options.Authority = auth.Authority;
                     options.Audience = auth.Audience;
                     options.RequireHttpsMetadata = auth.RequireHttpsMetadata;
+                    options.BackchannelHttpHandler = backchannel;
                     if (!string.IsNullOrWhiteSpace(auth.MetadataAddress))
                     {
                         options.MetadataAddress = auth.MetadataAddress;
