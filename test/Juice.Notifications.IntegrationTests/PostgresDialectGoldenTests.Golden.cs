@@ -31,15 +31,21 @@ WHERE i.tenant_id = @p0 AND i.archived_at IS NULL
 """, ["tenantId", "groupKey", "groupKey", "typeKey", "typeKey"]),
             ["InboxItemInsertAsync"] = new("""
 INSERT INTO notifications.inbox_items (tenant_id, id, subscriber_id, delivery_id, type_key, group_key, title, body, url, actions, actionable,
-    priority, created_at, read_at, archived_at, correlation_id)
+    priority, created_at, read_at, archived_at, correlation_id, priority_label)
 VALUES (@p0, @p1, @p2, @p3, @p4,
     notifications.inbox_group(@p5, @p6),
     @p7, @p8, @p9, @p10::jsonb, @p11, @p12, @p13, NULL, NULL,
     (SELECT r.correlation_id FROM notifications.delivery_items i
      JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
-     WHERE i.tenant_id = @p14 AND i.delivery_id = @p15 LIMIT 1))
+     WHERE i.tenant_id = @p14 AND i.delivery_id = @p15 LIMIT 1),
+    -- The sender's word for the item's priority: from a request of that priority, so it never names another.
+    (SELECT r.priority_label FROM notifications.delivery_items i
+     JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
+     WHERE i.tenant_id = @p16 AND i.delivery_id = @p17 AND r.priority = @p18
+       AND r.priority_label IS NOT NULL
+     ORDER BY r.accepted_at LIMIT 1))
 ON CONFLICT (tenant_id, delivery_id) DO NOTHING
-""", ["tenantId", "itemId", "subscriberId", "deliveryId", "type", "tenantId", "type", "title", "body", "url", "actions", "actionable", "priority", "now", "tenantId", "deliveryId"]),
+""", ["tenantId", "itemId", "subscriberId", "deliveryId", "type", "tenantId", "type", "title", "body", "url", "actions", "actionable", "priority", "now", "tenantId", "deliveryId", "tenantId", "deliveryId", "priority"]),
             ["InboxInteractionInsertAsync"] = new("""
 INSERT INTO notifications.interactions (tenant_id, id, inbox_item_id, delivery_id, correlation_id, subscriber_id, kind, action_id, at)
 VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8)

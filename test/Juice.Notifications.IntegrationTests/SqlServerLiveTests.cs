@@ -107,7 +107,8 @@ namespace Juice.Notifications.IntegrationTests
         public async Task Migrate_EmptyDatabase_HistoryInNotificationsSchema()
         {
             LocalStack.RequireSqlServer();
-            Assert.Equal(1, await ScalarAsync<int>("SELECT COUNT(*) FROM notifications.__ef_migrations_history"));
+            await using var db = _database.Context();
+            Assert.Equal(db.Database.GetMigrations().Count(), await ScalarAsync<int>("SELECT COUNT(*) FROM notifications.__ef_migrations_history"));
             Assert.Equal(0, await ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name = '__EFMigrationsHistory'"));
             Assert.Equal(1, await ScalarAsync<int>("SELECT COUNT(*) FROM sys.objects WHERE name = 'inbox_group' AND type = 'FN'"));
         }
@@ -122,7 +123,7 @@ namespace Juice.Notifications.IntegrationTests
             await using var second = other.Context();
             await Task.WhenAll(first.Database.MigrateAsync(Ct), second.Database.MigrateAsync(Ct));
             await using var check = other.Context();
-            Assert.Single(await check.Database.GetAppliedMigrationsAsync(Ct));
+            Assert.Equal(check.Database.GetMigrations(), await check.Database.GetAppliedMigrationsAsync(Ct));
         }
 
         [Fact]

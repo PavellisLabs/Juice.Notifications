@@ -100,7 +100,9 @@ namespace Juice.Notifications.IntegrationTests
                 return (int)(await command.ExecuteScalarAsync(Ct))!;
             }
             // The pipeline's tables and its own history are in its schema; the host's table and schema are as the host made them.
-            Assert.Equal(1, await Count("SELECT COUNT(*) FROM notifications.__ef_migrations_history"));
+            await using var db = _database.Context();
+            var migrations = db.Database.GetMigrations().Count();
+            Assert.Equal(migrations, await Count("SELECT COUNT(*) FROM notifications.__ef_migrations_history"));
             Assert.Equal(1, await Count("SELECT COUNT(*) FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id WHERE s.name = 'host' AND t.name = 'things'"));
             Assert.Equal(0, await Count("SELECT COUNT(*) FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id WHERE s.name = 'host' AND t.name <> 'things'"));
             Assert.Equal(0, await Count("SELECT COUNT(*) FROM sys.tables WHERE name = '__EFMigrationsHistory'"));
@@ -108,7 +110,7 @@ namespace Juice.Notifications.IntegrationTests
             await using (var again = await EmbeddedHost.StartAsync(_database.ConnectionString, runStages: false))
             {
             }
-            Assert.Equal(1, await Count("SELECT COUNT(*) FROM notifications.__ef_migrations_history"));
+            Assert.Equal(migrations, await Count("SELECT COUNT(*) FROM notifications.__ef_migrations_history"));
         }
     }
 }

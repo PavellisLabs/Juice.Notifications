@@ -63,6 +63,11 @@ namespace Juice.Notifications
         public NotificationActorSpec? Actor { get; init; }
         /// <summary><c>low</c>, <c>normal</c>, <c>high</c> or <c>critical</c>; the type's default when null.</summary>
         public string? Priority { get; init; }
+        /// <summary>
+        /// Your own word for the priority ("Warning"), shown in the inbox in its place; the colour still follows <see cref="Priority"/>. Plain
+        /// text of up to 24 characters, shown as sent (not translated); null or blank shows the priority's name.
+        /// </summary>
+        public string? PriorityLabel { get; init; }
         public IReadOnlyDictionary<string, string>? Labels { get; init; }
         public JsonElement? Data { get; init; }
         public IReadOnlyDictionary<string, string>? Links { get; init; }

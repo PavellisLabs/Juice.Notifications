@@ -231,6 +231,7 @@ requests accepted under them can still be validated, rendered and replayed (D10)
   ],
   "actor": { "kind": "system", "id": "rule-evaluator" },
   "priority": "critical",
+  "priorityLabel": "Critical",
   "labels": { "rule": "http-5xx", "service": "shop/billing", "environment": "prod", "severity": "critical" },
   "data": { "…": "validated against version 3's schema" },
   "links": { "self": "https://console…/alerts/0193f0b9-…" },
@@ -243,6 +244,8 @@ requests accepted under them can still be validated, rendered and replayed (D10)
 - `typeVersion` is optional. Without it, the latest version is used, and the request records which one (D10).
 - **Labels** are flat strings that routes, mutes, throttles, digests and conditions match on. **Data** is for templates only.
 - `{ "kind": "route" }` means "whoever the tenant's routes say".
+- `priorityLabel` is optional: the sender's own word for the priority, which the inbox shows in its place (the colour still follows `priority`).
+  Plain text, 1–24 characters after trimming, blank meaning none; it is not translated, and other channels don't use it.
 - `expiresAt`: no delivery starts after it; deliveries still due are `Expired`.
 - Responses:
   - `202 { id, status: "accepted" }`;

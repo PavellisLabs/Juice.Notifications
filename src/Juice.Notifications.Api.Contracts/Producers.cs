@@ -30,7 +30,11 @@ namespace Juice.Notifications.Api.Contracts
     public sealed record SendNotificationBody(
         string? Type, int? TypeVersion, string? IdempotencyKey, string? CorrelationKey, List<RecipientBody>? Recipients, ActorBody? Actor,
         string? Priority, Dictionary<string, string>? Labels, JsonElement? Data, Dictionary<string, string>? Links, DateTimeOffset? ExpiresAt,
-        DateTimeOffset? OccurredAt = null, bool? DryRun = null);
+        DateTimeOffset? OccurredAt = null, bool? DryRun = null)
+    {
+        /// <summary>The sender's own word for the priority, shown in the inbox in its place: plain text of up to 24 characters.</summary>
+        public string? PriorityLabel { get; init; }
+    }
 
     /// <summary>
     /// <c>202</c> for a new request; <c>200</c> with the original for a repeated idempotency key. <c>dryRun</c>: it was accepted dry (its own

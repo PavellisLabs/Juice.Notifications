@@ -18,7 +18,7 @@ namespace Juice.Notifications.EF.SqlServer.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("notifications")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1317,6 +1317,12 @@ namespace Juice.Notifications.EF.SqlServer.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasColumnName("priority");
 
+                    b.Property<string>("PriorityLabel")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasColumnName("priority_label")
+                        .UseCollation("Latin1_General_100_CS_AS_SC");
+
                     b.Property<DateTimeOffset?>("ReadAt")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("read_at");
@@ -2113,6 +2119,12 @@ namespace Juice.Notifications.EF.SqlServer.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)")
                         .HasColumnName("priority");
+
+                    b.Property<string>("PriorityLabel")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasColumnName("priority_label")
+                        .UseCollation("Latin1_General_100_CS_AS_SC");
 
                     b.Property<string>("Recipients")
                         .IsRequired()

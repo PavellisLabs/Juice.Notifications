@@ -50,12 +50,18 @@ namespace Juice.Notifications.Data.SqlServer
         public Task<int> InboxItemInsertAsync(NotificationsDbContext db, Guid tenantId, Guid itemId, Guid subscriberId, Guid deliveryId, string type, string title,
             string body, string? url, string? actions, bool actionable, string priority, DateTimeOffset now, CancellationToken ct)
             => ExecuteAsync(db, InsertUnless("inbox_items",
-                "tenant_id, id, subscriber_id, delivery_id, type_key, group_key, title, body, url, actions, actionable, priority, created_at, read_at, archived_at, correlation_id",
+                "tenant_id, id, subscriber_id, delivery_id, type_key, group_key, title, body, url, actions, actionable, priority, created_at, read_at, archived_at, correlation_id, priority_label",
                 """
                 @tenant, @item, @subscriber, @delivery, @type, notifications.inbox_group(@tenant, @type), @title, @body, @url, @actions, @actionable, @priority, @now, NULL, NULL,
                     (SELECT TOP (1) r.correlation_id FROM notifications.delivery_items i
                      JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
-                     WHERE i.tenant_id = @tenant AND i.delivery_id = @delivery)
+                     WHERE i.tenant_id = @tenant AND i.delivery_id = @delivery),
+                    -- The sender's word for the item's priority: from a request of that priority, so it never names another.
+                    (SELECT TOP (1) r.priority_label FROM notifications.delivery_items i
+                     JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
+                     WHERE i.tenant_id = @tenant AND i.delivery_id = @delivery AND r.priority = @priority
+                       AND r.priority_label IS NOT NULL
+                     ORDER BY r.accepted_at)
                 """,
                 "tenant_id = @tenant AND delivery_id = @delivery"),
                 [Id("tenant", tenantId), Id("item", itemId), Id("subscriber", subscriberId), Id("delivery", deliveryId), Text("type", type), Text("title", title),

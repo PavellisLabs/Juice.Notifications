@@ -11,7 +11,10 @@ namespace Juice.Notifications.Inbox
 
     public sealed record InboxItemView(Guid Id, string Type, string Group, string Title, string Body, string? Url, JsonElement? Actions, bool Actionable,
         NotificationPriority Priority, DateTimeOffset CreatedAt, DateTimeOffset? ReadAt, DateTimeOffset? ArchivedAt, InboxCorrelationView? Correlation = null,
-        IReadOnlyList<InboxInteractionView>? Interactions = null);
+        IReadOnlyList<InboxInteractionView>? Interactions = null)
+    {
+        public string? PriorityLabel { get; init; }
+    }
 
     /// <summary>What the person did with the item (phase-3-plan I36): <c>read</c>, <c>acknowledged</c>, or <c>action</c> with its id.</summary>
     public sealed record InboxInteractionView(string Kind, string? ActionId, DateTimeOffset At);
@@ -341,7 +344,7 @@ namespace Juice.Notifications.Inbox
         internal static InboxItemView View(InboxItem i, Correlation? c, IReadOnlyList<InboxInteractionView>? interactions = null)
             => new(i.Id, i.TypeKey, i.GroupKey, i.Title, i.Body, i.Url, i.Actions is null ? null : JsonElement.Parse(i.Actions), i.Actionable, i.Priority,
                 i.CreatedAt, i.ReadAt, i.ArchivedAt, c is null ? null : new InboxCorrelationView(c.State, c.Outcome, c.AcknowledgedBy, c.ResolvedAt),
-                interactions ?? []);
+                interactions ?? []) { PriorityLabel = i.PriorityLabel };
 
         /// <summary>The items, with their correlations, newest first.</summary>
         internal static async Task<List<InboxItemView>> ViewsAsync(NotificationsDbContext db, IQueryable<InboxItem> items, CancellationToken ct)

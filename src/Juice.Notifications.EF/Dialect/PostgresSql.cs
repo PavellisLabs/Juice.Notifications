@@ -60,13 +60,19 @@ namespace Juice.Notifications.Data.PostgreSQL
             string body, string? url, string? actions, bool actionable, string priority, DateTimeOffset now, CancellationToken ct)
             => db.Database.ExecuteSqlAsync($"""
                     INSERT INTO notifications.inbox_items (tenant_id, id, subscriber_id, delivery_id, type_key, group_key, title, body, url, actions, actionable,
-                        priority, created_at, read_at, archived_at, correlation_id)
+                        priority, created_at, read_at, archived_at, correlation_id, priority_label)
                     VALUES ({tenantId}, {itemId}, {subscriberId}, {deliveryId}, {type},
                         notifications.inbox_group({tenantId}, {type}),
                         {title}, {body}, {url}, {actions}::jsonb, {actionable}, {priority}, {now}, NULL, NULL,
                         (SELECT r.correlation_id FROM notifications.delivery_items i
                          JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
-                         WHERE i.tenant_id = {tenantId} AND i.delivery_id = {deliveryId} LIMIT 1))
+                         WHERE i.tenant_id = {tenantId} AND i.delivery_id = {deliveryId} LIMIT 1),
+                        -- The sender's word for the item's priority: from a request of that priority, so it never names another.
+                        (SELECT r.priority_label FROM notifications.delivery_items i
+                         JOIN notifications.requests r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
+                         WHERE i.tenant_id = {tenantId} AND i.delivery_id = {deliveryId} AND r.priority = {priority}
+                           AND r.priority_label IS NOT NULL
+                         ORDER BY r.accepted_at LIMIT 1))
                     ON CONFLICT (tenant_id, delivery_id) DO NOTHING
                     """, ct);
 

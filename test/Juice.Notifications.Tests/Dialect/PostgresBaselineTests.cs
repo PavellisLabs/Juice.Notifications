@@ -18,8 +18,11 @@ namespace Juice.Notifications.Tests.Dialect
     /// </summary>
     public sealed class PostgresBaselineTests
     {
-        /// <summary>The SHA-256 of <c>IMigrator.GenerateScript()</c> at release 0, without the EF version each history row records (an EF patch
-        /// release changes it, not the schema).</summary>
+        /// <summary>The last migration of release 0; later ones add to what it left.</summary>
+        private const string LastRelease0Migration = "20261128072259_AddSubscriberRoles";
+
+        /// <summary>The SHA-256 of the migration script up to <see cref="LastRelease0Migration"/>, without the EF version each history row records
+        /// (an EF patch release changes it, not the schema).</summary>
         private const string MigrationScriptHash = "CC9539D90C141B8C16A2C275820935C0E7ACE6505A691980113503B827201138";
 
         /// <summary>The SHA-256 of the sorted registrations of the default embedded host at release 0 (without <c>INotificationsSql</c>, which is new), type names without assembly versions (the same at 0.1.0 and 0.2.0).</summary>
@@ -51,7 +54,7 @@ namespace Juice.Notifications.Tests.Dialect
         public void PostgresMigrationScript_HashEqualsRelease0()
         {
             using var db = Context();
-            var script = Regex.Replace(db.GetService<IMigrator>().GenerateScript(), @"(?m)^(VALUES \('\d{14}_\w+', ')[^']+('\);)", "$1$2");
+            var script = Regex.Replace(db.GetService<IMigrator>().GenerateScript(toMigration: LastRelease0Migration), @"(?m)^(VALUES \('\d{14}_\w+', ')[^']+('\);)", "$1$2");
             Assert.True(MigrationScriptHash == Sha256(script), $"The PostgreSQL migration script changed. Its hash is {Sha256(script)}.");
         }
 
