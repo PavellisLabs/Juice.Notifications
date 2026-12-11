@@ -48,6 +48,34 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal(["/priority"], pointers);
         }
 
+        [Fact]
+        public async Task A_priority_label_is_kept_trimmed_and_refused_when_it_is_not_short_plain_text()
+        {
+            LocalStack.RequireAvailable();
+            using var client = await producer.ProducerAsync();
+            var type = await DeclareAsync(client);
+            async Task<string?> StoredAsync(string? label)
+            {
+                var response = await client.PostAsJsonAsync(SendUrl, Send(type) with { PriorityLabel = label }, Ct);
+                Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+                var accepted = await response.Content.ReadFromJsonAsync<AcceptedResponse>(Ct);
+                await using var db = producer.App.Database.Context();
+                return (await db.Requests.AsNoTracking().SingleAsync(r => r.Id == accepted!.Id, Ct)).PriorityLabel;
+            }
+            var longest = new string('w', 24);
+            Assert.Equal("Cảnh báo", await StoredAsync("  Cảnh báo \n"));
+            Assert.Equal(longest, await StoredAsync($" {longest} "));
+            Assert.Null(await StoredAsync(null));
+            Assert.Null(await StoredAsync(""));
+            Assert.Null(await StoredAsync(" \t "));
+            foreach (var refused in new[] { longest + "w", "two\nlines", "nul\0" })
+            {
+                var (status, code, pointers) = await ProblemAsync(await client.PostAsJsonAsync(SendUrl, Send(type) with { PriorityLabel = refused }, Ct));
+                Assert.Equal((HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest), (status, code));
+                Assert.Equal(["/priorityLabel"], pointers);
+            }
+        }
+
         /// <summary>
         /// When its event happened (phase 5, M45-n, the architect's decision): any time is accepted (an escalation clamps what it takes from it);
         /// absent, none is kept.

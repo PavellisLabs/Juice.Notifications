@@ -259,8 +259,8 @@ namespace Juice.Notifications.Tests.SqlServer
             using var db = new NotificationsDbContext(options.Options);
             var assembly = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsAssembly>();
             Assert.Equal("Juice.Notifications.EF.SqlServer", assembly.Assembly.GetName().Name);
-            Assert.Single(assembly.Migrations);
-            Assert.Contains("SqlServerBaseline", assembly.Migrations.Keys.Single());
+            // The baseline comes first; later migrations add to it.
+            Assert.Contains("SqlServerBaseline", assembly.Migrations.Keys.First());
             var history = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>();
             Assert.Contains("[notifications].[__ef_migrations_history]", history.GetCreateScript());
         }

@@ -477,6 +477,7 @@ namespace Juice.Notifications.Data
                 e.Property(x => x.Url).HasMaxLength(2000);
                 e.Property(x => x.Actions).HasColumnType("jsonb");
                 e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
+                e.Property(x => x.PriorityLabel).HasMaxLength(24);
                 // One item per delivery: a repeated send (a retry after the item was written) writes nothing.
                 e.HasIndex(x => new { x.TenantId, x.DeliveryId }).IsUnique().HasDatabaseName(Constraints.InboxItemDelivery);
                 // A person's open items, newest first, by group; and their unread counts.
@@ -501,6 +502,7 @@ namespace Juice.Notifications.Data
                 e.Property(x => x.SchemaHash).HasMaxLength(64);
                 e.Property(x => x.CorrelationKey).HasMaxLength(200);
                 e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
+                e.Property(x => x.PriorityLabel).HasMaxLength(24);
                 Json(e.Property(x => x.Labels));
                 Json(e.Property(x => x.Links));
                 e.Property(x => x.Data).HasColumnType("jsonb");

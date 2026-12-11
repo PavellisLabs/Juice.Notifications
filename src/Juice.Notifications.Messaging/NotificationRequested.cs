@@ -33,6 +33,9 @@ namespace Juice.Notifications.Messaging
         public RequestedActor? Actor { get; init; }
         [JsonConverter(typeof(StrictStringConverter))]
         public string? Priority { get; init; }
+        /// <summary>Your own word for the priority, shown in the inbox in its place: plain text of up to 24 characters.</summary>
+        [JsonConverter(typeof(StrictStringConverter))]
+        public string? PriorityLabel { get; init; }
         [JsonProperty(ItemConverterType = typeof(StrictStringConverter))]
         public Dictionary<string, string>? Labels { get; init; }
 

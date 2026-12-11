@@ -192,6 +192,8 @@ namespace Juice.Notifications.Data
         /// <summary>The correlation the key names, for the request's application (phase-3-plan I32).</summary>
         public Guid? CorrelationId { get; init; }
         public NotificationPriority Priority { get; init; }
+        /// <summary>The sender's own word for the priority, shown in its place; null when it gave none.</summary>
+        public string? PriorityLabel { get; init; }
         public Dictionary<string, string> Labels { get; init; } = [];
         /// <summary>The request's data, as JSON. Paths the type redacts are masked after rendering.</summary>
         public required string Data { get; set; }
@@ -480,6 +482,8 @@ namespace Juice.Notifications.Data
         /// <summary>The type declares actions (§7.3): the "actionable and open" filter.</summary>
         public bool Actionable { get; init; }
         public NotificationPriority Priority { get; init; }
+        /// <summary>The sender's own word for the priority (the request's); null when it gave none.</summary>
+        public string? PriorityLabel { get; init; }
         public DateTimeOffset CreatedAt { get; init; }
         public DateTimeOffset? ReadAt { get; set; }
         public DateTimeOffset? ArchivedAt { get; set; }

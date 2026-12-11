@@ -59,12 +59,12 @@ namespace Juice.Notifications.IntegrationTests
             return key;
         }
 
-        private async Task SendAsync(string type, string crew, string host = "db-1")
+        private async Task SendAsync(string type, string crew, string host = "db-1", string? priorityLabel = null)
         {
             using var producer = people.App.Client(await LocalStack.ProducerTokenAsync());
             await OkAsync<AcceptedResponse>(producer.PostAsJsonAsync($"{Tenant}/notifications", new SendNotificationBody(type, null, Guid.NewGuid().ToString("N"),
                 null, [new RecipientBody("group", Id: crew, Resolver: "crews")], null, null, null, Json($$"""{ "host": "{{host}}" }"""),
-                new() { ["self"] = $"https://app.example.com/disks/{host}" }, null), Ct));
+                new() { ["self"] = $"https://app.example.com/disks/{host}" }, null) { PriorityLabel = priorityLabel }, Ct));
         }
 
         /// <summary>The person's open items of a type, once <paramref name="count"/> are there.</summary>
@@ -80,6 +80,20 @@ namespace Juice.Notifications.IntegrationTests
                 await Task.Delay(100, Ct);
             }
             throw new TimeoutException($"{count} items of {type} didn't arrive.");
+        }
+
+        [Fact]
+        public async Task An_item_carries_the_senders_priority_label_and_none_when_none_was_sent()
+        {
+            LocalStack.RequireAvailable();
+            var (me, ann) = await PersonAsync("ann");
+            using var _ = me;
+            var type = await TypeAsync();
+            await SendAsync(type, Crew(ann), "db-1", "Warning");
+            await SendAsync(type, Crew(ann), "db-2");
+            var items = await ItemsAsync(me, type, 2);
+            Assert.Equal("Warning", items.Single(i => i.Title == "Disk db-1").PriorityLabel);
+            Assert.Null(items.Single(i => i.Title == "Disk db-2").PriorityLabel);
         }
 
         /// <summary>
