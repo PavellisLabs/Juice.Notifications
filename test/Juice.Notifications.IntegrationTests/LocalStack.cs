@@ -156,6 +156,11 @@ namespace Juice.Notifications.IntegrationTests
             {
                 if (IsSqlServer)
                 {
+                    // The run asked for SQL Server by name: a missing password is a setup error, not a stack that's down, so fail instead of skipping everything.
+                    if (Environment.GetEnvironmentVariable("SQLSERVER_SA_PASSWORD") is not { Length: > 0 } && !Env.Value.ContainsKey("SQLSERVER_SA_PASSWORD"))
+                    {
+                        throw new InvalidOperationException(ProviderVariable + "=SqlServer, but SQLSERVER_SA_PASSWORD is in neither the environment nor deploy/local/.env: run deploy/local/scripts/init.sh, which adds it.");
+                    }
                     using var sql = new SqlConnection(ServerConnectionString("master"));
                     sql.Open();
                     return true;
