@@ -174,8 +174,8 @@ export interface TenantTypeDetail {
   /** The group the type declares; `group` is where its items go here (`groupChosen` when the tenant chose it). */
   displayGroup: string; group: string; groupChosen: boolean;
   priority: Priority; mandatory: boolean; externalRecipients: boolean; correlation: string; schema: unknown;
-  /** False: people get the type on their other channels but no inbox item. */
-  inbox: boolean;
+  /** False: people get the type on their other channels but no inbox item. An API before 0.5.0 leaves it out: the inbox. */
+  inbox?: boolean;
   /** The service's own type: its templates stay as they are. */
   serviceType: boolean;
   versions: { key: string; version: number; name: string; schemaHash: string; createdAt: string }[];

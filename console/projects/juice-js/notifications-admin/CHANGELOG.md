@@ -5,7 +5,10 @@
 The `@juice-js/layout` and `@juice-js/core` peers admit the 3.1 prereleases: `^2.5.0 || ^3.0.0-alpha.0 || ^3.1.0-alpha.0` (#93). A host
 on juice-layout 3.1.0-alpha.3 failed `npm install` with ERESOLVE: a prerelease satisfies a range only through a bound with the same
 major.minor.patch, so `^3.0.0-alpha.0` (and `>=3.0.0-alpha.0 <4.0.0-0` too) admits no `3.1.0-alpha.N`. Stable 3.x was and is
-admitted. A later minor's prereleases need their own entry. No code changes.
+admitted. A later minor's prereleases need their own entry.
+
+**Inbox** on a type's page (#105): "yes", or "no: email, chat and other channels only" for a type declared with `inbox: false`
+(Juice.Notifications 0.5.0). An API before 0.5.0 doesn't send the field, and the page shows "yes", as that API delivers it.
 
 ## 0.5.1
 
