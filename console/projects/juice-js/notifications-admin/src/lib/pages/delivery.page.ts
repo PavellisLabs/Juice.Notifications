@@ -1,8 +1,10 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
+import { AccessService, hasPage } from '../core/access.service';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { Badge, DisabledInteractive, LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, problemText, words } from '../shared/ui';
@@ -45,7 +47,7 @@ import { tenantRights } from '../shared/rights';
           <tr><th>Type</th><td>{{ d.delivery.type ?? '—' }}</td></tr>
           <tr><th>Channel</th><td>{{ d.delivery.integration }} <span class="na-muted">({{ d.delivery.channel }})</span>@if (d.delivery.failovers) { <span class="na-muted"> (after {{ d.delivery.failovers }} failover{{ d.delivery.failovers > 1 ? 's' : '' }})</span> }</td></tr>
           <tr><th>Destination</th><td data-testid="delivery-destination">@if (destination(); as to) {
-            @if (to.subscriber) { Subscriber <a [routerLink]="['subscribers', to.subscriber] | naTenant: tenantId()">{{ subscriber.value()?.name || to.subscriber }}</a>'s inbox }
+            @if (to.subscriber) { Subscriber @if (hasSubscribers()) { <a [routerLink]="['subscribers', to.subscriber] | naTenant: tenantId()">{{ subscriber.value()?.name || to.subscriber }}</a> } @else {<span>{{ to.subscriber }}</span>}'s inbox }
             @else { {{ to.text }} } }</td></tr>
           <tr><th>Template</th><td>version {{ d.templateVersion }}, {{ d.locale }}</td></tr>
           <tr><th>Created</th><td>{{ d.delivery.createdAt | date: 'MMM d, y, HH:mm:ss' }}</td></tr>
@@ -110,9 +112,12 @@ export class DeliveryPage {
     if (s['contactPoint']) return { text: `Contact point ${s['masked'] ?? s['contactPoint']}` };
     return { text: raw };
   });
-  // The inbox's subscriber, for its name (a failed read leaves the id).
+  // The inbox's subscriber, for its name (a failed read leaves the id). Only where the deployment has the Subscribers page: an embedded
+  // host has no such page or route, so the id stays as text.
+  private readonly access = toSignal(inject(AccessService).load());
+  protected readonly hasSubscribers = computed(() => { const a = this.access(); return !!a && hasPage(a, 'subscribers'); });
   protected readonly subscriber = apiResource({
-    params: () => { const id = this.destination()?.subscriber; return id ? { tenantId: this.tenantId(), id } : undefined; },
+    params: () => { const id = this.destination()?.subscriber; return id && this.hasSubscribers() ? { tenantId: this.tenantId(), id } : undefined; },
     stream: ({ params }) => this.api.subscriber(params.tenantId, params.id) });
   protected readonly retrying = signal(false);
   protected readonly retried = signal<{ status: string; replays: number } | null>(null);

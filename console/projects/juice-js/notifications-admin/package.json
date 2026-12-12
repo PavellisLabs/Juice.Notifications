@@ -1,6 +1,6 @@
 {
   "name": "@juice-js/notifications-admin",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "The Notifications Console pages (deliveries, notifications, integrations, routes, templates, people, settings) for an Angular app on juice-layout",
   "author": "Pavellis Labs <dev@pavellis.com>",
   "license": "MIT",

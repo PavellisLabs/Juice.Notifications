@@ -1,5 +1,11 @@
 # @juice-js/notifications-admin
 
+## 0.5.3
+
+**A delivery to an inbox, in an embedded host** (Pavellis Observability). The delivery page read the inbox's subscriber, for its name, and linked
+to its page, but an embedded host has no Subscribers page: the read was a 404 on every inbox delivery, and the link led nowhere. The page now
+reads and links the subscriber only where the deployment has the Subscribers page, and shows the id as text otherwise.
+
 ## 0.5.2
 
 The `@juice-js/layout` and `@juice-js/core` peers admit the 3.1 prereleases: `^2.5.0 || ^3.0.0-alpha.0 || ^3.1.0-alpha.0` (#93). A host

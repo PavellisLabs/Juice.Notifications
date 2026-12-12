@@ -133,4 +133,17 @@ describe('notifications-admin 0.5.1 (#88, #89, #90)', () => {
     expect(to.textContent!.replace(/\s+/g, ' ').trim()).toBe("Subscriber Erin's inbox");
     expect(to.querySelector('a')!.getAttribute('href')).toContain('subscribers/s1');
   });
+
+  // An embedded host has no Subscribers page, so no route to read or link (0.5.3).
+  it('Delivery_ToASubscribersInbox_Embedded_IdAsTextAndNoRead', async () => {
+    const detail = { delivery: { id: 'd1', requestId: null, type: null, channel: 'inbox', integration: 'inbox', destinationKey: 'k', status: 'delivered',
+      attempts: 1, failovers: 0, createdAt: now, completedAt: now }, destinationSnapshot: '{"subscriber":"s1"}', templateVersion: 1, locale: 'en',
+      rendererVersion: '1', providerMessageId: null, items: [], attempts: [] };
+    const subscriber = vi.fn(() => of({ id: 's1', name: 'Erin' }));
+    const f = await render(DeliveryPage, { delivery: () => of(detail), subscriber }, { id: 'd1' }, undefined, true);
+    const to = byId(f, 'delivery-destination');
+    expect(to.textContent!.replace(/\s+/g, ' ').trim()).toBe("Subscriber s1's inbox");
+    expect(to.querySelector('a')).toBeNull();
+    expect(subscriber).not.toHaveBeenCalled();
+  });
 });
