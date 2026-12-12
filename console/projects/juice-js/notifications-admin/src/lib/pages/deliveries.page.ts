@@ -26,7 +26,9 @@ import { tenantRights } from '../shared/rights';
   template: `
     <jc-page-header title="Deliveries">
       <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
-    <form class="na-filters" (ngSubmit)="apply()" data-testid="delivery-filters">
+    <button mat-stroked-button type="button" class="na-filters-toggle" (click)="filtersOpen.set(!filtersOpen())" [attr.aria-expanded]="filtersOpen()"
+      aria-controls="delivery-filters" data-testid="filters-toggle">Filters{{ active() ? ' (' + active() + ')' : '' }}</button>
+    <form id="delivery-filters" class="na-filters na-foldable" [class.na-open]="filtersOpen()" (ngSubmit)="apply()" data-testid="delivery-filters">
       <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Status</mat-label>
         <mat-select name="status" [(ngModel)]="draft.status" data-testid="filter-status">
           <mat-option value="">Any</mat-option>
@@ -78,7 +80,7 @@ import { tenantRights } from '../shared/rights';
       <tbody>
         @for (d of list.items(); track d.id) {
           <tr data-testid="delivery-row" [attr.data-id]="d.id">
-            <td><a class="na-mono" [routerLink]="['deliveries', d.id] | naTenant: tenantId()">{{ d.id.slice(0, 8) }}…</a></td>
+            <td class="na-nowrap"><a class="na-mono" [routerLink]="['deliveries', d.id] | naTenant: tenantId()">{{ d.id.slice(0, 8) }}…</a></td>
             <td><na-badge [state]="d.status" />@if (d.failureCategory) { <div class="na-muted na-small">{{ label(d.failureCategory) }}</div> }</td>
             <td class="na-nowrap">{{ d.integration }}<div class="na-muted na-small">{{ d.channel }}</div></td>
             <td>{{ d.type ?? '—' }}</td>
@@ -112,6 +114,10 @@ export class DeliveriesPage {
   protected readonly statuses = DELIVERY_STATUSES;
   protected readonly label = words;
   protected draft = { status: '', channel: '', integration: '', type: '', request: '', from: '', to: '' };
+  /** On a narrow screen the filters fold behind a toggle that counts the ones in force, so the list starts on the first screen. */
+  protected readonly filtersOpen = signal(false);
+  protected readonly active = computed(() => [this.status(), this.channel(), this.integration(), this.type(), this.request(), this.from(), this.to()]
+    .filter(Boolean).length);
 
   private readonly filter = computed<DeliveryFilter>(() => ({ status: this.status(), channel: this.channel(), integration: this.integration(),
     type: this.type(), request: this.request(), from: this.from(), to: this.to() }));

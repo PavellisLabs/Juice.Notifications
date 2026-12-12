@@ -1,5 +1,14 @@
 # @juice-js/notifications-admin
 
+## 0.5.4
+
+From the Pavellis Observability 2.2 UX pass. No API or option changes.
+
+- **Templates in a monospace font.** A type's template editor and its preview data are edited in JetBrains Mono (Consolas, monospace), as
+  `.na-code` always meant: Material's `font: inherit` on its inputs won before.
+- **Deliveries on a narrow screen** (600 px and under): the seven filters fold behind a **Filters** button that says how many are in force
+  ("Filters (2)"), so the list starts on the first screen. Wider, the form shows as before. A delivery's short id stays on one line.
+
 ## 0.5.3
 
 **A delivery to an inbox, in an embedded host** (Pavellis Observability). The delivery page read the inbox's subscriber, for its name, and linked

@@ -47,6 +47,13 @@
   .na-small { font-size: 12px; }
   .na-mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; word-break: break-all; }
   .na-nowrap { white-space: nowrap; }
+  .na-nowrap .na-mono { word-break: normal; }
+  // A filter form that folds behind its toggle on a narrow screen (the deliveries list); wider, the toggle is hidden and the form always shown.
+  .na-filters-toggle.na-filters-toggle { display: none; }
+  @media (max-width: 600px) {
+    .na-filters-toggle.na-filters-toggle { display: inline-flex; margin-bottom: 8px; }
+    .na-foldable:not(.na-open) { display: none; }
+  }
   .na-error { color: var(--na-bad); }
   .na-warn-text { color: var(--na-warn); }
   .na-spacer { flex: 1; }
@@ -85,7 +92,8 @@
   mat-form-field.mat-mdc-form-field { max-width: 100%;
     .mat-mdc-form-field-error-wrapper, .mat-mdc-form-field-subscript-wrapper { overflow-wrap: anywhere; }
     .mat-mdc-form-field-error { font-size: 12px; } }
-  .na-code { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
+  // Above Material's `font: inherit` on its inputs (.mat-mdc-form-field-input-control twice), so a template is edited in a monospace font.
+  .na-code, .mat-mdc-form-field-input-control.mat-mdc-form-field-input-control.na-code { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
   .na-pre { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; margin: 0;
     max-height: 480px; overflow: auto; }
   .na-preview-part { margin-bottom: 12px; }
