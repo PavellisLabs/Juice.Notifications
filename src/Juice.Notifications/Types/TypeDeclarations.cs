@@ -14,7 +14,14 @@ namespace Juice.Notifications.Types
     /// </summary>
     public sealed record TypeDeclaration(
         string? Key, string? Name, string? Category, string? DisplayGroup, string? Priority, bool? Mandatory, bool? ExternalRecipients,
-        JsonElement? Schema, string? Correlation, IReadOnlyList<string>? Redact, JsonElement? Workflow, JsonElement? Templates, JsonElement? Actions = null);
+        JsonElement? Schema, string? Correlation, IReadOnlyList<string>? Redact, JsonElement? Workflow, JsonElement? Templates, JsonElement? Actions = null)
+    {
+        /// <summary>
+        /// False: people get this type on their other channels (email, chat, webhooks…) but no inbox item, as for a follow-up whose outcome the
+        /// first item already shows. Null is true. A mandatory type may set it: it still goes past opt-outs and quiet hours, without an inbox item.
+        /// </summary>
+        public bool? Inbox { get; init; }
+    }
 
     /// <summary>Declares a version of a type for <paramref name="ApplicationKey"/>: the same declaration as the latest returns it; anything else adds one.</summary>
     public sealed record DeclareType(Guid ApplicationId, string ApplicationKey, TypeDeclaration Declaration) : MessageBase, IRequest<Outcome<TypeVersionView>>;
@@ -36,7 +43,10 @@ namespace Juice.Notifications.Types
     public sealed record TypeVersionDetail(
         string Key, int Version, string Name, string Category, string DisplayGroup, NotificationPriority Priority, bool Mandatory, bool ExternalRecipients,
         string Correlation, IReadOnlyList<string> Redact, JsonElement Schema, JsonElement Workflow,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Templates, string SchemaHash, DateTimeOffset CreatedAt, JsonElement? Actions = null);
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Templates, string SchemaHash, DateTimeOffset CreatedAt, JsonElement? Actions = null)
+    {
+        public bool Inbox { get; init; } = true;
+    }
 
     /// <summary>A declaration that passed the rules, with every default filled in.</summary>
     internal sealed record CheckedType(
@@ -46,6 +56,8 @@ namespace Juice.Notifications.Types
     {
         /// <summary>Where each (channel, stored locale) template was in the declaration, as sent: the pointer for errors found later.</summary>
         public IReadOnlyDictionary<(string Channel, string Locale), string> Pointers { get; init; } = new Dictionary<(string, string), string>();
+
+        public bool Inbox { get; init; } = true;
 
         /// <summary>A stored type version as a checked declaration, to hash it as declarations are hashed today.</summary>
         public static CheckedType From(NotificationType type, IEnumerable<Template> templates)
@@ -57,7 +69,7 @@ namespace Juice.Notifications.Types
                 templates.GroupBy(t => t.Channel).ToDictionary(g => g.Key,
                     g => (IReadOnlyDictionary<string, string>)g.GroupBy(t => t.Locale).Select(l => l.MaxBy(t => t.Version)!)
                         .ToDictionary(t => t.Locale, t => t.Engine == TemplateEngines.Passthrough ? TemplateEngines.Passthrough : t.Body)),
-                type.Actions);
+                type.Actions) { Inbox = type.Inbox };
         }
 
         /// <summary>The whole declaration, canonical: equal declarations, however written, hash alike.</summary>
@@ -84,6 +96,11 @@ namespace Juice.Notifications.Types
             {
                 // Only when declared, so a declaration from before actions existed hashes as it did.
                 node["actions"] = JsonNode.Parse(Actions);
+            }
+            if (!Inbox)
+            {
+                // Only when off, so every declaration from before it existed hashes as it did.
+                node["inbox"] = false;
             }
             return CanonicalJson.Hash(JsonSerializer.SerializeToElement(node));
         }
@@ -197,7 +214,7 @@ namespace Juice.Notifications.Types
                 return (null, errors);
             }
             return (new CheckedType(d.Key!, name!, d.Category!, displayGroup, priority, d.Mandatory ?? false, d.ExternalRecipients ?? false, correlation,
-                [.. redact], d.Schema!.Value, workflowJson, templates, actions) { Pointers = pointers }, []);
+                [.. redact], d.Schema!.Value, workflowJson, templates, actions) { Pointers = pointers, Inbox = d.Inbox ?? true }, []);
         }
 
         public const int MaxActions = 5;
@@ -404,7 +421,7 @@ namespace Juice.Notifications.Types
             var created = new NotificationType
             {
                 ApplicationId = request.ApplicationId, Key = type.Key, Version = (latest?.Version ?? 0) + 1, Name = type.Name, Category = type.Category,
-                DisplayGroup = type.DisplayGroup, Priority = type.Priority, Mandatory = type.Mandatory, ExternalRecipients = type.ExternalRecipients,
+                DisplayGroup = type.DisplayGroup, Priority = type.Priority, Mandatory = type.Mandatory, ExternalRecipients = type.ExternalRecipients, Inbox = type.Inbox,
                 Correlation = type.Correlation, Schema = CanonicalJson.Write(type.Schema), SchemaHash = CanonicalJson.Hash(type.Schema),
                 Workflow = type.Workflow, Redact = [.. type.Redact], Actions = type.Actions, DeclarationHash = hash, CreatedAt = now,
             };
@@ -457,7 +474,7 @@ namespace Juice.Notifications.Types
                 type.ExternalRecipients, type.Correlation, type.Redact, schema.RootElement.Clone(), workflow.RootElement.Clone(),
                 templates.GroupBy(t => t.Channel).ToDictionary(g => g.Key,
                     g => (IReadOnlyDictionary<string, string>)g.ToDictionary(t => t.Locale, t => t.Engine == TemplateEngines.Passthrough ? TemplateEngines.Passthrough : t.Body)),
-                type.SchemaHash, type.CreatedAt, type.Actions is null ? null : JsonElement.Parse(type.Actions));
+                type.SchemaHash, type.CreatedAt, type.Actions is null ? null : JsonElement.Parse(type.Actions)) { Inbox = type.Inbox };
         }
     }
 }

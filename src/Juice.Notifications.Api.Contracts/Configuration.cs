@@ -107,7 +107,10 @@ namespace Juice.Notifications.Api.Contracts
     public sealed record TenantTypeDetailResponse(
         string Key, string Application, int Version, string Name, string Category, string DisplayGroup, string Group, bool GroupChosen,
         NotificationPriority Priority, bool Mandatory, bool ExternalRecipients, string Correlation, JsonElement Schema, bool ServiceType,
-        IReadOnlyList<TypeVersionResponse> Versions, IReadOnlyList<TenantTypeChannelDetailResponse> Channels);
+        IReadOnlyList<TypeVersionResponse> Versions, IReadOnlyList<TenantTypeChannelDetailResponse> Channels)
+    {
+        public bool Inbox { get; init; } = true;
+    }
 
     public sealed record TenantTypeChannelDetailResponse(string Channel, bool Declared, bool Overridden, IReadOnlyList<TenantTypeLocaleResponse> Locales);
 

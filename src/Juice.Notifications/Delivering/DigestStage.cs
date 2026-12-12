@@ -146,6 +146,7 @@ namespace Juice.Notifications.Delivering
             // A route's members of one type reach the same targets: looked up once per route and type, not once per member (a storm digest can
             // carry a thousand of them).
             var byRoute = new Dictionary<(Guid Route, Guid Type), List<DeliveryPlannerStage.Destination>>();
+            var notForThem = new List<NotificationRecipient>();
             foreach (var member in members.Where(m => m.Outcome == RecipientOutcome.Planned))
             {
                 var type = types[requests[member.NotificationId].TypeId];
@@ -160,6 +161,12 @@ namespace Juice.Notifications.Delivering
                 else
                 {
                     destinations = await planner.DestinationsAsync(db, member, type, ct);
+                }
+                if (DeliveryPlannerStage.NotForThem(type, member, destinations))
+                {
+                    db.Recipients.Remove(member);
+                    notForThem.Add(member);
+                    continue;
                 }
                 DateTimeOffset? until = null;
                 if (member.Kind == RecipientKind.Subscriber && member.SubscriberId is { } person)
@@ -180,6 +187,8 @@ namespace Juice.Notifications.Delivering
                     reach.Add((member, destination, destination.Channel == Channels.Inbox ? null : until));
                 }
             }
+            // Removed: not members, so not counted.
+            members.RemoveAll(notForThem.Contains);
             var memberIds = members.Select(m => m.Id).ToList();
             var existing = (await db.DeliveryItems.AsNoTracking().Where(i => i.TenantId == row.TenantId && memberIds.Contains(i.RecipientId))
                 .Select(i => new { i.RecipientId, i.DestinationKey, i.Channel }).ToListAsync(ct)).Select(i => (i.RecipientId, i.DestinationKey, i.Channel)).ToHashSet();

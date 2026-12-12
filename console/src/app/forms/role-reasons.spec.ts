@@ -32,7 +32,7 @@ const pages: [string, Type<unknown>, Record<string, unknown>, Record<string, unk
   ['mutes', MutesPage, { mutes: () => of([{ id: 'm1', match: {}, startsAt: NOW, endsAt: null, reason: null, createdBy: null, createdAt: NOW,
     cancelledAt: null, appliesToMandatory: false }]) }, {}, ['mute-new', 'mute-cancel']],
   ['template', TypePage, { type: () => of({ key: 'order.paid', application: 'shop', version: 1, name: 'Paid', category: 'c', displayGroup: 'g', group: 'g',
-    groupChosen: false, priority: 'normal', mandatory: false, externalRecipients: false, correlation: '', schema: {}, serviceType: false, versions: [],
+    groupChosen: false, priority: 'normal', mandatory: false, externalRecipients: false, inbox: true, correlation: '', schema: {}, serviceType: false, versions: [],
     channels: [{ channel: 'email', declared: true, overridden: true, locales: [{ locale: 'en', declared: true, overridden: true }] }] }),
   template: () => of(tpl), preview: () => of({ channel: 'email', content: null, error: null, data: null }) }, { key: 'order.paid' },
     ['template-save', 'template-revert', 'template-remove']],

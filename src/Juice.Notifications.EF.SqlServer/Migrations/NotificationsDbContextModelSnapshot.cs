@@ -2247,6 +2247,10 @@ namespace Juice.Notifications.EF.SqlServer.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("external_recipients");
 
+                    b.Property<bool>("Inbox")
+                        .HasColumnType("bit")
+                        .HasColumnName("inbox");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasMaxLength(200)

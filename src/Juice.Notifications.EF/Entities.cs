@@ -65,6 +65,8 @@ namespace Juice.Notifications.Data
         public NotificationPriority Priority { get; init; }
         public bool Mandatory { get; init; }
         public bool ExternalRecipients { get; init; }
+        /// <summary>False: people get the type on their other channels but no inbox item.</summary>
+        public bool Inbox { get; init; } = true;
         /// <summary>Whether requests carry a correlation key: <c>none</c>, <c>optional</c> or <c>required</c> (design §5.1). Stored in phase 1, acted on in phase 3.</summary>
         public string Correlation { get; init; } = CorrelationRules.Optional;
         /// <summary>The data schema, JSON Schema 2020-12.</summary>

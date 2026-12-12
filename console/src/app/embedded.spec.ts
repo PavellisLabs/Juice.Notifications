@@ -276,7 +276,7 @@ describe('embedded: every page shows no tenant', () => {
     settings: () => of({ stormThreshold: null, defaultStormThreshold: 60, requestRetentionDays: null, defaultRequestRetentionDays: 30,
       contentRetentionDays: null, defaultContentRetentionDays: 7, updatedAt: null }),
     type: () => of({ key: 'a.b', application: 'app', version: 1, name: 'AB', category: 'c', displayGroup: 'g', group: 'g', groupChosen: true, priority: 'normal',
-      mandatory: false, externalRecipients: false, correlation: '', schema: {}, serviceType: false, versions: [],
+      mandatory: false, externalRecipients: false, inbox: true, correlation: '', schema: {}, serviceType: false, versions: [],
       channels: [{ channel: 'email', declared: true, overridden: true, locales: [{ locale: 'en', declared: true, overridden: true }] }] }),
     template: () => of({ type: 'a.b', typeVersion: 1, channel: 'email', locale: 'en', application: 'x', tenant: 'y', tenantVersion: 2, updatedAt: at }),
   };

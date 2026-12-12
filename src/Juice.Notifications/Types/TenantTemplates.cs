@@ -36,7 +36,10 @@ namespace Juice.Notifications.Types
     public sealed record TenantTypeDetail(
         string Key, string Application, int Version, string Name, string Category, string DisplayGroup, string Group, bool GroupChosen,
         NotificationPriority Priority, bool Mandatory, bool ExternalRecipients, string Correlation, JsonElement Schema, bool ServiceType,
-        IReadOnlyList<TypeVersionView> Versions, IReadOnlyList<TenantTypeChannelDetail> Channels);
+        IReadOnlyList<TypeVersionView> Versions, IReadOnlyList<TenantTypeChannelDetail> Channels)
+    {
+        public bool Inbox { get; init; } = true;
+    }
 
     public sealed record PutTenantTemplate(Guid NotificationTenantId, string TypeKey, string Channel, string? Locale, string? Body)
         : MessageBase, Configuration.ITenantCommand, IRequest<Outcome<TenantTemplateView>>;
@@ -198,7 +201,7 @@ namespace Juice.Notifications.Types
             var channelDetails = ChannelsOf(await TemplatesOfAsync(tenantId, [type.Id], ct), type.Id);
             return Outcome<TenantTypeDetail>.Ok(new TenantTypeDetail(type.Key, found.Application, type.Version, type.Name, type.Category, type.DisplayGroup,
                 place.Group, place.Chosen, type.Priority, type.Mandatory, type.ExternalRecipients, type.Correlation,
-                JsonElement.Parse(type.Schema), People.ServiceTypes.IsServiceType(type.Key), versions, channelDetails));
+                JsonElement.Parse(type.Schema), People.ServiceTypes.IsServiceType(type.Key), versions, channelDetails) { Inbox = type.Inbox });
         }
 
         public async Task<Outcome<TenantTemplateView>> GetAsync(Guid tenantId, string typeKey, string channel, string? locale, CancellationToken ct)
