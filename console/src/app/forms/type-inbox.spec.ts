@@ -18,3 +18,12 @@ describe('a type page Inbox row (#105)', () => {
   // An API before 0.5.0 leaves the field out, and delivers to the inbox.
   it('InboxAbsent_Yes', async () => expect(await inboxRow()).toBe('yes'));
 });
+
+describe('a type page Schema block (0.6.1)', () => {
+  // A long schema scrolls inside its box: the box takes the keyboard focus and is a named region, as the scrolling tables are (axe scrollable-region-focusable).
+  it('Schema_IsAFocusableNamedRegion', async () => {
+    const f = await render(TypePage, { type: () => of(type()) }, { key: 'order.paid' });
+    const pre = root(f).querySelector('[data-testid="type-schema"]')!;
+    expect([pre.getAttribute('tabindex'), pre.getAttribute('role'), pre.getAttribute('aria-label')]).toEqual(['0', 'region', 'Schema']);
+  });
+});

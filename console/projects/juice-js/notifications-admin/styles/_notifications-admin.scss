@@ -53,6 +53,8 @@
   juice-field { max-width: 100%; }
   juice-field-error { overflow-wrap: anywhere; }
   .na-code, [juiceInput].na-code { font-family: var(--juice-font-mono); font-size: 13px; }
+  // Code in a page's hints and notes (a template's {{ data.field }}) in the editor's face.
+  :is(.na-tenant-page, .na-page) code { font-family: var(--juice-font-mono); }
   .na-pre { font-family: var(--juice-font-mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; margin: 0;
     max-height: 480px; overflow: auto; }
   .na-preview-part { margin-bottom: 12px; }
@@ -93,8 +95,8 @@
   // It is positioned so that it contains what is absolutely positioned inside it (a header's .jc-sr-only label): without it, the 1px label
   // at a wide table's right edge escapes the scroll box and makes the page scroll sideways.
   // It takes the keyboard focus (a scroll box that scrolls must), so it shows where it is.
-  .na-table-scroll { position: relative; max-width: 100%; overflow-x: auto;
-    &:focus-visible { outline: 2px solid var(--na-accent); outline-offset: -2px; } }
+  .na-table-scroll { position: relative; max-width: 100%; overflow-x: auto; }
+  [naTableScroll]:focus-visible { outline: 2px solid var(--na-accent); outline-offset: -2px; }
   .na-kv { border-collapse: collapse; font-size: var(--na-font-size);
     th { text-align: left; font-weight: 500; color: var(--na-muted); padding: 3px 16px 3px 0; vertical-align: top; white-space: nowrap; }
     td { padding: 3px 0; } }

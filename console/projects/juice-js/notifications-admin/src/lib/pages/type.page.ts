@@ -174,7 +174,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
         </section>
         <section class="na-card">
           <h2>Data schema</h2>
-          <pre class="na-pre" data-testid="type-schema">{{ t.schema | json }}</pre>
+          <pre class="na-pre" naTableScroll="Schema" data-testid="type-schema">{{ t.schema | json }}</pre>
         </section>
       </div>
     }`,
