@@ -1,10 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
@@ -13,6 +9,7 @@ import { LOCAL_SOURCE, personName } from '../shared/people';
 import { cursorList } from '../shared/resource';
 import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** Subscribers per page; a full page may have more after it. */
 const PAGE = 50;
@@ -26,53 +23,52 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
-    NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, LoadError, TenantLinkPipe, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Subscribers">
-      @if (!adding()) { <button mat-flat-button type="button" (click)="startAdding()" data-testid="local-user-new">New local user</button> }
-      <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      @if (!adding()) { <button juiceButton variant="primary" type="button" (click)="startAdding()" data-testid="local-user-new">New local user</button> }
+      <button juiceButton type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
     @if (adding()) {
       <form class="na-form na-card" (ngSubmit)="add()" data-testid="local-user-form">
         <h2>New local user</h2>
         <p class="na-hint">Someone the tenant keeps itself (no identity directory): requests name them as <code>{{ example }}</code> through a
           <code>local</code> resolver.</p>
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Id</mat-label>
-            <input matInput name="id" [(ngModel)]="draft.id" required spellcheck="false" data-testid="local-user-id" [naError]="errors" naPointer="/id">
-            @for (e of errors.of('/id'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Name</mat-label>
-            <input matInput name="name" [(ngModel)]="draft.name" data-testid="local-user-name" [naError]="errors" naPointer="/name">
-            @for (e of errors.of('/name'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Locale</mat-label>
-            <input matInput name="locale" [(ngModel)]="draft.locale" placeholder="en" data-testid="local-user-locale" [naError]="errors" naPointer="/locale">
-            @for (e of errors.of('/locale'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Time zone</mat-label>
-            <input matInput name="timeZone" [(ngModel)]="draft.timeZone" placeholder="Asia/Ho_Chi_Minh" data-testid="local-user-time-zone"
+          <juice-field class="na-field-md" label="Id">
+            <input juiceInput name="id" [(ngModel)]="draft.id" required spellcheck="false" data-testid="local-user-id" [naError]="errors" naPointer="/id">
+            @for (e of errors.of('/id'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Name">
+            <input juiceInput name="name" [(ngModel)]="draft.name" data-testid="local-user-name" [naError]="errors" naPointer="/name">
+            @for (e of errors.of('/name'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Locale">
+            <input juiceInput name="locale" [(ngModel)]="draft.locale" placeholder="en" data-testid="local-user-locale" [naError]="errors" naPointer="/locale">
+            @for (e of errors.of('/locale'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Time zone">
+            <input juiceInput name="timeZone" [(ngModel)]="draft.timeZone" placeholder="Asia/Ho_Chi_Minh" data-testid="local-user-time-zone"
               [naError]="errors" naPointer="/timeZone">
-            @for (e of errors.of('/timeZone'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
+            @for (e of errors.of('/timeZone'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
         </div>
         <na-form-errors [errors]="errors" [shown]="fields" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy()" data-testid="local-user-save">Add</button>
-          <button mat-button type="button" (click)="adding.set(false)">Cancel</button>
+          <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="local-user-save">Add</button>
+          <button juiceButton variant="ghost" type="button" (click)="adding.set(false)">Cancel</button>
         </div>
       </form>
     }
     <form class="na-filters" (ngSubmit)="apply()" data-testid="subscriber-filters">
-      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Source</mat-label>
-        <input matInput name="source" [(ngModel)]="filterDraft.source" spellcheck="false" data-testid="filter-source"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>External id</mat-label>
-        <input matInput name="externalId" [(ngModel)]="filterDraft.externalId" spellcheck="false" data-testid="filter-external-id">
-        <mat-hint>Exactly: their own, or one linked to them.</mat-hint></mat-form-field>
-      <button mat-flat-button type="submit" data-testid="filter-apply">Find</button>
-      <button mat-button type="button" (click)="clear()">Clear</button>
+      <juice-field class="na-field-sm" label="Source">
+        <input juiceInput name="source" [(ngModel)]="filterDraft.source" spellcheck="false" data-testid="filter-source"></juice-field>
+      <juice-field class="na-field-md" label="External id" hint="Exactly: their own, or one linked to them.">
+        <input juiceInput name="externalId" [(ngModel)]="filterDraft.externalId" spellcheck="false" data-testid="filter-external-id">
+        </juice-field>
+      <button juiceButton variant="primary" type="submit" data-testid="filter-apply">Find</button>
+      <button juiceButton variant="ghost" type="button" (click)="clear()">Clear</button>
     </form>
-    @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (list.first.isLoading()) { <juice-progress /> }
     @if (list.first.error()) { <na-load-error data-testid="subscribers-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll" naTableScroll="Subscribers"><table class="na-table" data-testid="subscribers">
       <thead><tr><th>Person</th><th>Identity</th><th>Linked identities</th><th>Locale</th><th>Time zone</th><th>First seen</th></tr></thead>
@@ -93,7 +89,7 @@ const LOCAL_ID_PATTERN = '[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,199}';
     </table></div>
     <div class="na-more">
       @if (!list.first.error()) { <span class="na-muted">{{ list.items().length }} shown</span> }
-      @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
+      @if (list.hasMore()) { <button juiceButton type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
     </div>`,
 })
 export class SubscribersPage {

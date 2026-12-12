@@ -1,16 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { Badge, DisabledInteractive, LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
+import { JuiceField, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /**
  * One correlation (design §5.3): its state, who acknowledged and resolved it, how its recipients and deliveries stand, and its latest
@@ -18,13 +15,13 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge, DisabledInteractive, NeedsRole, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, Badge, DisabledInteractive, NeedsRole, TenantLinkPipe, JuiceField, JuiceInput, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header [title]="key()" [crumbs]="[{ label: 'Correlations', link: (['correlations'] | naTenant: tenantId()) }, { label: application() }]"
       data-testid="correlation-key">
-      <button mat-stroked-button type="button" (click)="correlation.reload()">Refresh</button>
+      <button juiceButton type="button" (click)="correlation.reload()">Refresh</button>
     </jc-page-header>
-    @if (correlation.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (correlation.isLoading()) { <juice-progress /> }
     @if (correlation.error()) { <na-load-error data-testid="correlation-error" [message]="error()" (retry)="correlation.reload()" /> }
     @if (correlation.value(); as c) {
       <section class="na-card">
@@ -43,14 +40,14 @@ import { tenantRights } from '../shared/rights';
         @if (c.state === 'open' || c.state === 'acknowledged') {
           <form class="na-actions" (ngSubmit)="change('resolve')">
             @if (c.state === 'open') {
-              <button mat-stroked-button type="button" (click)="change('acknowledge')" [disabled]="busy() || !can.configure()" disabledInteractive
+              <button juiceButton type="button" (click)="change('acknowledge')" [disabled]="busy() || !can.configure()" disabledInteractive
                 aria-describedby="correlation-needs-role" data-testid="acknowledge">Acknowledge</button>
             }
-            <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Outcome</mat-label>
-              <input matInput name="outcome" [(ngModel)]="outcome" [disabled]="!can.configure()" maxlength="500" data-testid="resolve-outcome"></mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" disabledInteractive
+            <juice-field class="na-field-md" label="Outcome">
+              <input juiceInput name="outcome" [(ngModel)]="outcome" [disabled]="!can.configure()" maxlength="500" data-testid="resolve-outcome"></juice-field>
+            <button juiceButton variant="primary" type="submit" [disabled]="busy() || !can.configure()" disabledInteractive
               aria-describedby="correlation-needs-role" data-testid="resolve">Resolve</button>
-            <button mat-button type="button" (click)="change('cancel')" [disabled]="busy() || !can.configure()" disabledInteractive
+            <button juiceButton variant="ghost" type="button" (click)="change('cancel')" [disabled]="busy() || !can.configure()" disabledInteractive
               aria-describedby="correlation-needs-role" data-testid="cancel">Cancel it</button>
             <span class="na-muted na-small">Resolving or cancelling stops what's still due (escalations, waiting steps).</span>
           </form>

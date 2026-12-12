@@ -2,13 +2,6 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { AccessService, hasPage } from '../core/access.service';
 import { NotificationsAdminApi } from '../core/api.service';
 import { ESCALATION_RECIPIENT_KINDS, EscalationPolicy, EscalationRecipient, EscalationStep } from '../core/models';
@@ -17,6 +10,8 @@ import { apiResource } from '../shared/resource';
 import { DisabledInteractive, LoadError, NaTableScroll, NeedsRole, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceIconButton, JuiceProgress, JuiceCheckbox } from '@juice-js/ui';
+import { JuiceIcon } from '@juice-js/icons';
 
 /** A recipient as the form edits it: every field there, the ones its kind doesn't take left out when saved. */
 interface RecipientDraft { kind: EscalationRecipient['kind']; id: string; key: string; resolver: string; }
@@ -28,86 +23,84 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule,
-    MatSelectModule, DisabledInteractive, NeedsRole, NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, LoadError, DisabledInteractive, NeedsRole, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceIconButton, JuiceProgress, JuiceCheckbox, JuiceIcon],
   template: `
     <jc-page-header title="Escalation policies">
-      @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!policies.hasValue() || !can.configure()" disabledInteractive
+      @if (!editing()) { <button juiceButton variant="primary" type="button" (click)="edit(null)" [disabled]="!policies.hasValue() || !can.configure()" disabledInteractive
         aria-describedby="policies-needs-role" data-testid="policy-new">New policy</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="policies-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="policy-form">
         <h2>{{ e.isNew ? 'New policy' : 'Policy ' + draft.key }}</h2>
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-            <input matInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required data-testid="policy-key" [naError]="errors" naPointer="/key">
-            @for (m of errors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-checkbox name="stopOnAcknowledge" [(ngModel)]="draft.stopOnAcknowledge" data-testid="policy-stop-on-ack">Acknowledging stops it</mat-checkbox>
+          <juice-field class="na-field-md" label="Key">
+            <input juiceInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required data-testid="policy-key" [naError]="errors" naPointer="/key">
+            @for (m of errors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <label class="na-check" data-testid="policy-stop-on-ack"><input type="checkbox" juiceCheckbox name="stopOnAcknowledge" [(ngModel)]="draft.stopOnAcknowledge"> Acknowledging stops it</label>
         </div>
         @for (step of draft.steps; track $index; let s = $index) {
           <div class="na-card" data-testid="policy-step">
             <div class="na-form-grid">
               <strong>Step {{ s + 1 }}</strong>
-              <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>After (minutes)</mat-label>
-                <input matInput type="number" min="0" [name]="'after-' + s" [(ngModel)]="step.afterMinutes" data-testid="step-after"
+              <juice-field class="na-field-md" label="After (minutes)" hint="{{ s === 0 ? 'After the notification' : 'After step ' + s }}.">
+                <input juiceInput type="number" min="0" [name]="'after-' + s" [(ngModel)]="step.afterMinutes" data-testid="step-after"
                   [naError]="errors" [naPointer]="'/steps/' + s + '/afterMinutes'">
-                <mat-hint>{{ s === 0 ? 'After the notification' : 'After step ' + s }}.</mat-hint>
-                @for (m of errors.of('/steps/' + s + '/afterMinutes'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-              </mat-form-field>
-              <button mat-icon-button type="button" (click)="draft.steps.splice(s, 1)" aria-label="Remove the step"><mat-icon>delete</mat-icon></button>
+                @for (m of errors.of('/steps/' + s + '/afterMinutes'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+              </juice-field>
+              <button juiceIconButton type="button" (click)="draft.steps.splice(s, 1)" aria-label="Remove the step"><juice-icon name="trash-2" /></button>
             </div>
             @for (r of step.recipients; track $index; let j = $index) {
               <div class="na-form-grid" data-testid="step-recipient">
-                <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Recipient</mat-label>
-                  <mat-select [name]="'kind-' + s + '-' + j" [(ngModel)]="r.kind" (ngModelChange)="kindChanged(r)" data-testid="recipient-kind"
+                <juice-field class="na-field-md" label="Recipient">
+                  <juice-select [name]="'kind-' + s + '-' + j" [(ngModel)]="r.kind" (ngModelChange)="kindChanged(r)" data-testid="recipient-kind"
                     [naError]="errors" [naPointer]="kindPointers(s, j, r)">
-                    @for (k of kinds(); track k) { <mat-option [value]="k">{{ k === 'route' ? "the route's targets" : k }}</mat-option> }
-                  </mat-select>
-                  @for (m of errors.of(kindPointers(s, j, r)); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-                </mat-form-field>
+                    @for (k of kinds(); track k) { <juice-option [value]="k">{{ k === 'route' ? "the route's targets" : k }}</juice-option> }
+                  </juice-select>
+                  @for (m of errors.of(kindPointers(s, j, r)); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+                </juice-field>
                 @if (r.kind === 'topic') {
-                  <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Topic key</mat-label>
-                    <input matInput [name]="'key-' + s + '-' + j" [(ngModel)]="r.key" data-testid="recipient-key"
+                  <juice-field class="na-field-md" label="Topic key">
+                    <input juiceInput [name]="'key-' + s + '-' + j" [(ngModel)]="r.key" data-testid="recipient-key"
                       [naError]="errors" [naPointer]="namePointers(s, j)">
-                    @for (m of errors.of(namePointers(s, j)); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-                  </mat-form-field>
+                    @for (m of errors.of(namePointers(s, j)); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+                  </juice-field>
                 } @else if (r.kind !== 'route') {
-                  <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>{{ r.kind }} id</mat-label>
-                    <input matInput [name]="'id-' + s + '-' + j" [(ngModel)]="r.id" data-testid="recipient-id"
+                  <juice-field class="na-field-md" label="{{ r.kind }} id">
+                    <input juiceInput [name]="'id-' + s + '-' + j" [(ngModel)]="r.id" data-testid="recipient-id"
                       [naError]="errors" [naPointer]="namePointers(s, j)">
-                    @for (m of errors.of(namePointers(s, j)); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-                  </mat-form-field>
+                    @for (m of errors.of(namePointers(s, j)); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+                  </juice-field>
                 }
                 @if (r.kind !== 'route') {
-                  <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Resolver</mat-label>
-                    <mat-select [name]="'resolver-' + s + '-' + j" [(ngModel)]="r.resolver" data-testid="recipient-resolver"
+                  <juice-field class="na-field-md" label="Resolver">
+                    <juice-select [name]="'resolver-' + s + '-' + j" [(ngModel)]="r.resolver" data-testid="recipient-resolver"
                       [naError]="errors" [naPointer]="'/steps/' + s + '/recipients/' + j + '/resolver'">
-                      @for (v of resolversFor(r.kind); track v.key) { <mat-option [value]="v.key">{{ v.key }} ({{ v.kind }})</mat-option> }
+                      @for (v of resolversFor(r.kind); track v.key) { <juice-option [value]="v.key">{{ v.key }} ({{ v.kind }})</juice-option> }
                       <!-- As stored, though not usable now: shown, so the select never hides what would be saved. -->
                       @if (r.resolver && !usable(r)) {
-                        <mat-option [value]="r.resolver">{{ r.resolver }} <span class="na-muted">(disabled, missing or not for {{ r.kind }})</span></mat-option>
+                        <juice-option [value]="r.resolver">{{ r.resolver }} <span class="na-muted">(disabled, missing or not for {{ r.kind }})</span></juice-option>
                       }
-                    </mat-select>
-                    @for (m of errors.of('/steps/' + s + '/recipients/' + j + '/resolver'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-                  </mat-form-field>
+                    </juice-select>
+                    @for (m of errors.of('/steps/' + s + '/recipients/' + j + '/resolver'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+                  </juice-field>
                 }
-                <button mat-icon-button type="button" (click)="step.recipients.splice(j, 1)" aria-label="Remove the recipient"><mat-icon>close</mat-icon></button>
+                <button juiceIconButton type="button" (click)="step.recipients.splice(j, 1)" aria-label="Remove the recipient"><juice-icon name="x" /></button>
               </div>
             }
-            <button mat-button type="button" (click)="step.recipients.push(recipient())" data-testid="step-add-recipient">Add a recipient</button>
+            <button juiceButton variant="ghost" type="button" (click)="step.recipients.push(recipient())" data-testid="step-add-recipient">Add a recipient</button>
           </div>
         }
-        <div><button mat-stroked-button type="button" (click)="draft.steps.push(step())" data-testid="policy-add-step">Add a step</button></div>
+        <div><button juiceButton type="button" (click)="draft.steps.push(step())" data-testid="policy-add-step">Add a step</button></div>
         <na-form-errors [errors]="errors" [shown]="placed" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy()" data-testid="policy-save">{{ e.isNew ? 'Create' : 'Save' }}</button>
-          <button mat-button type="button" (click)="editing.set(null)">Cancel</button>
+          <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="policy-save">{{ e.isNew ? 'Create' : 'Save' }}</button>
+          <button juiceButton variant="ghost" type="button" (click)="editing.set(null)">Cancel</button>
         </div>
       </form>
     }
-    @if (policies.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (policies.isLoading()) { <juice-progress /> }
     @if (policies.error()) { <na-load-error data-testid="policies-error" [message]="error()" (retry)="reload()" /> }
     @if (resolvers.error()) { <p class="na-error" data-testid="resolvers-error">The resolvers couldn't be read, so none can be chosen: {{ resolversError() }}</p> }
     <div class="na-table-scroll" naTableScroll="Escalation policies"><table class="na-table" data-testid="policies">
@@ -121,13 +114,13 @@ interface StepDraft { afterMinutes: number | null; recipients: RecipientDraft[];
             <td class="na-nowrap">{{ p.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
               @if (p.managedBy === 'api') {
-                <button mat-button type="button" (click)="edit(p)" [disabled]="!can.configure()" disabledInteractive
+                <button juiceButton variant="ghost" type="button" (click)="edit(p)" [disabled]="!can.configure()" disabledInteractive
                   aria-describedby="policies-needs-role" data-testid="policy-edit">Edit</button>
                 @if (confirming() === p.key) {
-                  <button mat-flat-button type="button" (click)="delete(p.key)" [disabled]="busy()" data-testid="policy-delete-confirm">Delete</button>
-                  <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
+                  <button juiceButton variant="primary" type="button" (click)="delete(p.key)" [disabled]="busy()" data-testid="policy-delete-confirm">Delete</button>
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
-                  <button mat-button type="button" (click)="confirming.set(p.key)" [disabled]="!can.configure()" disabledInteractive
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(p.key)" [disabled]="!can.configure()" disabledInteractive
                     aria-describedby="policies-needs-role" data-testid="policy-delete">Delete…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(p)">read only</span> }

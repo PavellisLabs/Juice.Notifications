@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { PageHeader } from '@juice-js/layout';
 import { firstValueFrom, of, switchMap } from 'rxjs';
 import { AccessService, EMPTY_ACCESS } from '../core/access.service';
 import { NoAccessReason } from '../core/guards';
 import { NOTIFICATIONS_ADMIN_OPTIONS, normalizeBasePath, under } from '../core/options';
+import { JuiceButton } from '@juice-js/ui';
 
 const NOT_YOURS = "This link isn't one you can open.";
 const NOT_NOW = "Notifications aren't available right now.";
@@ -24,7 +24,7 @@ const EMBEDDED_TEXT: Partial<Record<string, string>> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, MatButtonModule, RouterLink],
+  imports: [PageHeader, RouterLink, JuiceButton],
   host: { class: 'na-page' },
   styles: `:host { display: block; max-width: 640px; padding: 32px 16px; }`,
   template: `
@@ -68,7 +68,7 @@ const EMBEDDED_TEXT: Partial<Record<string, string>> = {
       }
     } }
     @if (failed()) { <p class="na-error" role="alert" data-testid="no-access-still">Still couldn't be read. Try again in a moment.</p> }
-    <button mat-stroked-button type="button" (click)="tryAgain()" [attr.aria-disabled]="busy() ? 'true' : null" [attr.aria-busy]="busy() ? 'true' : null" data-testid="no-access-retry">{{ shown() === 'unavailable' ? 'Retry' : 'Try again' }}</button>`,
+    <button juiceButton type="button" (click)="tryAgain()" [attr.aria-disabled]="busy() ? 'true' : null" [attr.aria-busy]="busy() ? 'true' : null" data-testid="no-access-retry">{{ shown() === 'unavailable' ? 'Retry' : 'Try again' }}</button>`,
 })
 export class NoAccessPage {
   private readonly access = inject(AccessService);

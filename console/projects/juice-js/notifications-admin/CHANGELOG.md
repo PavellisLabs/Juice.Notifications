@@ -1,5 +1,53 @@
 # @juice-js/notifications-admin
 
+## 0.6.0
+
+The pages are built on Juice UI (`@juice-js/ui` 3.2) and no longer use Angular Material (#111): fields, selects, buttons, checkboxes,
+switches, progress bars and icons are Juice UI's, and the colours come from the design tokens, so the pages look like the rest of a
+Juice UI app, light and dark, in the palette the viewer picked. Routes, options and the TypeScript API don't change.
+
+### BREAKING
+
+- **Peers.** `@juice-js/layout`, `@juice-js/core`, `@juice-js/ui` and `@juice-js/icons` `^3.2.1`, and `lucide` `^1.0.0`.
+  `@angular/material` and `@angular/cdk` are no longer peers (Juice UI brings the cdk). **Hosts on juice-layout 2.5 stay on 0.5.x until
+  they move to 3.2**; so do hosts on the 3.0 and 3.1 prereleases.
+- **Styles.** `colors($theme)` is gone: the pages read the design tokens' `--juice-*` colours (a host may still set any `--na-*`). The
+  module no longer uses `@angular/material`, and the Material density mixins it relied on are gone with it.
+
+What a host deletes: the `colors()` includes, the Material density mixins it added for these pages, and the Material dependency itself
+(if nothing else in the app uses it).
+
+Before (0.5.x):
+
+```scss
+@use '@angular/material' as mat;
+@use '@juice-js/notifications-admin';
+:root { @include notifications-admin.colors($light-theme); }
+.dark { @include notifications-admin.colors($dark-theme); }
+html { @include mat.form-field-density(-1); }
+```
+
+After (0.6.0):
+
+```scss
+@use '@juice-js/layout';                 // the design tokens and the shell
+@use '@juice-js/notifications-admin';
+```
+
+```sh
+npm uninstall @angular/material          # when nothing else in the app uses it
+```
+
+`provideNotificationsAdmin()` registers the icons the pages and `notificationsAdminMenus()` name (`NOTIFICATIONS_ADMIN_ICONS`, lucide); the
+host registers nothing for them. The menu's icons are lucide names now (`layout-dashboard`, `send`, `route`…), not Material ones.
+
+### Also
+
+- A field refused by the API shows its message and its error edge (`aria-invalid`) at once, before the field is touched, as before.
+- A control that needs a role the user lacks stays focusable and says why (`aria-disabled` and `aria-describedby`), as before.
+- After a refused save the focus goes to the first refused field, a select included (its trigger).
+- A server error whose body is an HTML page (a proxy's 503) reads "The service is unavailable (503).", never the markup.
+
 ## 0.5.4
 
 From the Pavellis Observability 2.2 UX pass. No API or option changes.

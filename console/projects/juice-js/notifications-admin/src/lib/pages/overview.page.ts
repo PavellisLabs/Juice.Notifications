@@ -1,14 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { interval } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /**
  * A tenant's home (phase-4c-plan p4c-d6): deliveries of the last 24 hours by channel and status, the integrations that failed, the open
@@ -17,13 +16,13 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, RouterLink, Badge, TenantLinkPipe, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Overview">
       @if (overview.value(); as o) { <span class="na-muted na-small" data-testid="overview-at">Last 24 hours, as of {{ o.at | date: 'MMM d, HH:mm:ss' }}</span> }
-      <button mat-stroked-button type="button" (click)="overview.reload()">Refresh</button>
+      <button juiceButton type="button" (click)="overview.reload()">Refresh</button>
     </jc-page-header>
-    @if (overview.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (overview.isLoading()) { <juice-progress /> }
     @if (overview.error()) { <na-load-error data-testid="overview-error" [message]="error()" (retry)="overview.reload()" /> }
     @if (overview.value(); as o) {
       <div class="na-tiles" data-testid="overview-tiles">

@@ -1,5 +1,8 @@
 import { HTTP_INTERCEPTORS } from '@angular/common/http';
 import { EnvironmentProviders, InjectionToken, makeEnvironmentProviders } from '@angular/core';
+import { provideJuiceIcons } from '@juice-js/icons';
+import { Bell, BellOff, Cable, CloudLightning, FileText, LayoutDashboard, LayoutList, Link, Megaphone, Route, Send, Settings, Shapes, Shield,
+  Siren, Trash2, Truck, User, Users, UsersRound, UserSearch, X } from 'lucide';
 import { Observable } from 'rxjs';
 import { TenantRefusalInterceptor } from './tenant-refusal.interceptor';
 
@@ -57,13 +60,22 @@ export const NOTIFICATIONS_ADMIN_OPTIONS = new InjectionToken<NotificationsAdmin
 /** The signed-in user's id, as {@link NotificationsAdminSetup.signedIn} gives it. No default: a host must say how sign-in is known. */
 export const NOTIFICATIONS_ADMIN_SIGNED_IN = new InjectionToken<Observable<string>>('NOTIFICATIONS_ADMIN_SIGNED_IN');
 
+/** The icons the pages and the menu (notificationsAdminMenus) name. */
+export const NOTIFICATIONS_ADMIN_ICONS = {
+  x: X, 'trash-2': Trash2, 'layout-dashboard': LayoutDashboard, send: Send, bell: Bell, link: Link, 'cloud-lightning': CloudLightning,
+  truck: Truck, cable: Cable, route: Route, 'bell-off': BellOff, siren: Siren, shield: Shield, 'file-text': FileText, shapes: Shapes,
+  'layout-list': LayoutList, users: Users, user: User, 'users-round': UsersRound, megaphone: Megaphone, 'user-search': UserSearch,
+  settings: Settings,
+};
+
 /**
  * Configures the pages: where the API is, where the host mounted the routes, and how they know who is signed in. Also registers the
  * interceptor that sends a refused tenant (unknown, not active) to the no-access page: the host's HttpClient takes DI interceptors
- * (`provideHttpClient(withInterceptorsFromDi())`).
+ * (`provideHttpClient(withInterceptorsFromDi())`), and the icons the pages and the menu draw.
  */
 export function provideNotificationsAdmin(setup: NotificationsAdminSetup): EnvironmentProviders {
   return makeEnvironmentProviders([
+    provideJuiceIcons(NOTIFICATIONS_ADMIN_ICONS),
     { provide: HTTP_INTERCEPTORS, useClass: TenantRefusalInterceptor, multi: true },
     {
       provide: NOTIFICATIONS_ADMIN_OPTIONS,

@@ -1,41 +1,36 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { CORRELATION_STATES } from '../core/models';
 import { cursorList } from '../shared/resource';
 import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceField, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** The tenant's correlations, newest first (phase-4c-plan I52): open, acknowledged, resolved, cancelled; keys are per application. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
-    TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, LoadError, Badge, TenantLinkPipe, JuiceField, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Correlations">
-      <button mat-stroked-button type="button" (click)="list.first.reload()">Refresh</button></jc-page-header>
+      <button juiceButton type="button" (click)="list.first.reload()">Refresh</button></jc-page-header>
     <form class="na-filters" (ngSubmit)="apply()" data-testid="correlation-filters">
-      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>State</mat-label>
-        <mat-select name="state" [(ngModel)]="draft.state" data-testid="filter-state">
-          <mat-option value="">Any</mat-option>
-          @for (s of states; track s) { <mat-option [value]="s">{{ label(s) }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Application</mat-label>
-        <input matInput name="application" [(ngModel)]="draft.application" data-testid="filter-application"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-        <input matInput name="key" [(ngModel)]="draft.key" data-testid="filter-key"></mat-form-field>
-      <button mat-flat-button type="submit" data-testid="filter-apply">Apply</button>
-      <button mat-button type="button" (click)="clear()">Clear</button>
+      <juice-field class="na-field-sm" label="State">
+        <juice-select name="state" [(ngModel)]="draft.state" data-testid="filter-state">
+          <juice-option value="">Any</juice-option>
+          @for (s of states; track s) { <juice-option [value]="s">{{ label(s) }}</juice-option> }
+        </juice-select>
+      </juice-field>
+      <juice-field class="na-field-sm" label="Application">
+        <input juiceInput name="application" [(ngModel)]="draft.application" data-testid="filter-application"></juice-field>
+      <juice-field class="na-field-md" label="Key">
+        <input juiceInput name="key" [(ngModel)]="draft.key" data-testid="filter-key"></juice-field>
+      <button juiceButton variant="primary" type="submit" data-testid="filter-apply">Apply</button>
+      <button juiceButton variant="ghost" type="button" (click)="clear()">Clear</button>
     </form>
-    @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (list.first.isLoading()) { <juice-progress /> }
     @if (list.first.error()) { <na-load-error data-testid="correlations-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll" naTableScroll="Correlations"><table class="na-table" data-testid="correlations">
       <thead><tr><th>Key</th><th>Application</th><th>State</th><th>Acknowledged</th><th>Resolved</th><th>Last notification</th></tr></thead>
@@ -54,7 +49,7 @@ import { PageHeader } from '@juice-js/layout';
     </table></div>
     <div class="na-more">
       @if (!list.first.error()) { <span class="na-muted">{{ list.items().length }} shown</span> }
-      @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
+      @if (list.hasMore()) { <button juiceButton type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
     </div>`,
 })
 export class CorrelationsPage {

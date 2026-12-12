@@ -99,27 +99,27 @@ export function notificationsAdminMenus(basePath = '/', order = 1, pages?: reado
     // The home leads to the tenant's overview (the home guard); the `go/…` links to `tenants/{id}/…` (the go guard): each entry lists the page
     // it lands on (`activePaths`, absolute, `*` = the tenant id), else the menu never marks it nor opens its group. Detail pages
     // (deliveries/:id…) sit under the path.
-    { id: 'overview', label: 'Overview', icon: 'dashboard', routerLink: under(basePath, ''), activePaths: [landing(basePath, '')], shortcut: 'g o' },
-    { id: 'deliveries', label: 'Deliveries', icon: 'outbox', routerLink: goLink(basePath, 'deliveries'), activePaths: [landing(basePath, 'deliveries')], shortcut: 'g d' },
-    { id: 'notifications', label: 'Notifications', icon: 'notifications', routerLink: goLink(basePath, 'notifications'), activePaths: [landing(basePath, 'notifications')], shortcut: 'g n' },
+    { id: 'overview', label: 'Overview', icon: 'layout-dashboard', routerLink: under(basePath, ''), activePaths: [landing(basePath, '')], shortcut: 'g o' },
+    { id: 'deliveries', label: 'Deliveries', icon: 'send', routerLink: goLink(basePath, 'deliveries'), activePaths: [landing(basePath, 'deliveries')], shortcut: 'g d' },
+    { id: 'notifications', label: 'Notifications', icon: 'bell', routerLink: goLink(basePath, 'notifications'), activePaths: [landing(basePath, 'notifications')], shortcut: 'g n' },
     { id: 'correlations', label: 'Correlations', icon: 'link', routerLink: goLink(basePath, 'correlations'), activePaths: [landing(basePath, 'correlations')], shortcut: 'g c' },
-    { id: 'storms', label: 'Storms', icon: 'thunderstorm', routerLink: goLink(basePath, 'storms'), activePaths: [landing(basePath, 'storms')] },
-    group('notifications-admin-delivery', 'Delivery', 'send', [
+    { id: 'storms', label: 'Storms', icon: 'cloud-lightning', routerLink: goLink(basePath, 'storms'), activePaths: [landing(basePath, 'storms')] },
+    group('notifications-admin-delivery', 'Delivery', 'truck', [
       { id: 'integrations', label: 'Delivery channels', icon: 'cable', routerLink: goLink(basePath, 'integrations'), activePaths: [landing(basePath, 'integrations')], shortcut: 'g i' },
-      { id: 'routes', label: 'Routes', icon: 'alt_route', routerLink: goLink(basePath, 'routes'), activePaths: [landing(basePath, 'routes')], shortcut: 'g r' },
-      { id: 'mutes', label: 'Mutes', icon: 'notifications_paused', routerLink: goLink(basePath, 'mutes'), activePaths: [landing(basePath, 'mutes')] },
-      { id: 'escalation-policies', label: 'Escalation policies', icon: 'escalator_warning', routerLink: goLink(basePath, 'escalation-policies'), activePaths: [landing(basePath, 'escalation-policies')] },
+      { id: 'routes', label: 'Routes', icon: 'route', routerLink: goLink(basePath, 'routes'), activePaths: [landing(basePath, 'routes')], shortcut: 'g r' },
+      { id: 'mutes', label: 'Mutes', icon: 'bell-off', routerLink: goLink(basePath, 'mutes'), activePaths: [landing(basePath, 'mutes')] },
+      { id: 'escalation-policies', label: 'Escalation policies', icon: 'siren', routerLink: goLink(basePath, 'escalation-policies'), activePaths: [landing(basePath, 'escalation-policies')] },
       { id: 'allowlist', label: 'Destination allowlist', icon: 'shield', routerLink: goLink(basePath, 'allowlist'), activePaths: [landing(basePath, 'allowlist')] },
     ]),
-    group('notifications-admin-content', 'Content', 'article', [
-      { id: 'types', label: 'Types', icon: 'category', routerLink: goLink(basePath, 'types'), activePaths: [landing(basePath, 'types')], shortcut: 'g t' },
-      { id: 'display-groups', label: 'Display groups', icon: 'tab', routerLink: goLink(basePath, 'display-groups'), activePaths: [landing(basePath, 'display-groups')] },
+    group('notifications-admin-content', 'Content', 'file-text', [
+      { id: 'types', label: 'Types', icon: 'shapes', routerLink: goLink(basePath, 'types'), activePaths: [landing(basePath, 'types')], shortcut: 'g t' },
+      { id: 'display-groups', label: 'Display groups', icon: 'layout-list', routerLink: goLink(basePath, 'display-groups'), activePaths: [landing(basePath, 'display-groups')] },
     ]),
-    group('notifications-admin-people', 'People', 'groups', [
-      { id: 'subscribers', label: 'Subscribers', icon: 'person', routerLink: goLink(basePath, 'subscribers'), activePaths: [landing(basePath, 'subscribers')], shortcut: 'g s' },
-      { id: 'groups', label: 'Groups', icon: 'group', routerLink: goLink(basePath, 'groups'), activePaths: [landing(basePath, 'groups')] },
-      { id: 'topics', label: 'Topics', icon: 'campaign', routerLink: goLink(basePath, 'topics'), activePaths: [landing(basePath, 'topics')] },
-      { id: 'resolvers', label: 'Resolvers', icon: 'person_search', routerLink: goLink(basePath, 'resolvers'), activePaths: [landing(basePath, 'resolvers')] },
+    group('notifications-admin-people', 'People', 'users', [
+      { id: 'subscribers', label: 'Subscribers', icon: 'user', routerLink: goLink(basePath, 'subscribers'), activePaths: [landing(basePath, 'subscribers')], shortcut: 'g s' },
+      { id: 'groups', label: 'Groups', icon: 'users-round', routerLink: goLink(basePath, 'groups'), activePaths: [landing(basePath, 'groups')] },
+      { id: 'topics', label: 'Topics', icon: 'megaphone', routerLink: goLink(basePath, 'topics'), activePaths: [landing(basePath, 'topics')] },
+      { id: 'resolvers', label: 'Resolvers', icon: 'user-search', routerLink: goLink(basePath, 'resolvers'), activePaths: [landing(basePath, 'resolvers')] },
     ]),
     { id: 'settings', label: 'Settings', icon: 'settings', routerLink: goLink(basePath, 'settings'), activePaths: [landing(basePath, 'settings')] },
   ];

@@ -85,6 +85,7 @@ try {
   // Another channel's locales: the email's vi template is listed.
   await pick('template-channel', 'email');
   await tess.getByTestId('template-locale').click();
+  await tess.getByRole('option').first().waitFor({ timeout: 5000 }).catch(() => {});
   check(await tess.getByRole('option', { name: 'vi', exact: true }).count() === 1, "the email's declared vi locale is offered", problems);
   await tess.getByRole('option', { name: 'vi', exact: true }).click();
   const viSubject = await until(() => part('Subject').innerText({ timeout: 1000 }).catch(() => ''), t => t === 'Bản dựng 42', 15);

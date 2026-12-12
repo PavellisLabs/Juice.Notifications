@@ -1,11 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { AccessService, sameId } from '../core/access.service';
 import { NotificationsAdminApi } from '../core/api.service';
@@ -16,6 +11,7 @@ import { apiResource } from '../shared/resource';
 import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { SERVICE_APPLICATION, applicationIssues } from './applications.page';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress, JuiceCheckbox } from '@juice-js/ui';
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,15 +26,14 @@ function blank() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
-    NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress, JuiceCheckbox],
   host: { class: 'na-page' },
   styles: `:host { display: block; padding: 16px; }`,
   template: `
     <jc-page-header [title]="app.value()?.name ?? key()" [crumbs]="[{ label: 'Applications', link: listLink }]" data-testid="application-title">
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button>
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button>
     </jc-page-header>
-    @if (app.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (app.isLoading()) { <juice-progress /> }
     @if (app.error()) { <na-load-error data-testid="application-error" [message]="error()" (retry)="reload()" /> }
     @if (app.value(); as a) {
       @if (a.key === serviceApp) {
@@ -60,26 +55,25 @@ function blank() {
           <form class="na-card na-form" (ngSubmit)="save(a)" (input)="saved.set(false)" data-testid="application-form">
             <h2>Details</h2>
             <div class="na-form-grid">
-              <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Name</mat-label>
-                <input matInput name="name" [(ngModel)]="draft.name" required data-testid="application-name" [naError]="errors" naPointer="/name">
-                @for (e of errors.of('/name'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-              </mat-form-field>
-              <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Client id</mat-label>
-                <input matInput name="clientId" [(ngModel)]="draft.clientId" required spellcheck="false" data-testid="application-client-id"
+              <juice-field class="na-field-md" label="Name">
+                <input juiceInput name="name" [(ngModel)]="draft.name" required data-testid="application-name" [naError]="errors" naPointer="/name">
+                @for (e of errors.of('/name'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+              </juice-field>
+              <juice-field class="na-field-md" label="Client id">
+                <input juiceInput name="clientId" [(ngModel)]="draft.clientId" required spellcheck="false" data-testid="application-client-id"
                   [naError]="errors" naPointer="/clientId">
-                @for (e of errors.of('/clientId'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-              </mat-form-field>
-              <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Broker user</mat-label>
-                <input matInput name="brokerUser" [(ngModel)]="draft.brokerUser" spellcheck="false" data-testid="application-broker-user"
+                @for (e of errors.of('/clientId'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+              </juice-field>
+              <juice-field class="na-field-md" label="Broker user" hint="Empty: it sends over HTTP only.">
+                <input juiceInput name="brokerUser" [(ngModel)]="draft.brokerUser" spellcheck="false" data-testid="application-broker-user"
                   [naError]="errors" naPointer="/brokerUser">
-                <mat-hint>Empty: it sends over HTTP only.</mat-hint>
-                @for (e of errors.of('/brokerUser'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-              </mat-form-field>
-              <mat-checkbox name="enabled" [(ngModel)]="draft.enabled" (change)="saved.set(false)" data-testid="application-enabled">Enabled</mat-checkbox>
+                @for (e of errors.of('/brokerUser'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+              </juice-field>
+              <label class="na-check" data-testid="application-enabled"><input type="checkbox" juiceCheckbox name="enabled" [(ngModel)]="draft.enabled" (change)="saved.set(false)"> Enabled</label>
             </div>
             <na-form-errors [errors]="errors" [shown]="fields" [reload]="reloadFn" />
             <div class="na-actions">
-              <button mat-flat-button type="submit" [disabled]="busy()" data-testid="application-save">Save</button>
+              <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="application-save">Save</button>
               @if (saved()) { <span role="status" data-testid="application-saved">Saved.</span> }
             </div>
           </form>
@@ -92,16 +86,15 @@ function blank() {
           the tenant: disable the application to stop it.</p>
         @if (a.key !== serviceApp) {
           <form class="na-form-grid" (ngSubmit)="link(a)" data-testid="tenant-link-form">
-            <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Tenant id</mat-label>
-              <input matInput name="tenant" [(ngModel)]="tenantDraft" spellcheck="false" list="na-known-tenants" placeholder="0193f0aa-…"
+            <juice-field class="na-field-lg" label="Tenant id" hint="From the tenants directory; a tenant still being set up can be linked too.">
+              <input juiceInput name="tenant" [(ngModel)]="tenantDraft" spellcheck="false" list="na-known-tenants" placeholder="0193f0aa-…"
                 data-testid="tenant-link-id" [naError]="linkErrors" naPointer="/tenantId">
-              <mat-hint>From the tenants directory; a tenant still being set up can be linked too.</mat-hint>
-              @for (e of linkErrors.of('/tenantId'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-            </mat-form-field>
+              @for (e of linkErrors.of('/tenantId'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+            </juice-field>
             <datalist id="na-known-tenants">
               @for (t of unlinked(); track t.id) { <option [value]="t.id">{{ t.name ?? t.id }}</option> }
             </datalist>
-            <button mat-flat-button type="submit" [disabled]="busy() || !tenantDraft.trim()" data-testid="tenant-link">Link</button>
+            <button juiceButton variant="primary" type="submit" [disabled]="busy() || !tenantDraft.trim()" data-testid="tenant-link">Link</button>
           </form>
           <na-form-errors [errors]="linkErrors" [shown]="['/tenantId']" [reload]="reloadFn" />
         }
@@ -116,10 +109,10 @@ function blank() {
                   @if (a.key !== serviceApp) {
                     @if (confirming() === t) {
                       <span class="na-confirm">{{ a.name }} can no longer send for it.
-                        <button mat-flat-button type="button" (click)="unlink(a, t)" [disabled]="busy()" data-testid="tenant-unlink-confirm">Unlink</button>
-                        <button mat-button type="button" (click)="confirming.set(null)">Keep</button></span>
+                        <button juiceButton variant="primary" type="button" (click)="unlink(a, t)" [disabled]="busy()" data-testid="tenant-unlink-confirm">Unlink</button>
+                        <button juiceButton variant="ghost" type="button" (click)="confirming.set(null)">Keep</button></span>
                     } @else {
-                      <button mat-button type="button" (click)="confirming.set(t)" data-testid="tenant-unlink">Unlink…</button>
+                      <button juiceButton variant="ghost" type="button" (click)="confirming.set(t)" data-testid="tenant-unlink">Unlink…</button>
                     }
                   }
                 </td>

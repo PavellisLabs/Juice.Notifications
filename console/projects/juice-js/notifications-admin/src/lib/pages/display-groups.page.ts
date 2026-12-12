@@ -1,10 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { DisplayGroup } from '../core/models';
@@ -12,6 +8,7 @@ import { FormErrors, FormErrorsComponent, NaFieldError, isBlankNumber, keyIssue,
 import { apiResource } from '../shared/resource';
 import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /**
  * The tenant's inbox display groups (design D12): the tabs people's inboxes sort items into, in order of position. Every tenant has three
@@ -20,41 +17,38 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
-    NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, LoadError, TenantLinkPipe, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Display groups">
-      @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!groups.hasValue()" data-testid="group-new">New group</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      @if (!editing()) { <button juiceButton variant="primary" type="button" (click)="edit(null)" [disabled]="!groups.hasValue()" data-testid="group-new">New group</button> }
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">The tabs of people's inboxes, in order. A type's items go to the group it declares; move a type on its page.</p>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="group-form">
         <h2>{{ e.isNew ? 'New group' : 'Group ' + draft.key }}</h2>
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-            <input matInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required data-testid="group-key" [naError]="errors" naPointer="/key">
-            <mat-hint>Types name it in their declaration.</mat-hint>
-            @for (m of errors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Name</mat-label>
-            <input matInput name="name" [(ngModel)]="draft.name" required data-testid="group-name" [naError]="errors" naPointer="/name">
-            @for (m of errors.of('/name'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Position</mat-label>
-            <input matInput type="number" name="position" [(ngModel)]="draft.position" min="0" max="100000" data-testid="group-position"
+          <juice-field class="na-field-md" label="Key" hint="Types name it in their declaration.">
+            <input juiceInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required data-testid="group-key" [naError]="errors" naPointer="/key">
+            @for (m of errors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Name">
+            <input juiceInput name="name" [(ngModel)]="draft.name" required data-testid="group-name" [naError]="errors" naPointer="/name">
+            @for (m of errors.of('/name'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-sm" label="Position" hint="{{ e.isNew ? 'Empty: after the last.' : 'Lower first.' }}">
+            <input juiceInput type="number" name="position" [(ngModel)]="draft.position" min="0" max="100000" data-testid="group-position"
               [naError]="errors" naPointer="/position">
-            <mat-hint>{{ e.isNew ? 'Empty: after the last.' : 'Lower first.' }}</mat-hint>
-            @for (m of errors.of('/position'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
+            @for (m of errors.of('/position'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
         </div>
         <na-form-errors [errors]="errors" [shown]="['/key', '/name', '/position']" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy()" data-testid="group-save">{{ e.isNew ? 'Add' : 'Save' }}</button>
-          <button mat-button type="button" (click)="editing.set(null)">Cancel</button>
+          <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="group-save">{{ e.isNew ? 'Add' : 'Save' }}</button>
+          <button juiceButton variant="ghost" type="button" (click)="editing.set(null)">Cancel</button>
         </div>
       </form>
     }
-    @if (groups.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (groups.isLoading()) { <juice-progress /> }
     @if (groups.error()) { <na-load-error data-testid="groups-error" [message]="error()" (retry)="reload()" /> }
     <div class="na-table-scroll" naTableScroll="Display groups"><table class="na-table" data-testid="groups">
       <thead><tr><th>Position</th><th>Group</th><th>Name</th><th>Types moved here</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
@@ -70,14 +64,14 @@ import { PageHeader } from '@juice-js/layout';
             </td>
             <td class="na-nowrap">{{ g.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
-              <button mat-button type="button" (click)="edit(g)" data-testid="group-edit">Edit</button>
+              <button juiceButton variant="ghost" type="button" (click)="edit(g)" data-testid="group-edit">Edit</button>
               @if (!g.builtIn) {
                 @if (confirming() === g.key) {
                   <span class="na-confirm">{{ g.types.length ? g.types.length + ' type(s) go back to their own groups. ' : '' }}
-                    <button mat-flat-button type="button" (click)="delete(g.key)" [disabled]="busy()" data-testid="group-delete-confirm">Delete</button>
-                    <button mat-button type="button" (click)="confirming.set(null)">Keep</button></span>
+                    <button juiceButton variant="primary" type="button" (click)="delete(g.key)" [disabled]="busy()" data-testid="group-delete-confirm">Delete</button>
+                    <button juiceButton variant="ghost" type="button" (click)="confirming.set(null)">Keep</button></span>
                 } @else {
-                  <button mat-button type="button" (click)="confirming.set(g.key)" data-testid="group-delete">Delete…</button>
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(g.key)" data-testid="group-delete">Delete…</button>
                 }
               }
             </td>

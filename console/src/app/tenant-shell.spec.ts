@@ -52,10 +52,10 @@ describe('tenant shell header', () => {
     const fixture = TestBed.createComponent(TenantShellPage);
     fixture.componentRef.setInput('tenantId', tenant);
     fixture.detectChanges();
-    (fixture.nativeElement.querySelector('[data-testid="tenant-switcher"] .mat-mdc-select-trigger') as HTMLElement).click();
+    (fixture.nativeElement.querySelector('[data-testid="tenant-switcher"] .juice-select__trigger') as HTMLElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
-    const options = [...document.querySelectorAll<HTMLElement>('mat-option')];
+    const options = [...document.querySelectorAll<HTMLElement>('juice-option')];
     expect(options.map(o => o.textContent?.trim())).toEqual(['Local tenant', other]);
     expect(options.map(o => o.getAttribute('title'))).toEqual([tenant, other]);
   });

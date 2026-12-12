@@ -1,11 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DeliveryFilter, NotificationsAdminApi } from '../core/api.service';
 import { DELIVERY_STATUSES } from '../core/models';
@@ -13,6 +8,7 @@ import { cursorList } from '../shared/resource';
 import { Badge, DisabledInteractive, LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, instant, localInput, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
+import { JuiceField, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /**
  * The tenant's deliveries, newest first (phase-4c-plan §4): filtered by status, channel, integration, type, request and time, all in the
@@ -21,34 +17,33 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DisabledInteractive, NeedsRole, NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule, Badge,
-    TenantLinkPipe],
+  imports: [DisabledInteractive, NeedsRole, NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, LoadError, Badge, TenantLinkPipe, JuiceField, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Deliveries">
-      <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
-    <button mat-stroked-button type="button" class="na-filters-toggle" (click)="filtersOpen.set(!filtersOpen())" [attr.aria-expanded]="filtersOpen()"
+      <button juiceButton type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
+    <button juiceButton type="button" class="na-filters-toggle" (click)="filtersOpen.set(!filtersOpen())" [attr.aria-expanded]="filtersOpen()"
       aria-controls="delivery-filters" data-testid="filters-toggle">Filters{{ active() ? ' (' + active() + ')' : '' }}</button>
     <form id="delivery-filters" class="na-filters na-foldable" [class.na-open]="filtersOpen()" (ngSubmit)="apply()" data-testid="delivery-filters">
-      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Status</mat-label>
-        <mat-select name="status" [(ngModel)]="draft.status" data-testid="filter-status">
-          <mat-option value="">Any</mat-option>
-          @for (s of statuses; track s) { <mat-option [value]="s">{{ label(s) }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Channel</mat-label>
-        <input matInput name="integration" [(ngModel)]="draft.integration" data-testid="filter-integration"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Channel type</mat-label>
-        <input matInput name="channel" [(ngModel)]="draft.channel" placeholder="email, webhook…" data-testid="filter-channel"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Type</mat-label>
-        <input matInput name="type" [(ngModel)]="draft.type" data-testid="filter-type"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Notification id</mat-label>
-        <input matInput name="request" [(ngModel)]="draft.request" data-testid="filter-request"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>From</mat-label>
-        <input matInput type="datetime-local" name="from" [(ngModel)]="draft.from"></mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>To</mat-label>
-        <input matInput type="datetime-local" name="to" [(ngModel)]="draft.to"></mat-form-field>
-      <button mat-flat-button type="submit" data-testid="filter-apply">Apply</button>
-      <button mat-button type="button" (click)="clear()">Clear</button>
+      <juice-field class="na-field-sm" label="Status">
+        <juice-select name="status" [(ngModel)]="draft.status" data-testid="filter-status">
+          <juice-option value="">Any</juice-option>
+          @for (s of statuses; track s) { <juice-option [value]="s">{{ label(s) }}</juice-option> }
+        </juice-select>
+      </juice-field>
+      <juice-field class="na-field-sm" label="Channel">
+        <input juiceInput name="integration" [(ngModel)]="draft.integration" data-testid="filter-integration"></juice-field>
+      <juice-field class="na-field-sm" label="Channel type">
+        <input juiceInput name="channel" [(ngModel)]="draft.channel" placeholder="email, webhook…" data-testid="filter-channel"></juice-field>
+      <juice-field class="na-field-md" label="Type">
+        <input juiceInput name="type" [(ngModel)]="draft.type" data-testid="filter-type"></juice-field>
+      <juice-field class="na-field-md" label="Notification id">
+        <input juiceInput name="request" [(ngModel)]="draft.request" data-testid="filter-request"></juice-field>
+      <juice-field class="na-field-md" label="From">
+        <input juiceInput type="datetime-local" name="from" [(ngModel)]="draft.from"></juice-field>
+      <juice-field class="na-field-md" label="To">
+        <input juiceInput type="datetime-local" name="to" [(ngModel)]="draft.to"></juice-field>
+      <button juiceButton variant="primary" type="submit" data-testid="filter-apply">Apply</button>
+      <button juiceButton variant="ghost" type="button" (click)="clear()">Clear</button>
     </form>
 
     @if (status() === 'failed') {
@@ -56,14 +51,14 @@ import { tenantRights } from '../shared/rights';
         @if (request()) {
           <span class="na-muted na-small">Replay takes no notification id: clear it to replay what the other filters match.</span>
         } @else if (!confirming()) {
-          <button mat-stroked-button type="button" (click)="confirming.set(true)" [disabled]="!can.operate() || !readAt() || replaying()"
+          <button juiceButton type="button" (click)="confirming.set(true)" [disabled]="!can.operate() || !readAt() || replaying()"
             disabledInteractive aria-describedby="replay-needs-role" data-testid="replay">Replay these failed deliveries</button>
           <na-needs-role id="replay-needs-role" class="na-muted na-small" [allowed]="can.operate()" role="operator" />
         } @else {
           <span>Put back every failed delivery this filter matches{{ list.hasMore() ? '' : ' (' + list.items().length + ')' }}, up to the newest
             shown ({{ readAt() | date: 'HH:mm:ss' }})?</span>
-          <button mat-flat-button type="button" (click)="replay()" [disabled]="replaying()" data-testid="replay-confirm">Replay</button>
-          <button mat-button type="button" (click)="confirming.set(false)">Cancel</button>
+          <button juiceButton variant="primary" type="button" (click)="replay()" [disabled]="replaying()" data-testid="replay-confirm">Replay</button>
+          <button juiceButton variant="ghost" type="button" (click)="confirming.set(false)">Cancel</button>
         }
         @if (replayed(); as r) {
           <span data-testid="replay-result">Replayed {{ r.replayed }}{{ r.skipped ? ', passed over ' + r.skipped + ' (nothing to send, or expired)' : '' }}.
@@ -73,7 +68,7 @@ import { tenantRights } from '../shared/rights';
       </div>
     }
 
-    @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (list.first.isLoading()) { <juice-progress /> }
     @if (list.first.error()) { <na-load-error data-testid="deliveries-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll" naTableScroll="Deliveries"><table class="na-table" data-testid="deliveries">
       <thead><tr><th>Delivery</th><th>Status</th><th>Channel</th><th>Type</th><th>Attempts</th><th>Created</th><th>Last error</th></tr></thead>
@@ -93,7 +88,7 @@ import { tenantRights } from '../shared/rights';
     </table></div>
     <div class="na-more">
       @if (!list.first.error()) { <span class="na-muted">{{ list.items().length }} shown</span> }
-      @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
+      @if (list.hasMore()) { <button juiceButton type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
     </div>`,
 })
 export class DeliveriesPage {

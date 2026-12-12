@@ -1,7 +1,5 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Recipient, RecipientOutcome } from '../core/models';
@@ -9,6 +7,7 @@ import { apiResource, cursorList } from '../shared/resource';
 import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { Badge, LoadError, NaTableScroll, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** Why a recipient got what they got (deferred #36): one sentence per outcome. */
 const WHY: Record<RecipientOutcome, string> = {
@@ -38,13 +37,13 @@ const BYPASSED_EMBEDDED: Record<string, string> = { ...BYPASSED, 'tenant-mute': 
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, DatePipe, RouterLink, LoadError, Badge, TenantLinkPipe, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header class="na-title-mono" [title]="id()" [crumbs]="[{ label: 'Notifications', link: (['notifications'] | naTenant: tenantId()) }]"
       data-testid="notification-id">
-      <button mat-stroked-button type="button" (click)="reload()">Refresh</button>
+      <button juiceButton type="button" (click)="reload()">Refresh</button>
     </jc-page-header>
-    @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (detail.isLoading()) { <juice-progress /> }
     @if (detail.error()) { <p class="na-error" data-testid="notification-error">{{ error() }}</p> }
     @if (detail.value(); as n) {
       <section class="na-card">
@@ -97,7 +96,7 @@ const BYPASSED_EMBEDDED: Record<string, string> = { ...BYPASSED, 'tenant-mute': 
       </table></div>
       @if (recipients.hasMore()) {
         <div class="na-more">@if (!recipients.first.error()) { <span class="na-muted">{{ recipients.items().length }} shown</span> }
-          <button mat-stroked-button type="button" (click)="recipients.more()" [disabled]="recipients.loadingMore()">More</button></div>
+          <button juiceButton type="button" (click)="recipients.more()" [disabled]="recipients.loadingMore()">More</button></div>
       }
     </section>`,
 })

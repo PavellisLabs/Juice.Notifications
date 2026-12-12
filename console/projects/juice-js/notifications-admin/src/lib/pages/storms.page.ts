@@ -1,13 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceButton, JuiceProgress, JuiceSwitch } from '@juice-js/ui';
 
 /**
  * Storms (phase-4-plan I43): a route taking more notifications a minute than the tenant's threshold sends its recipients to digests until
@@ -15,12 +13,12 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatProgressBarModule, MatSlideToggleModule],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, LoadError, JuiceButton, JuiceProgress, JuiceSwitch],
   template: `
     <jc-page-header title="Storms">
-      <mat-slide-toggle [ngModel]="all()" (ngModelChange)="all.set($event)" data-testid="storms-all">Past ones too</mat-slide-toggle>
-      <button mat-stroked-button type="button" (click)="storms.reload()">Refresh</button></jc-page-header>
-    @if (storms.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+      <label class="na-check" data-testid="storms-all"><input type="checkbox" juiceSwitch [ngModel]="all()" (ngModelChange)="all.set($event)"> Past ones too</label>
+      <button juiceButton type="button" (click)="storms.reload()">Refresh</button></jc-page-header>
+    @if (storms.isLoading()) { <juice-progress /> }
     @if (storms.error()) { <na-load-error data-testid="storms-error" [message]="error()" (retry)="storms.reload()" /> }
     <div class="na-table-scroll" naTableScroll="Storms"><table class="na-table" data-testid="storms">
       <thead><tr><th>Route</th><th>Started</th><th>Ended</th><th>Peak a minute</th><th>Sent to digests</th></tr></thead>

@@ -1,9 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { NotificationsAdminApi } from '../core/api.service';
@@ -11,6 +7,7 @@ import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, Pending, sub
 import { apiResource } from '../shared/resource';
 import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** What an application's name, client id and broker user must be (the API's rules, said on their fields before anything is sent). */
 export function applicationIssues(d: { name: string; clientId: string; brokerUser: string }): FieldIssue[] {
@@ -37,50 +34,46 @@ export const SERVICE_APPLICATION = 'notifications';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
-    FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, FormsModule, RouterLink, LoadError, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress],
   host: { class: 'na-page' },
   styles: `:host { display: block; padding: 16px; }`,
   template: `
     <jc-page-header title="Applications">
-      @if (!adding()) { <button mat-flat-button type="button" (click)="startAdding()" [disabled]="!apps.hasValue()" data-testid="application-new">New application</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      @if (!adding()) { <button juiceButton variant="primary" type="button" (click)="startAdding()" [disabled]="!apps.hasValue()" data-testid="application-new">New application</button> }
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">What sends notifications, and for which tenants. Its types are named under its key (<code>billing.invoice-paid</code> for
       <code>billing</code>); it signs in as its client id, and publishes over RabbitMQ as its broker user, if it has one.</p>
     @if (adding()) {
       <form class="na-form na-card" (ngSubmit)="add()" data-testid="application-form">
         <h2>New application</h2>
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-            <input matInput name="key" [(ngModel)]="draft.key" required spellcheck="false" data-testid="application-key" [naError]="errors" naPointer="/key">
-            <mat-hint>Lowercase: its types' namespace. Fixed once added.</mat-hint>
-            @for (e of errors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Name</mat-label>
-            <input matInput name="name" [(ngModel)]="draft.name" required data-testid="application-name" [naError]="errors" naPointer="/name">
-            @for (e of errors.of('/name'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Client id</mat-label>
-            <input matInput name="clientId" [(ngModel)]="draft.clientId" required spellcheck="false" data-testid="application-client-id"
+          <juice-field class="na-field-md" label="Key" hint="Lowercase: its types' namespace. Fixed once added.">
+            <input juiceInput name="key" [(ngModel)]="draft.key" required spellcheck="false" data-testid="application-key" [naError]="errors" naPointer="/key">
+            @for (e of errors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Name">
+            <input juiceInput name="name" [(ngModel)]="draft.name" required data-testid="application-name" [naError]="errors" naPointer="/name">
+            @for (e of errors.of('/name'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Client id" hint="The OAuth client it signs in as.">
+            <input juiceInput name="clientId" [(ngModel)]="draft.clientId" required spellcheck="false" data-testid="application-client-id"
               [naError]="errors" naPointer="/clientId">
-            <mat-hint>The OAuth client it signs in as.</mat-hint>
-            @for (e of errors.of('/clientId'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Broker user</mat-label>
-            <input matInput name="brokerUser" [(ngModel)]="draft.brokerUser" spellcheck="false" data-testid="application-broker-user"
+            @for (e of errors.of('/clientId'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Broker user" hint="Optional: the RabbitMQ user it publishes as.">
+            <input juiceInput name="brokerUser" [(ngModel)]="draft.brokerUser" spellcheck="false" data-testid="application-broker-user"
               [naError]="errors" naPointer="/brokerUser">
-            <mat-hint>Optional: the RabbitMQ user it publishes as.</mat-hint>
-            @for (e of errors.of('/brokerUser'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
+            @for (e of errors.of('/brokerUser'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
         </div>
         <na-form-errors [errors]="errors" [shown]="fields" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy()" data-testid="application-save">Add</button>
-          <button mat-button type="button" (click)="adding.set(false)">Cancel</button>
+          <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="application-save">Add</button>
+          <button juiceButton variant="ghost" type="button" (click)="adding.set(false)">Cancel</button>
         </div>
       </form>
     }
-    @if (apps.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (apps.isLoading()) { <juice-progress /> }
     @if (apps.error()) { <na-load-error data-testid="applications-error" [message]="error()" (retry)="reload()" /> }
     <div class="na-table-scroll" naTableScroll="Applications"><table class="na-table" data-testid="applications">
       <thead><tr><th>Application</th><th>Name</th><th>Client id</th><th>Broker user</th><th>Tenants</th><th>State</th></tr></thead>

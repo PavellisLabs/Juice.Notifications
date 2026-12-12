@@ -1,10 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Alias, Subscriber } from '../core/models';
@@ -13,6 +9,7 @@ import { LOCAL_SOURCE, personName } from '../shared/people';
 import { apiResource } from '../shared/resource';
 import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** A local user's fields, as the form holds them (empty for none). */
 function blankLocal() {
@@ -26,14 +23,13 @@ function blankLocal() {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe,
-    NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, FormsModule, RouterLink, TenantLinkPipe, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header [title]="subscriber.value() ? name(subscriber.value()!) : id()"
       [crumbs]="[{ label: 'Subscribers', link: (['subscribers'] | naTenant: tenantId()) }]" data-testid="subscriber-title">
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button>
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button>
     </jc-page-header>
-    @if (subscriber.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (subscriber.isLoading()) { <juice-progress /> }
     @if (subscriber.error()) { <na-load-error data-testid="subscriber-error" [message]="error()" (retry)="reload()" /> }
     @if (subscriber.value(); as s) {
       @if (s.mergedInto) {
@@ -60,23 +56,23 @@ function blankLocal() {
           <form class="na-card na-form" (ngSubmit)="saveLocal(s)" (input)="localSaved.set(false)" data-testid="local-user-form">
             <h2>Local user</h2>
             <div class="na-form-grid">
-              <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Name</mat-label>
-                <input matInput name="name" [(ngModel)]="local.name" data-testid="local-user-name" [naError]="localErrors" naPointer="/name">
-                @for (e of localErrors.of('/name'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-              </mat-form-field>
-              <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Locale</mat-label>
-                <input matInput name="locale" [(ngModel)]="local.locale" placeholder="en" data-testid="local-user-locale" [naError]="localErrors" naPointer="/locale">
-                @for (e of localErrors.of('/locale'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-              </mat-form-field>
-              <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Time zone</mat-label>
-                <input matInput name="timeZone" [(ngModel)]="local.timeZone" placeholder="Asia/Ho_Chi_Minh" data-testid="local-user-time-zone"
+              <juice-field class="na-field-md" label="Name">
+                <input juiceInput name="name" [(ngModel)]="local.name" data-testid="local-user-name" [naError]="localErrors" naPointer="/name">
+                @for (e of localErrors.of('/name'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+              </juice-field>
+              <juice-field class="na-field-md" label="Locale">
+                <input juiceInput name="locale" [(ngModel)]="local.locale" placeholder="en" data-testid="local-user-locale" [naError]="localErrors" naPointer="/locale">
+                @for (e of localErrors.of('/locale'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+              </juice-field>
+              <juice-field class="na-field-md" label="Time zone">
+                <input juiceInput name="timeZone" [(ngModel)]="local.timeZone" placeholder="Asia/Ho_Chi_Minh" data-testid="local-user-time-zone"
                   [naError]="localErrors" naPointer="/timeZone">
-                @for (e of localErrors.of('/timeZone'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-              </mat-form-field>
+                @for (e of localErrors.of('/timeZone'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+              </juice-field>
             </div>
             <na-form-errors [errors]="localErrors" [shown]="localFields" />
             <div class="na-actions">
-              <button mat-flat-button type="submit" [disabled]="busy()" data-testid="local-user-save">Save</button>
+              <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="local-user-save">Save</button>
               @if (localSaved()) { <span role="status" data-testid="local-user-saved">Saved.</span> }
             </div>
           </form>
@@ -91,15 +87,15 @@ function blankLocal() {
         <p class="na-hint">A request naming any of these reaches this person. Linking another subscriber's identity links that subscriber in here.</p>
         @if (!s.mergedInto) {
           <form class="na-form-grid" (ngSubmit)="link()" data-testid="alias-form">
-            <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Source</mat-label>
-              <input matInput name="source" [(ngModel)]="alias.source" spellcheck="false" data-testid="alias-source" [naError]="aliasErrors" naPointer="/source">
-              @for (e of aliasErrors.of('/source'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-            </mat-form-field>
-            <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>External id</mat-label>
-              <input matInput name="externalId" [(ngModel)]="alias.externalId" spellcheck="false" data-testid="alias-id" [naError]="aliasErrors" naPointer="/externalId">
-              @for (e of aliasErrors.of('/externalId'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-            </mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="busy() || !alias.source.trim() || !alias.externalId.trim()" data-testid="alias-link">Link</button>
+            <juice-field class="na-field-md" label="Source">
+              <input juiceInput name="source" [(ngModel)]="alias.source" spellcheck="false" data-testid="alias-source" [naError]="aliasErrors" naPointer="/source">
+              @for (e of aliasErrors.of('/source'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+            </juice-field>
+            <juice-field class="na-field-md" label="External id">
+              <input juiceInput name="externalId" [(ngModel)]="alias.externalId" spellcheck="false" data-testid="alias-id" [naError]="aliasErrors" naPointer="/externalId">
+              @for (e of aliasErrors.of('/externalId'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+            </juice-field>
+            <button juiceButton variant="primary" type="submit" [disabled]="busy() || !alias.source.trim() || !alias.externalId.trim()" data-testid="alias-link">Link</button>
           </form>
           <na-form-errors [errors]="aliasErrors" [shown]="['/source', '/externalId']" [reload]="reloadFn" />
         }
@@ -114,10 +110,10 @@ function blankLocal() {
                 <td class="na-nowrap">
                   @if (confirming() === aliasKey(a)) {
                     <span class="na-confirm">Requests naming it reach {{ a.source }}:{{ a.externalId }} alone again.
-                      <button mat-flat-button type="button" (click)="unlink(a)" [disabled]="busy()" data-testid="alias-unlink-confirm">Unlink</button>
-                      <button mat-button type="button" (click)="confirming.set(null)">Keep</button></span>
+                      <button juiceButton variant="primary" type="button" (click)="unlink(a)" [disabled]="busy()" data-testid="alias-unlink-confirm">Unlink</button>
+                      <button juiceButton variant="ghost" type="button" (click)="confirming.set(null)">Keep</button></span>
                   } @else {
-                    <button mat-button type="button" (click)="confirming.set(aliasKey(a))" data-testid="alias-unlink">Unlink…</button>
+                    <button juiceButton variant="ghost" type="button" (click)="confirming.set(aliasKey(a))" data-testid="alias-unlink">Unlink…</button>
                   }
                 </td>
               </tr>

@@ -275,7 +275,7 @@ try {
         const labels = await page.evaluate(({ id, shell }) => [...document.querySelector(`[data-testid="${id}"]`).querySelectorAll(shell.checkbox)]
           .filter(cb => cb.getClientRects().length > 0).map(cb => {
             const box = cb.querySelector(shell.checkboxControl).getBoundingClientRect();
-            const walker = document.createTreeWalker(cb.querySelector(shell.checkboxLabel), NodeFilter.SHOW_TEXT);
+            const walker = document.createTreeWalker(cb.closest(shell.checkboxLabel), NodeFilter.SHOW_TEXT);
             let text;
             while ((text = walker.nextNode()) && !text.textContent.trim()) { /* skip whitespace */ }
             const range = document.createRange();

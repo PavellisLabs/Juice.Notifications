@@ -92,8 +92,8 @@ export async function submitForm(f: ComponentFixture<unknown>, id: string): Prom
   await settle(f);
 }
 
-/** The one place these specs name the UI shell's elements (Angular Material today); the specs themselves go through the helpers below. */
-const shell = { field: 'mat-form-field', fieldLabel: 'mat-label', fieldError: 'mat-error' };
+/** The one place these specs name the UI shell's elements (Juice UI); the specs themselves go through the helpers below. */
+const shell = { field: 'juice-field', fieldLabel: '.juice-field__label', fieldError: 'juice-field-error' };
 
 /** The form field an element sits in (its control, label or error), or null. */
 export const fieldOf = (el: Element | null): HTMLElement | null => el?.closest<HTMLElement>(shell.field) ?? null;

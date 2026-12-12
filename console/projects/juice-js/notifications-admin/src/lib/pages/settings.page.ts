@@ -1,10 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { TenantSettings } from '../core/models';
@@ -13,6 +9,7 @@ import { apiResource } from '../shared/resource';
 import { LoadError, DisabledInteractive, NeedsRole, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** The API's bounds (TenantSettingsHandler). */
 const MAX_STORM_THRESHOLD = 100_000;
@@ -38,47 +35,43 @@ function drafted(s: TenantSettings): Draft {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, DisabledInteractive, NeedsRole, TenantLinkPipe,
-    NaFieldError, FormErrorsComponent],
+  imports: [PageHeader, LoadError, DatePipe, FormsModule, RouterLink, DisabledInteractive, NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Settings">
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
-    @if (settings.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+    @if (settings.isLoading()) { <juice-progress /> }
     @if (settings.error()) { <na-load-error data-testid="settings-error" [message]="error()" (retry)="reload()" /> }
     @if (settings.value(); as s) {
       <form class="na-form na-card" (ngSubmit)="save(s)" (input)="saved.set(false)" data-testid="settings-form">
         <h2>Storms</h2>
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Storm threshold</mat-label>
-            <input matInput name="stormThreshold" [(ngModel)]="draft.stormThreshold" [disabled]="!can.configure()" inputmode="numeric" [placeholder]="'' + s.defaultStormThreshold"
+          <juice-field class="na-field-lg" label="Storm threshold" hint="Notifications a route takes in a minute before it storms; 0 never. Empty: the default, {{ s.defaultStormThreshold }}.">
+            <input juiceInput name="stormThreshold" [(ngModel)]="draft.stormThreshold" [disabled]="!can.configure()" inputmode="numeric" [placeholder]="'' + s.defaultStormThreshold"
               data-testid="settings-storm-threshold" [naError]="errors" naPointer="/stormThreshold">
-            <mat-hint>Notifications a route takes in a minute before it storms; 0 never. Empty: the default, {{ s.defaultStormThreshold }}.</mat-hint>
-            @for (e of errors.of('/stormThreshold'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
+            @for (e of errors.of('/stormThreshold'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
         </div>
         <p class="na-hint">A storming route sends a digest instead of each notification. <a [routerLink]="['storms'] | naTenant: tenantId()">Storms</a>
           lists the current and past ones.</p>
 
         <h2>Retention</h2>
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Requests and deliveries (days)</mat-label>
-            <input matInput name="requestRetentionDays" [(ngModel)]="draft.requestRetentionDays" [disabled]="!can.configure()" inputmode="numeric"
+          <juice-field class="na-field-lg" label="Requests and deliveries (days)" hint="Empty: the default, {{ s.defaultRequestRetentionDays }}.">
+            <input juiceInput name="requestRetentionDays" [(ngModel)]="draft.requestRetentionDays" [disabled]="!can.configure()" inputmode="numeric"
               [placeholder]="'' + s.defaultRequestRetentionDays" data-testid="settings-request-days" [naError]="errors" naPointer="/requestRetentionDays">
-            <mat-hint>Empty: the default, {{ s.defaultRequestRetentionDays }}.</mat-hint>
-            @for (e of errors.of('/requestRetentionDays'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Rendered content (days)</mat-label>
-            <input matInput name="contentRetentionDays" [(ngModel)]="draft.contentRetentionDays" [disabled]="!can.configure()" inputmode="numeric"
+            @for (e of errors.of('/requestRetentionDays'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-lg" label="Rendered content (days)" [hint]="contentHint(s)" data-testid="settings-content-field">
+            <input juiceInput name="contentRetentionDays" [(ngModel)]="draft.contentRetentionDays" [disabled]="!can.configure()" inputmode="numeric"
               [placeholder]="'' + s.defaultContentRetentionDays" data-testid="settings-content-days" [naError]="errors" naPointer="/contentRetentionDays">
-            <mat-hint data-testid="settings-content-hint">{{ contentHint(s) }}</mat-hint>
-            @for (e of errors.of('/contentRetentionDays'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
+            @for (e of errors.of('/contentRetentionDays'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
         </div>
         <p class="na-hint">Older requests and deliveries are removed with their history; content (the rendered subject and body) goes first, so
           a delivery can be investigated after what it said is gone.</p>
         <na-form-errors [errors]="errors" [shown]="pointers" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy() || !can.configure()" disabledInteractive aria-describedby="settings-needs-role"
+          <button juiceButton variant="primary" type="submit" [disabled]="busy() || !can.configure()" disabledInteractive aria-describedby="settings-needs-role"
             data-testid="settings-save">Save</button>
           <na-needs-role id="settings-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
           @if (saved()) { <span role="status" data-testid="settings-saved">Saved.</span> }

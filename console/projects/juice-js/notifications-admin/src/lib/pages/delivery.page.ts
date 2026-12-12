@@ -1,8 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { AccessService, hasPage } from '../core/access.service';
 import { NotificationsAdminApi } from '../core/api.service';
@@ -10,6 +8,7 @@ import { apiResource } from '../shared/resource';
 import { Badge, DisabledInteractive, LoadError, NaTableScroll, NeedsRole, TenantLinkPipe, problemText, words } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
+import { JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /**
  * One delivery (phase-4c-plan §4): where it went and through what, the recipients it carries, every attempt with its outcome, and, when
@@ -17,13 +16,13 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DisabledInteractive, NeedsRole, NaTableScroll, PageHeader, LoadError, DatePipe, RouterLink, MatButtonModule, MatProgressBarModule, Badge, TenantLinkPipe],
+  imports: [DisabledInteractive, NeedsRole, NaTableScroll, PageHeader, LoadError, DatePipe, RouterLink, Badge, TenantLinkPipe, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header class="na-title-mono" [title]="id()" [crumbs]="[{ label: 'Deliveries', link: (['deliveries'] | naTenant: tenantId()) }]"
       data-testid="delivery-id">
-      <button mat-stroked-button type="button" (click)="detail.reload()">Refresh</button>
+      <button juiceButton type="button" (click)="detail.reload()">Refresh</button>
     </jc-page-header>
-    @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (detail.isLoading()) { <juice-progress /> }
     @if (detail.error()) { <na-load-error data-testid="delivery-error" [message]="error()" (retry)="detail.reload()" /> }
     @if (detail.value(); as d) {
       <section class="na-card">
@@ -32,7 +31,7 @@ import { tenantRights } from '../shared/rights';
           @if (d.delivery.failureCategory) { <span class="na-muted">{{ label(d.delivery.failureCategory) }}</span> }
           <span class="na-spacer"></span>
           @if (d.delivery.status === 'failed') {
-            <button mat-flat-button type="button" (click)="retry()" [disabled]="!can.operate() || retrying()" disabledInteractive
+            <button juiceButton variant="primary" type="button" (click)="retry()" [disabled]="!can.operate() || retrying()" disabledInteractive
               aria-describedby="retry-needs-role" data-testid="retry">Retry</button>
             <na-needs-role id="retry-needs-role" class="na-muted na-small" [allowed]="can.operate()" role="operator" />
           }

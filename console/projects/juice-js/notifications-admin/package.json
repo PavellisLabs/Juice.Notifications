@@ -1,6 +1,6 @@
 {
   "name": "@juice-js/notifications-admin",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "description": "The Notifications Console pages (deliveries, notifications, integrations, routes, templates, people, settings) for an Angular app on juice-layout",
   "author": "Pavellis Labs <dev@pavellis.com>",
   "license": "MIT",
@@ -18,14 +18,15 @@
     "directory": "console/projects/juice-js/notifications-admin"
   },
   "peerDependencies": {
-    "@angular/cdk": "^22.0.0",
     "@angular/common": "^22.0.0",
     "@angular/core": "^22.0.0",
     "@angular/forms": "^22.0.0",
-    "@angular/material": "^22.0.0",
     "@angular/router": "^22.0.0",
-    "@juice-js/core": "^2.5.0 || ^3.0.0-alpha.0 || ^3.1.0-alpha.0",
-    "@juice-js/layout": "^2.5.0 || ^3.0.0-alpha.0 || ^3.1.0-alpha.0",
+    "@juice-js/core": "^3.2.1",
+    "@juice-js/icons": "^3.2.1",
+    "@juice-js/layout": "^3.2.1",
+    "@juice-js/ui": "^3.2.1",
+    "lucide": "^1.0.0",
     "rxjs": "^7.8.0"
   },
   "dependencies": {

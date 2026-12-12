@@ -1,11 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Topic } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
@@ -13,6 +8,7 @@ import { MembersComponent, MembersOf } from '../shared/people';
 import { apiResource } from '../shared/resource';
 import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress, JuiceCheckbox } from '@juice-js/ui';
 
 /** A topic's key, as the API takes it: `observability.service:billing`. */
 const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
@@ -23,38 +19,36 @@ const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, NaFieldError,
-    FormErrorsComponent, MembersComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, LoadError, NaFieldError, FormErrorsComponent, MembersComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress, JuiceCheckbox],
   template: `
     <jc-page-header title="Topics">
-      @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!topics.hasValue()" data-testid="topic-new">New topic</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      @if (!editing()) { <button juiceButton variant="primary" type="button" (click)="edit(null)" [disabled]="!topics.hasValue()" data-testid="topic-new">New topic</button> }
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">A request names one as <code>{{ example }}</code>. People join and leave a self-service topic themselves; only an admin adds
       them to any other.</p>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="topic-form">
         <h2>{{ e.isNew ? 'New topic' : 'Topic ' + draft.key }}</h2>
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-            <input matInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required spellcheck="false" data-testid="topic-key"
+          <juice-field class="na-field-md" label="Key" hint="Such as billing.service:alerts.">
+            <input juiceInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required spellcheck="false" data-testid="topic-key"
               [naError]="errors" naPointer="/key">
-            <mat-hint>Such as billing.service:alerts.</mat-hint>
-            @for (m of errors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Name</mat-label>
-            <input matInput name="name" [(ngModel)]="draft.name" required data-testid="topic-name" [naError]="errors" naPointer="/name">
-            @for (m of errors.of('/name'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-checkbox name="selfService" [(ngModel)]="draft.selfService" data-testid="topic-self-service">People join and leave it themselves</mat-checkbox>
+            @for (m of errors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Name">
+            <input juiceInput name="name" [(ngModel)]="draft.name" required data-testid="topic-name" [naError]="errors" naPointer="/name">
+            @for (m of errors.of('/name'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <label class="na-check" data-testid="topic-self-service"><input type="checkbox" juiceCheckbox name="selfService" [(ngModel)]="draft.selfService"> People join and leave it themselves</label>
         </div>
         <na-form-errors [errors]="errors" [shown]="['/key', '/name']" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy()" data-testid="topic-save">{{ e.isNew ? 'Add' : 'Save' }}</button>
-          <button mat-button type="button" (click)="editing.set(null)">Cancel</button>
+          <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="topic-save">{{ e.isNew ? 'Add' : 'Save' }}</button>
+          <button juiceButton variant="ghost" type="button" (click)="editing.set(null)">Cancel</button>
         </div>
       </form>
     }
-    @if (topics.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (topics.isLoading()) { <juice-progress /> }
     @if (topics.error()) { <na-load-error data-testid="topics-error" [message]="error()" (retry)="reload()" /> }
     <div class="na-table-scroll" naTableScroll="Topics"><table class="na-table" data-testid="topics">
       <thead><tr><th>Topic</th><th>Name</th><th>Joined by</th><th>Subscribers</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
@@ -67,15 +61,15 @@ const TOPIC_KEY_PATTERN = '[A-Za-z0-9][A-Za-z0-9._:\\-]{0,199}';
             <td>{{ t.subscribers }}</td>
             <td class="na-nowrap">{{ t.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
-              <button mat-button type="button" (click)="open.set(open() === t.key ? null : t.key)" data-testid="topic-subscribers">
+              <button juiceButton variant="ghost" type="button" (click)="open.set(open() === t.key ? null : t.key)" data-testid="topic-subscribers">
                 {{ open() === t.key ? 'Hide subscribers' : 'Subscribers' }}</button>
-              <button mat-button type="button" (click)="edit(t)" data-testid="topic-edit">Edit</button>
+              <button juiceButton variant="ghost" type="button" (click)="edit(t)" data-testid="topic-edit">Edit</button>
               @if (confirming() === t.key) {
                 <span class="na-confirm">{{ t.subscribers ? t.subscribers + ' subscriber(s) lose it; requests' : 'Requests' }} naming it reach nobody.
-                  <button mat-flat-button type="button" (click)="delete(t.key)" [disabled]="busy()" data-testid="topic-delete-confirm">Delete</button>
-                  <button mat-button type="button" (click)="confirming.set(null)">Keep</button></span>
+                  <button juiceButton variant="primary" type="button" (click)="delete(t.key)" [disabled]="busy()" data-testid="topic-delete-confirm">Delete</button>
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(null)">Keep</button></span>
               } @else {
-                <button mat-button type="button" (click)="confirming.set(t.key)" data-testid="topic-delete">Delete…</button>
+                <button juiceButton variant="ghost" type="button" (click)="confirming.set(t.key)" data-testid="topic-delete">Delete…</button>
               }
             </td>
           </tr>

@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, Directive, ElementRef, Pipe, PipeTransform, computed, inject, input, output } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
+import { booleanAttribute, ChangeDetectionStrategy, Component, Directive, ElementRef, Pipe, PipeTransform, computed, inject, input, output } from '@angular/core';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 import { Problem } from '../core/models';
+import { JuiceButton } from '@juice-js/ui';
 
 // `wouldSend` (dry run) has no tone on purpose: recorded, not sent; neither done nor under way.
 const OK = new Set(['delivered', 'accepted', 'planned', 'resolved', 'closed', 'enabled']);
@@ -28,9 +28,9 @@ export class Badge {
 @Component({
   selector: 'na-load-error',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule],
+  imports: [JuiceButton],
   template: `<p class="na-error na-load-error" role="alert">{{ message() }}
-    <button mat-button type="button" (click)="retry.emit()" data-testid="retry-load">Retry</button></p>`,
+    <button juiceButton variant="ghost" type="button" (click)="retry.emit()" data-testid="retry-load">Retry</button></p>`,
 })
 export class LoadError {
   readonly message = input.required<string>();
@@ -56,15 +56,21 @@ export class NeedsRole {
 }
 
 /**
- * A button that is off but still reachable (`disabledInteractive`: `aria-disabled`, in the tab order) does nothing when pressed. Material
- * only halts that click for links, and this listener runs before the template's `(click)`, so it stops the action and a form submit.
+ * A button that is off but still reachable: its `[disabled]` becomes `aria-disabled` (Juice UI draws it disabled), never the native
+ * attribute, so it stays in the tab order and can point at why (`aria-describedby`). Pressed, it does nothing: this listener runs before
+ * the template's `(click)`, so it stops the action and a form submit.
  */
-@Directive({ selector: 'button[disabledInteractive]' })
+@Directive({
+  selector: 'button[disabledInteractive]',
+  host: { '[attr.aria-disabled]': 'disabled() ? "true" : null' },
+})
 export class DisabledInteractive {
+  readonly disabled = input(false, { transform: booleanAttribute });
+
   constructor() {
     const button = inject<ElementRef<HTMLButtonElement>>(ElementRef).nativeElement;
     button.addEventListener('click', event => {
-      if (button.getAttribute('aria-disabled') === 'true') {
+      if (this.disabled()) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
@@ -103,11 +109,15 @@ export function problemText(error: unknown): string {
   if (e.status === 0) return "The API couldn't be reached.";
   if (e.status === 401) return 'Your sign-in has ended: sign in again.';
   if (e.status === 403) return problem?.detail ?? "You don't administer this tenant.";
-  // A gateway's or the server's own failure says no more than its status's title ("Service Unavailable"): a sentence, with the status.
-  if (problem && !problem.detail && e.status && e.status >= 500) {
+  // A gateway's or the server's own failure says no more than its status's title ("Service Unavailable"), or is a proxy's HTML page:
+  // a sentence, with the status.
+  const markup = typeof e.error === 'string' && /^\s*</.test(e.error);
+  if (((problem && !problem.detail) || markup) && e.status && e.status >= 500) {
     return [502, 503, 504].includes(e.status) ? `The service is unavailable (${e.status}).` : `The service failed (${e.status}).`;
   }
-  return problem?.detail ?? problem?.title ?? (typeof e.error === 'string' && e.error ? e.error : e.message ?? 'Something went wrong.');
+  // A text body is shown only when it is text: markup (a proxy's error page) never is.
+  const text = typeof e.error === 'string' && e.error && !markup ? e.error : null;
+  return problem?.detail ?? problem?.title ?? text ?? e.message ?? 'Something went wrong.';
 }
 
 /** A date-time input's value (local, minutes) as an ISO instant, or undefined. */
