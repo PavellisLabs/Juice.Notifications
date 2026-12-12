@@ -1,5 +1,14 @@
 # @juice-js/notifications-admin
 
+## 0.6.1
+
+From the Pavellis Observability 2.2.1 UX pass. No API, option or peer changes.
+
+- **A type's data schema is reachable by keyboard.** A long schema scrolls inside its box; the box now takes the focus and is a region
+  named "Schema", with the same focus ring as the scrolling tables (axe scrollable-region-focusable).
+- **Code in hints and notes** (a template's `{{ data.field }}`, `Subject:`) is set in the template editor's face (`--juice-font-mono`),
+  not the browser's monospace.
+
 ## 0.6.0
 
 The pages are built on Juice UI (`@juice-js/ui` 3.2) and no longer use Angular Material (#111): fields, selects, buttons, checkboxes,

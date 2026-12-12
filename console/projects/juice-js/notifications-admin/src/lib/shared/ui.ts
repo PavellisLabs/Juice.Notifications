@@ -78,7 +78,7 @@ export class DisabledInteractive {
   }
 }
 
-/** A table's scroll box, reachable by keyboard when it scrolls: focusable, and a named region (the value is the name). */
+/** A scroll box (a table's, a long schema), reachable by keyboard when it scrolls: focusable, and a named region (the value is the name). */
 @Directive({
   selector: '[naTableScroll]',
   host: { tabindex: '0', role: 'region', '[attr.aria-label]': 'naTableScroll()' },
