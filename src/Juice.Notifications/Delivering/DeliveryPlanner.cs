@@ -322,8 +322,8 @@ namespace Juice.Notifications.Delivering
         /// <summary>
         /// A person's destinations (design §6.2, §6.4): each of their contact points (and those of an identity linked into them) that is verified,
         /// not failed, and on a channel the type has a template for, through the tenant's first enabled integration for that channel. None of
-        /// these rules bends for a mandatory type. The same address on two linked identities is one destination. First, always, the person's inbox
-        /// (phase-2-plan I17), through the tenant's own inbox integration, with or without an inbox template. Then each device their apps registered,
+        /// these rules bends for a mandatory type. The same address on two linked identities is one destination. First the person's inbox
+        /// (phase-2-plan I17), through the tenant's own inbox integration, with or without an inbox template, unless the type keeps out of it. Then each device their apps registered,
         /// on a push channel the type has a template for (phase-4-plan I42), through the tenant's first enabled integration of that channel whose kind
         /// is the device's platform; one token registered by two linked identities is one destination.
         /// </summary>
@@ -333,9 +333,13 @@ namespace Juice.Notifications.Delivering
             var self = await People.DirectoryReader.SelfAsync(db, row.TenantId, subscriberId, ct);
             var declared = await db.Templates.AsNoTracking().Where(t => t.TypeId == type.Id && (t.TenantId == null || t.TenantId == row.TenantId))
                 .Select(t => t.Channel).Distinct().ToListAsync(ct);
-            var inbox = await inboxes.EnsureAsync(db, row.TenantId, ct);
-            List<Destination> destinations = [new Destination(DestinationKeys.Inbox(subscriberId), Channels.Inbox, inbox,
-                JsonSerializer.Serialize(new { subscriber = subscriberId }, Snapshot), null)];
+            List<Destination> destinations = [];
+            if (type.Inbox)
+            {
+                var inbox = await inboxes.EnsureAsync(db, row.TenantId, ct);
+                destinations.Add(new Destination(DestinationKeys.Inbox(subscriberId), Channels.Inbox, inbox,
+                    JsonSerializer.Serialize(new { subscriber = subscriberId }, Snapshot), null));
+            }
             var points = (await db.ContactPoints.AsNoTracking()
                 .Where(c => c.TenantId == row.TenantId && self.Contains(c.SubscriberId) && c.VerifiedAt != null && c.Health != ContactHealth.Failed
                     && declared.Contains(c.Channel))

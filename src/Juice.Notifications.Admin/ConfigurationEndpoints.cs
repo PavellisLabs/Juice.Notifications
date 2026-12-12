@@ -104,7 +104,7 @@ namespace Juice.Notifications.Api
                     d.Priority, d.Mandatory, d.ExternalRecipients, d.Correlation, d.Schema, d.ServiceType,
                     d.Versions.Select(v => new TypeVersionResponse(v.Key, v.Version, v.Name, v.SchemaHash, v.CreatedAt)).ToList(),
                     d.Channels.Select(c => new TenantTypeChannelDetailResponse(c.Channel, c.Declared, c.Overridden,
-                        c.Locales.Select(l => new TenantTypeLocaleResponse(l.Locale, l.Declared, l.Overridden)).ToList())).ToList()));
+                        c.Locales.Select(l => new TenantTypeLocaleResponse(l.Locale, l.Declared, l.Overridden)).ToList())).ToList()) { Inbox = d.Inbox });
             });
             types.MapGet("/types/{key}/templates/{channel}", async (Guid tenantId, string key, string channel, string? locale, Types.TenantTemplateReader reader,
                 CancellationToken ct) =>

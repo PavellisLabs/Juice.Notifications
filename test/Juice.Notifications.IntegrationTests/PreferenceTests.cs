@@ -46,7 +46,8 @@ namespace Juice.Notifications.IntegrationTests
         private sealed record Person(ResolvedPerson Resolved, Guid Id, string Address);
 
         /// <summary>Sets up the mail integration and the fake resolver, and declares a normal and a mandatory type of one new category.</summary>
-        private async Task<(string Normal, string Mandatory, string Category)> TypesAsync(string templates = """{ "email": "Subject: Hello\n\nHello." }""")
+        private async Task<(string Normal, string Mandatory, string Category)> TypesAsync(string templates = """{ "email": "Subject: Hello\n\nHello." }""",
+            bool? inbox = null)
         {
             using var admin = people.App.Client(await LocalStack.AdminTokenAsync());
             await OkAsync<JsonElement>(admin.PutAsJsonAsync($"{Tenant}/integrations/mail", new PutIntegrationBody("email", "smtp",
@@ -58,7 +59,7 @@ namespace Juice.Notifications.IntegrationTests
             foreach (var (key, mandatory) in new[] { (stem + ".normal", false), (stem + ".mandatory", true) })
             {
                 await OkAsync<JsonElement>(producer.PutAsJsonAsync($"/api/v1/applications/{ProducerApp.Key}/types",
-                    new DeclareTypeBody(key, "Hello", category, null, "normal", mandatory, null, Json("""{ "type": "object" }"""), null, null, null, Json(templates)), Ct));
+                    new DeclareTypeBody(key, "Hello", category, null, "normal", mandatory, null, Json("""{ "type": "object" }"""), null, null, null, Json(templates)) { Inbox = inbox }, Ct));
             }
             return (stem + ".normal", stem + ".mandatory", category);
         }
@@ -355,6 +356,36 @@ namespace Juice.Notifications.IntegrationTests
             {
                 InboxOnly((await PlannedAsync(await SendAsync(type, crew), 1))[pat.Id]);
             }
+        }
+
+        /// <summary>
+        /// A type declared without the inbox (#105): people get it by email but no inbox item, mandatory or not. In quiet hours a normal one
+        /// waits whole (nothing goes now), and a mandatory one goes past them by email. The type's version says so.
+        /// </summary>
+        [Fact]
+        public async Task A_type_without_the_inbox_reaches_people_on_their_other_channels_only()
+        {
+            LocalStack.RequireAvailable();
+            var (normal, mandatory, _) = await TypesAsync(inbox: false);
+            var (crew, members) = await CrewAsync("pat", "sam");
+            var (pat, sam) = (members[0], members[1]);
+            foreach (var type in new[] { normal, mandatory })
+            {
+                var planned = (await PlannedAsync(await SendAsync(type, crew), 2))[sam.Id];
+                Assert.Equal(RecipientOutcome.Planned, planned.Recipient.Outcome);
+                Assert.Equal([(Channels.Email, DeliveryStatus.Accepted)], planned.Deliveries);
+            }
+
+            await QuietAsync(pat, TimeSpan.FromHours(2));
+            var (waiting, none) = (await PlannedAsync(await SendAsync(normal, crew), 2))[pat.Id];
+            Assert.Equal(RecipientOutcome.Deferred, waiting.Outcome);
+            Assert.Empty(none);
+            var (past, email) = (await PlannedAsync(await SendAsync(mandatory, crew), 2))[pat.Id];
+            Assert.Equal([BypassedRules.QuietHours], past.Bypassed);
+            Assert.Equal([(Channels.Email, DeliveryStatus.Accepted)], email);
+
+            using var producer = people.App.Client(await LocalStack.ProducerTokenAsync());
+            Assert.False((await OkAsync<TypeVersionDetailResponse>(producer.GetAsync($"/api/v1/applications/{ProducerApp.Key}/types/{normal}/versions/1", Ct))).Inbox);
         }
 
         /// <summary>

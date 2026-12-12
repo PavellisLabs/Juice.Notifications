@@ -53,6 +53,7 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
             <tr><th>Priority</th><td>{{ t.priority }}</td></tr>
             <tr><th>Mandatory</th><td>{{ t.mandatory ? 'yes: preferences and mutes by pattern never hold it' : 'no' }}</td></tr>
             <tr><th>External recipients</th><td>{{ t.externalRecipients ? 'allowed' : 'no' }}</td></tr>
+            <tr><th>Inbox</th><td>{{ t.inbox ? 'yes' : 'no: email, chat and other channels only' }}</td></tr>
             <tr><th>Correlation key</th><td>{{ t.correlation }}</td></tr>
           </tbody></table>
         </section>

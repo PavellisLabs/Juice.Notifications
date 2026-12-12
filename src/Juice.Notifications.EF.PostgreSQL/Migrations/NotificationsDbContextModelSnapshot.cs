@@ -2112,6 +2112,10 @@ namespace Juice.Notifications.EF.PostgreSQL.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("external_recipients");
 
+                    b.Property<bool>("Inbox")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inbox");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasMaxLength(200)
