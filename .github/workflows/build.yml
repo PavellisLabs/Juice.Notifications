@@ -75,6 +75,8 @@ jobs:
       - run: npm ci
       - run: npx ng test --watch=false
       - run: npm run build:lib
+      # The admin pages are on Juice UI: Material must not come back, in the host or the package (#111).
+      - run: npm run check:no-material
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
