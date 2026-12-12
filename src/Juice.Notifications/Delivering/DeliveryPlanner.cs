@@ -125,6 +125,11 @@ namespace Juice.Notifications.Delivering
                 .Select(i => new { i.DestinationKey, i.Channel }).ToListAsync(ct)).Select(i => (i.DestinationKey, i.Channel)).ToHashSet();
             var rendered = new Dictionary<string, Rendered>(StringComparer.Ordinal);
             var destinations = await DestinationsAsync(db, row, type, ct);
+            if (NotForThem(type, row, destinations) && existing.Count == 0)
+            {
+                db.Recipients.Remove(row);
+                return;
+            }
             var (turnedOff, deferUntil) = (false, (DateTimeOffset?)null);
             if (row.Kind == RecipientKind.Subscriber && row.SubscriberId is { } person)
             {
@@ -216,6 +221,13 @@ namespace Juice.Notifications.Delivering
                 context.Wakes.Add(DeliveryStageNames.Dispatcher);
             }
         }
+
+        /// <summary>
+        /// A type kept out of the inbox (#105) that has no channel to this person: it isn't meant for them, so they get no recipient, as someone
+        /// outside the audience doesn't. Not a failure. (A type with the inbox always has a destination for a person.)
+        /// </summary>
+        internal static bool NotForThem(NotificationType type, NotificationRecipient row, List<Destination> destinations)
+            => !type.Inbox && row.Kind == RecipientKind.Subscriber && destinations.Count == 0;
 
         internal async Task<List<Destination>> DestinationsAsync(NotificationsDbContext db, NotificationRecipient row, NotificationType type, CancellationToken ct)
         {

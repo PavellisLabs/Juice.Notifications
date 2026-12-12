@@ -389,6 +389,29 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         /// <summary>
+        /// A person a type without the inbox can't reach (no contact point) gets no recipient: the type isn't meant for them, so nothing failed,
+        /// as for someone outside the audience. The same person gets a type with the inbox there.
+        /// </summary>
+        [Fact]
+        public async Task A_person_a_type_without_the_inbox_cant_reach_gets_no_recipient()
+        {
+            LocalStack.RequireAvailable();
+            var (withoutInbox, _, _) = await TypesAsync(inbox: false);
+            var (withInbox, _, _) = await TypesAsync();
+            var (crew, members) = await CrewAsync("pat");
+            var pat = members[0];
+            var inboxOnly = new ResolvedPerson(FakePeopleResolver.Source, $"ivy-{crew}", "ivy");
+            people.People.Groups[crew] = [.. people.People.Groups[crew], inboxOnly];
+
+            var planned = await PlannedAsync(await SendAsync(withoutInbox, crew), 1);
+            Assert.Equal([pat.Id], planned.Keys);
+            Assert.Equal([(Channels.Email, DeliveryStatus.Accepted)], planned[pat.Id].Deliveries);
+
+            var both = await PlannedAsync(await SendAsync(withInbox, crew), 2);
+            InboxOnly(both.Single(p => p.Key != pat.Id).Value);
+        }
+
+        /// <summary>
         /// §6.4 tenant mute: holds a normal type whatever it matches by; a mandatory type only when it names the type exactly (no wildcard), which
         /// its response flags. Cancelling it lets the type through again.
         /// </summary>

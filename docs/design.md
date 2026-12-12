@@ -217,7 +217,8 @@ requests accepted under them can still be validated, rendered and replayed (D10)
 `inbox` (optional, default `true`): `false` keeps the type out of people's inboxes; they still get it on their other channels (email, chat,
 push), and routes are unchanged. It suits a follow-up whose outcome the first item already shows, such as `observability.alert.resolved`
 after the firing's correlation is resolved. A mandatory type may set it: it still goes past opt-outs and quiet hours, without an inbox item.
-A person the type reaches by no other channel gets nothing, and their recipient is failed with nothing to deliver to.
+A person the type reaches by no other channel isn't meant to get it: they get no recipient, as someone outside the audience doesn't (not a
+failure).
 
 ### 5.2 Sending
 
