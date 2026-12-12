@@ -9,7 +9,7 @@
     <RepositoryUrl>https://github.com/PavellisLabs/Juice.Notifications</RepositoryUrl>
 
     <!-- CI sets the suffix (alpha.N, beta.N) or, for a release, the whole version from the release tag -->
-    <VersionPrefix>0.3.0</VersionPrefix>
+    <VersionPrefix>0.5.0</VersionPrefix>
     <VersionSuffix>local.$([System.DateTime]::Now.ToString(`yyyyMMdd`)).1</VersionSuffix>
   </PropertyGroup>
 
