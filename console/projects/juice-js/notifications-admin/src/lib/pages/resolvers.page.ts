@@ -1,18 +1,13 @@
 import { DatePipe, JsonPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Resolver } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, SECRET_REF_HINT, keyIssue, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
 import { apiResource } from '../shared/resource';
 import { LoadError, NaTableScroll, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress, JuiceCheckbox } from '@juice-js/ui';
 
 /** What each kind's `settings` hold, as a new resolver's starting point. */
 const RESOLVER_SETTINGS: Record<string, Record<string, unknown>> = { identity: { directory: '' }, local: {}, topic: {} };
@@ -30,14 +25,13 @@ const KIND_HINTS: Record<string, string> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, JsonPipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
-    MatSelectModule, NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, JsonPipe, FormsModule, LoadError, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress, JuiceCheckbox],
   template: `
     <jc-page-header title="Resolvers">
       @if (!editing()) {
-        <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!resolvers.hasValue() || !kinds.hasValue()" data-testid="resolver-new">New resolver</button>
+        <button juiceButton variant="primary" type="button" (click)="edit(null)" [disabled]="!resolvers.hasValue() || !kinds.hasValue()" data-testid="resolver-new">New resolver</button>
       }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">A request names people through one of these: <code>{{ example }}</code>. Routes and addresses need none.</p>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="resolver-form">
@@ -45,53 +39,50 @@ const KIND_HINTS: Record<string, string> = {
         <!-- Made afresh on each edit: ngModel writes nothing to a select whose model value is unchanged. -->
         @for (g of [generation()]; track g) {
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-            <input matInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required data-testid="resolver-key" [naError]="errors" naPointer="/key">
-            <mat-hint>Requests name it.</mat-hint>
-            @for (m of errors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Kind</mat-label>
-            <mat-select name="kind" [(ngModel)]="draft.kind" (ngModelChange)="kindChanged()" [disabled]="!e.isNew" required data-testid="resolver-kind"
+          <juice-field class="na-field-md" label="Key" hint="Requests name it.">
+            <input juiceInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required data-testid="resolver-key" [naError]="errors" naPointer="/key">
+            @for (m of errors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Kind" [hint]="e.isNew ? '' : 'Fixed: another kind is another resolver.'">
+            <juice-select name="kind" [(ngModel)]="draft.kind" (ngModelChange)="kindChanged()" [disabled]="!e.isNew" required data-testid="resolver-kind"
               [naError]="errors" naPointer="/kind">
               @for (k of kindOptions(); track k.kind) {
-                <mat-option [value]="k.kind">{{ k.kind }}@if (k.unlisted) { <span class="na-muted"> (not in this deployment)</span> }</mat-option>
+                <juice-option [value]="k.kind">{{ k.kind }}@if (k.unlisted) { <span class="na-muted"> (not in this deployment)</span> }</juice-option>
               }
-            </mat-select>
-            @if (!e.isNew) { <mat-hint>Fixed: another kind is another resolver.</mat-hint> }
-            @for (m of errors.of('/kind'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-checkbox name="enabled" [(ngModel)]="draft.enabled" data-testid="resolver-enabled">Enabled</mat-checkbox>
+            </juice-select>
+            @for (m of errors.of('/kind'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <label class="na-check" data-testid="resolver-enabled"><input type="checkbox" juiceCheckbox name="enabled" [(ngModel)]="draft.enabled"> Enabled</label>
         </div>
         }
         @if (kindHint()) { <p class="na-hint">{{ kindHint() }}</p> }
         <div class="na-actions" data-testid="resolver-handles">
           <span class="na-small">Handles</span>
           @for (h of handleOptions(); track h) {
-            <mat-checkbox [name]="'handles-' + h" [ngModel]="draft.handles.includes(h)" (ngModelChange)="toggle(h, $event)" [attr.data-handle]="h">{{ h }}</mat-checkbox>
+            <label class="na-check"><input type="checkbox" juiceCheckbox [name]="'handles-' + h" [ngModel]="draft.handles.includes(h)" (ngModelChange)="toggle(h, $event)" [attr.data-handle]="h"> {{ h }}</label>
           } @empty { <span class="na-muted na-small">Pick a kind.</span> }
         </div>
         @for (m of errors.of('/handles'); track $index) { <div class="na-error na-small" data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</div> }
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Settings (JSON)</mat-label>
-            <textarea matInput name="settings" [(ngModel)]="draft.settings" rows="4" spellcheck="false" data-testid="resolver-settings"
+          <juice-field class="na-field-full" label="Settings (JSON)">
+            <textarea juiceInput name="settings" [(ngModel)]="draft.settings" rows="4" spellcheck="false" data-testid="resolver-settings"
               [naError]="errors" naPointer="/settings"></textarea>
-            @for (m of errors.of('/settings'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Secret reference</mat-label>
-            <input matInput name="secretRef" [(ngModel)]="draft.secretRef" autocomplete="off" spellcheck="false" data-testid="resolver-secret-ref"
+            @for (m of errors.of('/settings'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-full" label="Secret reference" hint="Only if the kind needs one. {{ secretHint }}">
+            <input juiceInput name="secretRef" [(ngModel)]="draft.secretRef" autocomplete="off" spellcheck="false" data-testid="resolver-secret-ref"
               [naError]="errors" naPointer="/secretRef">
-            <mat-hint>Only if the kind needs one. {{ secretHint }}</mat-hint>
-            @for (m of errors.of('/secretRef'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
+            @for (m of errors.of('/secretRef'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
         </div>
         <na-form-errors [errors]="errors" [shown]="shown" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy()" data-testid="resolver-save">{{ e.isNew ? 'Create' : 'Save' }}</button>
-          <button mat-button type="button" (click)="editing.set(null)">Cancel</button>
+          <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="resolver-save">{{ e.isNew ? 'Create' : 'Save' }}</button>
+          <button juiceButton variant="ghost" type="button" (click)="editing.set(null)">Cancel</button>
         </div>
       </form>
     }
-    @if (resolvers.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (resolvers.isLoading()) { <juice-progress /> }
     @if (resolvers.error()) { <na-load-error data-testid="resolvers-error" [message]="error()" (retry)="reload()" /> }
     @if (kinds.error()) { <p class="na-error" data-testid="resolver-kinds-error">The deployment's resolver kinds couldn't be read, so none can be added: {{ kindsError() }}</p> }
     <div class="na-table-scroll" naTableScroll="Resolvers"><table class="na-table" data-testid="resolvers">
@@ -108,13 +99,13 @@ const KIND_HINTS: Record<string, string> = {
             <td class="na-nowrap">{{ r.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
               @if (r.managedBy === 'api') {
-                <button mat-button type="button" (click)="edit(r)" [disabled]="!kinds.hasValue()" data-testid="resolver-edit">Edit</button>
+                <button juiceButton variant="ghost" type="button" (click)="edit(r)" [disabled]="!kinds.hasValue()" data-testid="resolver-edit">Edit</button>
                 @if (confirming() === r.key) {
                   <span class="na-confirm">Requests naming it reach nobody through it.
-                    <button mat-flat-button type="button" (click)="delete(r.key)" [disabled]="busy()" data-testid="resolver-delete-confirm">Delete</button>
-                    <button mat-button type="button" (click)="confirming.set(null)">Keep</button></span>
+                    <button juiceButton variant="primary" type="button" (click)="delete(r.key)" [disabled]="busy()" data-testid="resolver-delete-confirm">Delete</button>
+                    <button juiceButton variant="ghost" type="button" (click)="confirming.set(null)">Keep</button></span>
                 } @else {
-                  <button mat-button type="button" (click)="confirming.set(r.key)" data-testid="resolver-delete">Delete…</button>
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(r.key)" data-testid="resolver-delete">Delete…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(r)">read only</span> }
             </td>

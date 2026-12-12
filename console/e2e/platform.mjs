@@ -39,8 +39,10 @@ try {
   // Requests kept a day: an empty content field keeps content that long too (it goes with its deliveries), and its hint says so.
   await tess.getByTestId('settings-request-days').fill('1');
   await tess.getByTestId('settings-content-days').fill('');
-  const hint = await tess.getByTestId('settings-content-hint').innerText();
-  check(hint.includes('so 1 here'), `an empty content field with requests kept a day says it keeps content a day (${hint.slice(0, 80)})`, problems);
+  // The field is always there (its hint and errors are not): wait for the edit to replace the refusal with the hint.
+  await tess.getByTestId('settings-content-field').getByText(/so 1 here/).waitFor({ timeout: 5000 }).catch(() => {});
+  const hint = await tess.getByTestId('settings-content-field').innerText();
+  check(hint.includes('so 1 here'), `an empty content field with requests kept a day says it keeps content a day (${hint.slice(0, 240)})`, problems);
   await fill('50', '30', '7');
   await tess.getByTestId('settings-saved').waitFor({ timeout: 10000 }).catch(() => {});
   const stored = await adminApi('GET', tenantPath('settings'));

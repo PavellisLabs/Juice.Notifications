@@ -1,51 +1,16 @@
-// Juice Notifications admin page styles. `@use` the module once, in the app's global styles, and the pages are styled:
+// Juice Notifications admin page styles. `@use` the module once, in the app's global styles, after @juice-js/design-tokens:
 //
-//   @use '@juice-js/notifications-admin';                          // layout, and a default light and dark (.dark) palette
-//   :root { @include notifications-admin.colors($light-theme); }  // optional: colours from the app's own theme
-//   .dark { @include notifications-admin.colors($dark-theme); }   // again under the app's own dark-mode selector
+//   @use '@juice-js/notifications-admin';
 //
-// colors() writes the --na-* custom properties the pages read, from an Angular Material (M2) theme: text, background, card and divider
-// from its background and foreground palettes, links from primary, errors from warn; "ok" and "warn" from Material's green and amber.
-// Without colors(), the pages follow juice-layout's layout.theme() when the app has it. The defaults sit under zero-specificity :where()
-// selectors, so the app's colors() wins whatever the order.
-@use '@angular/material' as mat;
-@use 'sass:color';
-@use 'sass:map';
+// The pages read --na-* custom properties, set from the design tokens' --juice-* semantic colours, so they follow the theme and palette the
+// viewer picked, light and dark, like the rest of the app. A host may set any --na-* itself.
 @use '@juice-js/layout/page-header';
 
-@function _hue($palette, $light, $dark, $is-dark) {
-  @return mat.m2-get-color-from-palette($palette, if(sass($is-dark): $dark; else: $light));
-}
-
-/// The --na-* colour properties from an Angular Material (M2) theme.
-@mixin colors($theme) {
-  $config: mat.m2-get-color-config($theme);
-  $is-dark: map.get($config, is-dark);
-  $background: map.get($config, background);
-  $foreground: map.get($config, foreground);
-  $surface: map.get($background, card);
-  $tint: if(sass($is-dark): 22%; else: 14%);
-  $status: (
-    ok: _hue(mat.m2-define-palette(mat.$m2-green-palette), 800, 300, $is-dark),
-    warn: if(sass($is-dark): _hue(mat.m2-define-palette(mat.$m2-amber-palette), 300, 300, true); else: _hue(mat.m2-define-palette(mat.$m2-deep-orange-palette), 900, 900, false)),
-    bad: _hue(map.get($config, warn), 700, 300, $is-dark),
-    none: color.mix(color.change(map.get($foreground, secondary-text), $alpha: 1), $surface, 70%),
-  );
-  --na-surface: #{$surface};
-  --na-border: #{map.get($foreground, divider)};
-  --na-text: #{map.get($foreground, text)};
-  --na-muted: #{map.get($foreground, secondary-text)};
-  --na-accent: #{_hue(map.get($config, primary), 700, 200, $is-dark)};
-  @each $name, $value in $status {
-    --na-#{$name}: #{$value};
-    --na-#{$name}-bg: #{color.mix($value, $surface, $tint)};
-  }
-}
 
 @mixin _layout() {
   .na-muted { color: var(--na-muted); }
   .na-small { font-size: 12px; }
-  .na-mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; word-break: break-all; }
+  .na-mono { font-family: var(--juice-font-mono); font-size: 13px; word-break: break-all; }
   .na-nowrap { white-space: nowrap; }
   .na-nowrap .na-mono { word-break: normal; }
   // A filter form that folds behind its toggle on a narrow screen (the deliveries list); wider, the toggle is hidden and the form always shown.
@@ -59,7 +24,7 @@
   .na-spacer { flex: 1; }
   // .jc-sr-only (read by screen readers, not shown: an action column's header) comes with the page header, from @juice-js/layout/page-header.
   // A page title that is an id or a key, in the monospace face, broken anywhere.
-  .na-title-mono .jc-page-title { font-family: 'JetBrains Mono', Consolas, monospace; word-break: break-all; }
+  .na-title-mono .jc-page-title { font-family: var(--juice-font-mono); word-break: break-all; }
   .na-notice { padding: 8px 12px; border-left: 3px solid var(--na-warn); background: var(--na-warn-bg); font-size: 13px; margin-bottom: 12px; }
 
   .na-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px;
@@ -68,47 +33,41 @@
   // way up (start), so an error under one never moves a neighbour's top edge. Whatever isn't a field (a checkbox, a button, a note) sits
   // centred in its cell.
   .na-form-grid, .na-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px 12px;
-    align-items: start; margin-bottom: 12px; @include mat.form-field-density(-1);
-    // The controls' density is pinned beside the field's, so the offset below holds in any host theme.
-    @include mat.checkbox-density(-2); @include mat.radio-density(-2); @include mat.slide-toggle-density(-2);
+    align-items: start; margin-bottom: 12px;
     > * { min-width: 0; }
-    > :not(mat-form-field) { align-self: center; justify-self: start; }
-    // A checkbox, radio group or slide toggle is anchored to the top of its cell, not centred: its box then stays level with the
-    // neighbouring field's input line whatever an error or hint under that field adds to the row. 10px is measured, for the fill
-    // appearance with the field at density -1 and the controls at -2 (pinned above): e2e/forms-layout.mjs.
-    > mat-checkbox, > mat-slide-toggle, > mat-radio-group { align-self: start; margin-top: 10px; }
-    // A label that wraps keeps the box at the first line, not centred beside all of them.
-    > mat-checkbox .mdc-form-field { align-items: flex-start; }
-    // 6px puts the label's first line level with the box (measured, e2e/forms-layout.mjs: the 18px box is centred in its 32px state layer,
-    // the 20px label line is not).
-    > mat-checkbox .mdc-form-field > .mdc-label { padding-top: 6px; }
-    > mat-form-field { width: 100%; } }
+    > :not(juice-field) { align-self: center; justify-self: start; }
+    // A checkbox or switch is anchored to the top of its cell, not centred: its first line sits level with the middle of the neighbouring
+    // field's control (below that field's label, 1.25rem), whatever an error or hint under that field adds to the row (e2e/forms-layout.mjs).
+    > .na-check { align-self: start; margin-top: calc(1.25rem + var(--juice-field-label-gap) + (var(--juice-control-height-md) - 1.25rem) / 2); }
+    > juice-field { width: 100%; } }
+  // A checkbox or switch with its label: the box level with the label's first line when it wraps.
+  .na-check { display: inline-flex; align-items: flex-start; gap: 8px; line-height: 1.25rem; cursor: pointer;
+    > [juiceCheckbox] { flex: none; margin-block: calc((1.25rem - var(--juice-checkbox-size)) / 2) 0; }
+    &:has(> [juiceSwitch]) { align-items: center; } }
   // Width scale, in columns: sm and md one, lg two (the whole row where the grid is narrower than two columns), full the whole row.
   .na-field-sm, .na-field-md { grid-column: span 1; }
   .na-field-lg { grid-column: 1 / -1; }
   .na-field-full { grid-column: 1 / -1; width: 100%; }
   @container na-form (min-width: 420px) { .na-field-lg { grid-column: span 2; } }
-  // The errors under a field wrap inside it, and a label never loses its tail to the field's width.
-  mat-form-field.mat-mdc-form-field { max-width: 100%;
-    .mat-mdc-form-field-error-wrapper, .mat-mdc-form-field-subscript-wrapper { overflow-wrap: anywhere; }
-    .mat-mdc-form-field-error { font-size: 12px; } }
-  // Above Material's `font: inherit` on its inputs (.mat-mdc-form-field-input-control twice), so a template is edited in a monospace font.
-  .na-code, .mat-mdc-form-field-input-control.mat-mdc-form-field-input-control.na-code { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
-  .na-pre { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; margin: 0;
+  // The errors under a field wrap inside it, and a template is edited in a monospace font.
+  juice-field { max-width: 100%; }
+  juice-field-error { overflow-wrap: anywhere; }
+  .na-code, [juiceInput].na-code { font-family: var(--juice-font-mono); font-size: 13px; }
+  .na-pre { font-family: var(--juice-font-mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; margin: 0;
     max-height: 480px; overflow: auto; }
   .na-preview-part { margin-bottom: 12px; }
   .na-preview-html { width: 100%; min-height: 180px; border: 1px solid var(--na-border); border-radius: 4px; background: #fff; }
-  .na-form { display: flex; flex-direction: column; gap: 4px; container: na-form / inline-size; @include mat.form-field-density(-1);
-    textarea { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; } }
+  .na-form { display: flex; flex-direction: column; gap: 4px; container: na-form / inline-size;
+    textarea { font-family: var(--juice-font-mono); font-size: 13px; } }
   .na-hint { color: var(--na-muted); font-size: 12px; margin: 0 0 4px; }
   // A link inside running text is told from it by more than colour (axe link-in-text-block): underlined.
   // Only inside the notifications pages (the tenant shell's page area, or a page of their own), never a host's own paragraphs; buttons and tiles stay plain.
-  :is(.na-tenant-page, .na-page) a:not([mat-button], [mat-flat-button], [mat-stroked-button], .na-tile, .jc-crumb), .na-tenant-bar a { color: var(--na-accent); }
+  :is(.na-tenant-page, .na-page) a:not([juiceButton], .na-tile, .jc-crumb), .na-tenant-bar a { color: var(--na-accent); }
   // On the notice's tinted background (warn-bg) the accent is under 4.5:1 in dark (3.81): its links take the text colour, underlined. Its muted text is
   // lifted toward the text colour for the same reason (3.97 on the dark warn-bg; 4.98 at 85%).
   :is(.na-tenant-page, .na-page) .na-notice a { color: inherit; }
   .na-notice .na-muted { color: color-mix(in srgb, var(--na-text) 85%, transparent); }
-  :is(.na-tenant-page, .na-page) :is(p, .na-hint, .na-notice, .na-prose) a:not([mat-button], [mat-flat-button], [mat-stroked-button], .na-tile) { text-decoration: underline; }
+  :is(.na-tenant-page, .na-page) :is(p, .na-hint, .na-notice, .na-prose) a:not([juiceButton], .na-tile) { text-decoration: underline; }
   .na-confirm { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   // A disabled or ended row: its text steps back to the muted colour (an opacity would drop links and badges under 3:1, axe color-contrast).
   .na-off td { color: var(--na-muted); }
@@ -148,33 +107,18 @@
   .na-bad { background: var(--na-bad-bg); color: color-mix(in srgb, var(--na-bad) 55%, var(--na-text)); }
 }
 
-// The defaults: juice-layout's --juice-* tokens when the app has layout.theme() (Material 3), so the pages show the
-// palette the viewer picked, light and dark, like the rest of the app; else indigo on white, and the same under
-// juice-layout's dark mode (.dark).
-@mixin _defaults($values) {
-  @each $name, $value in $values {
-    --na-#{$name}: var(--juice-#{$name}, #{$value});
-  }
-}
-// The type scale and page gutter, as the core Console's (13 px body, 12 px small, 12 px / 20 px page padding); a layout that publishes
-// --juice-font-size, --juice-font-size-small, --juice-font-size-title or --juice-gutter-* sets them for every Console.
+// The colours, from the design tokens' semantic colours (light, dark and the palette follow them). The type scale and page gutter as the
+// core Console's (13 px body, 12 px small, 12 px / 20 px page padding); a layout that publishes --juice-font-size, --juice-font-size-small,
+// --juice-font-size-title or --juice-gutter-* sets them for every Console.
 :where(:root) {
   --na-font-size: var(--juice-font-size, 13px);
   --na-font-size-small: var(--juice-font-size-small, 12px);
   --na-font-size-title: var(--juice-font-size-title, 18px);
   --na-gutter-y: var(--juice-gutter-y, 12px);
   --na-gutter-x: var(--juice-gutter-x, 20px);
-  @include _defaults((surface: #fff, border: rgba(0, 0, 0, .12), text: rgba(0, 0, 0, .87), muted: rgba(0, 0, 0, .6), accent: #303f9f,
-    ok: #2e7d32, ok-bg: #e3efe3, warn: #bf360c, warn-bg: #f6e4dc, bad: #d32f2f, bad-bg: #f9e0e0, none: #616161, none-bg: #eee));
+  @each $name in (surface, border, text, muted, accent, ok, ok-bg, warn, warn-bg, bad, bad-bg, none, none-bg) {
+    --na-#{$name}: var(--juice-#{$name});
+  }
 }
-:where(.dark) {
-  @include _defaults((surface: #424242, border: rgba(255, 255, 255, .12), text: #fff, muted: rgba(255, 255, 255, .7), accent: #c5cae9,
-    ok: #81c784, ok-bg: #4d5e4e, warn: #ffd54f, warn-bg: #6b6143, bad: #ef9a9a, bad-bg: #6b4d4d, none: #bdbdbd, none-bg: #555));
-}
-// The layout's page header (@juice-js/layout/page-header) reads --jc-border/--jc-muted, else --juice-border/--juice-muted. A host without
-// layout.theme() (colors() only) has no --juice-* tokens, so the header's rule and crumbs take the pages' own divider and muted colours, set
-// on the header only (never globally, so a host that also loads the core Console keeps the core's own --jc-* everywhere else). --na-*
-// follow the theme, so dark mode follows too. Its type sizes come from layout's --jc-font-* scale, each with a fallback.
-.jc-page-header { --jc-border: var(--na-border); --jc-muted: var(--na-muted); }
 
 @include _layout();

@@ -1,7 +1,5 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
@@ -11,6 +9,7 @@ import { Badge, LoadError, NaTableScroll, DisabledInteractive, NeedsRole, Tenant
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 import { IntegrationForm, SavedChannel } from './integration-form';
+import { JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /**
  * The tenant's integrations (phase-4c-plan §4): each provider connection by channel, in failover order, with its targets. A new one is
@@ -18,12 +17,12 @@ import { IntegrationForm, SavedChannel } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, RouterLink, MatButtonModule, LoadError,MatProgressBarModule, DisabledInteractive, NeedsRole, Badge, TenantLinkPipe, IntegrationForm],
+  imports: [NaTableScroll, PageHeader, DatePipe, RouterLink, LoadError, DisabledInteractive, NeedsRole, Badge, TenantLinkPipe, IntegrationForm, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Delivery channels">
-      @if (!creating()) { <button mat-flat-button type="button" (click)="open()" [disabled]="!providers.value() || !integrations.hasValue() || !can.configure()"
+      @if (!creating()) { <button juiceButton variant="primary" type="button" (click)="open()" [disabled]="!providers.value() || !integrations.hasValue() || !can.configure()"
         disabledInteractive aria-describedby="integrations-needs-role" data-testid="integration-new">New channel</button> }
-      <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
+      <button juiceButton type="button" (click)="refresh()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="integrations-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     <!-- Only with the list read: a PUT creates or replaces, so a new key is checked against the tenant's. -->
     @if (creating() && integrations.hasValue() && providers.value(); as available) {
@@ -31,7 +30,7 @@ import { IntegrationForm, SavedChannel } from './integration-form';
         <na-integration-form [tenantId]="tenantId()" [providers]="available" [takenKeys]="keys()" (saved)="created($event)" (cancelled)="cancel()" />
       </section>
     }
-    @if (integrations.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (integrations.isLoading()) { <juice-progress /> }
     @if (integrations.error() || providers.error()) { <na-load-error data-testid="integrations-error" [message]="error()" (retry)="refresh()" /> }
     <div class="na-table-scroll" naTableScroll="Channels"><table class="na-table" data-testid="integrations">
       <thead><tr><th>Channel</th><th>Kind</th><th>Priority</th><th>State</th><th>Targets</th><th>Secret reference</th><th>Updated</th></tr></thead>

@@ -1,9 +1,5 @@
 import { ChangeDetectionStrategy, Component, WritableSignal, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { Observable, Subscription } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
@@ -11,6 +7,7 @@ import { Subscriber } from '../core/models';
 import { FormErrors, FormErrorsComponent, NaFieldError, Pending, rowAction, submit, whenChanged } from './forms';
 import { apiResource } from './resource';
 import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from './ui';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** The source a local user's identity has (the `local` resolver's people). */
 export const LOCAL_SOURCE = 'local';
@@ -67,23 +64,22 @@ export interface MembersOf {
 @Component({
   selector: 'na-members',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe, NaFieldError,
-    FormErrorsComponent],
+  imports: [NaTableScroll, FormsModule, RouterLink, LoadError, TenantLinkPipe, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress],
   template: `
     <section class="na-card" data-testid="members">
       <h2>{{ title() }}</h2>
       <form class="na-form-grid" (ngSubmit)="add()" data-testid="member-add-form">
-        <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Source</mat-label>
-          <input matInput name="source" [(ngModel)]="draft.source" spellcheck="false" data-testid="member-source"></mat-form-field>
-        <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>External id</mat-label>
-          <input matInput name="externalId" [(ngModel)]="draft.externalId" spellcheck="false" data-testid="member-id" [naError]="errors" naPointer="/externalId">
-          @for (e of errors.of('/externalId'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-        </mat-form-field>
-        <button mat-flat-button type="submit" [disabled]="busy() || !draft.externalId.trim() || !draft.source.trim()" data-testid="member-add">Add</button>
+        <juice-field class="na-field-md" label="Source">
+          <input juiceInput name="source" [(ngModel)]="draft.source" spellcheck="false" data-testid="member-source"></juice-field>
+        <juice-field class="na-field-md" label="External id">
+          <input juiceInput name="externalId" [(ngModel)]="draft.externalId" spellcheck="false" data-testid="member-id" [naError]="errors" naPointer="/externalId">
+          @for (e of errors.of('/externalId'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+        </juice-field>
+        <button juiceButton variant="primary" type="submit" [disabled]="busy() || !draft.externalId.trim() || !draft.source.trim()" data-testid="member-add">Add</button>
       </form>
       <p class="na-hint">By identity: <code>local</code> and a local user's id, or the source a request named them by (an identity directory's).</p>
       <na-form-errors [errors]="errors" [shown]="['/externalId']" />
-      @if (members.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+      @if (members.isLoading()) { <juice-progress /> }
       @if (members.error()) { <na-load-error data-testid="members-error" [message]="error()" (retry)="members.reload()" /> }
       <div class="na-table-scroll" naTableScroll="Members"><table class="na-table">
         <thead><tr><th>Person</th><th>Identity</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
@@ -94,10 +90,10 @@ export interface MembersOf {
               <td class="na-mono na-small">{{ s.source }}:{{ s.externalId }}</td>
               <td class="na-nowrap">
                 @if (confirming() === s.id) {
-                  <button mat-flat-button type="button" (click)="remove(s.id)" [disabled]="busy()" data-testid="member-remove-confirm">Remove</button>
-                  <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
+                  <button juiceButton variant="primary" type="button" (click)="remove(s.id)" [disabled]="busy()" data-testid="member-remove-confirm">Remove</button>
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
-                  <button mat-button type="button" (click)="confirming.set(s.id)" data-testid="member-remove">Remove…</button>
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(s.id)" data-testid="member-remove">Remove…</button>
                 }
               </td>
             </tr>

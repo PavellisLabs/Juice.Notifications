@@ -1,14 +1,10 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, Directive, effect, ElementRef, forwardRef, inject, Injector, input, Signal, signal, untracked, WritableSignal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { ErrorStateMatcher } from '@angular/material/core';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { afterNextRender, ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, DestroyRef, Directive, effect, ElementRef, forwardRef, inject, Injector, input, Signal, signal, untracked, WritableSignal } from '@angular/core';
+import { FormsModule, NgControl } from '@angular/forms';
 import { ManagedBy, Match, PRIORITIES, Priority, Problem } from '../core/models';
 import { Observable, Subscription } from 'rxjs';
 import { problemText } from './ui';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceIconButton } from '@juice-js/ui';
+import { JuiceIcon } from '@juice-js/icons';
 
 /** One refused field: its JSON pointer, and a message that names the field and the rule. */
 export interface FieldIssue { pointer: string; message: string }
@@ -191,7 +187,7 @@ export function whenChanged(source: () => unknown, act: () => void): void {
 }
 
 /** The first enabled field inside `root` (a selector). */
-export const firstField = (root: string) => `${root} :is(input, select, textarea, mat-select, [role="combobox"]):not([disabled])`;
+export const firstField = (root: string) => `${root} :is(input, select, textarea, [role="combobox"]):not([disabled])`;
 
 /**
  * Call in a field initializer. The returned function focuses, after the next render, the first of the selectors that matches in the page:
@@ -226,61 +222,61 @@ export function pointerSegment(name: string): string {
 }
 
 /**
- * Marks a form control (`matInput`, `mat-select`, a chip grid) as refused while its form has errors for its pointer (`/a|/b` for several,
- * `/a$` for `/a` alone). The errors themselves are `<mat-error>` children of the control's `mat-form-field`, one per message:
+ * Marks a form control (`[juiceInput]`, `<juice-select>`) as refused while its form has errors for its pointer (`/a|/b` for several,
+ * `/a$` for `/a` alone). The errors themselves are `<juice-field-error hint="Patterns, comma-separated; * for any run of characters. Empty: any type.">` children of the control's `<juice-field>`, one per message:
  *
- *   `@for (e of errors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }`
+ *   `@for (e of errors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }`
  *
- * An edit of the control drops its errors, and the first marked control in the document takes the focus when errors arrive.
+ * A refused control carries the refusal as its own error (`server`) and is marked touched: Juice UI shows a control's error edge and
+ * `aria-invalid` from its validity once touched, so they show at once, empty or not. Its next edit revalidates it, which clears `server`. An edit of the control drops its errors, and the first marked control in the document takes the focus when errors arrive.
  */
 @Directive({
   selector: '[naError]',
-  providers: [{ provide: ErrorStateMatcher, useExisting: forwardRef(() => NaFieldError) }],
-  // Material leaves `aria-invalid` off an empty required input (a pristine field isn't invalid); a refused one is, empty or not.
   // Not `change`: it fires on blur, when the focus leaves for the first marked field after a submit, and would take the errors it just showed.
-  host: { '(input)': 'edited()', '(selectionChange)': 'edited()', '[attr.aria-invalid]': 'invalid() ? "true" : null' },
+  host: { '(input)': 'edited()', '(valueChange)': 'edited()' },
 })
-export class NaFieldError extends ErrorStateMatcher {
+export class NaFieldError {
   readonly naError = input.required<FormErrors>();
   readonly naPointer = input.required<string>();
-  protected readonly invalid = computed(() => this.naError().of(this.naPointer()).length > 0);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-
+  private readonly control = inject(NgControl, { self: true, optional: true });
+  private readonly view = inject(ChangeDetectorRef);
   constructor() {
-    super();
     let seen: number | null = null;
     effect(() => {
       const errors = this.naError();
       const tick = errors.focusTick();
+      const refused = errors.of(this.naPointer()).length > 0;
       untracked(() => {
+        if (refused) {
+          this.control?.control?.setErrors({ ...this.control.control.errors, server: true });
+          this.control?.control?.markAsTouched();
+          // Juice UI reads a control's validity when its view is checked: this runs after that check, so ask for another.
+          this.view.markForCheck();
+        }
         // The tick this control was made under is not news.
         if (seen === null) seen = tick;
         else if (tick !== seen) {
           seen = tick;
-          if (errors.of(this.naPointer()).length) errors.offerFocus(this.element);
+          // A select's host doesn't take the focus; its trigger (the combobox) does.
+          if (refused) errors.offerFocus(this.element.querySelector<HTMLElement>('[role="combobox"]') ?? this.element);
         }
       });
     });
   }
-
-  override isErrorState(): boolean {
-    return this.naError().of(this.naPointer()).length > 0;
-  }
-
   protected edited(): void {
     this.naError().drop(this.naPointer().split('|'));
   }
 }
-
 /** A form's sentence (how many fields to fix, or what the API said), and the field errors it has no field for (with their pointers). */
 @Component({
   selector: 'na-form-errors',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule],
+  imports: [JuiceButton],
   template: `
     @if (errors().summary()) {
       <div class="na-error na-small" role="alert" data-testid="form-error">{{ errors().summary() }}
-        @if (errors().conflict() && reload()) { <button mat-button type="button" (click)="reload()!()" data-testid="form-reload">Reload</button> }
+        @if (errors().conflict() && reload()) { <button juiceButton variant="ghost" type="button" (click)="reload()!()" data-testid="form-reload">Reload</button> }
       </div>
     }
     @for (e of errors().others(shown()); track $index) {
@@ -292,22 +288,18 @@ export class FormErrorsComponent {
   readonly shown = input<string[] | ((pointer: string) => boolean)>([]);
   readonly reload = input<(() => void) | null>(null);
 }
-
 /** Who owns a row, when it isn't the API: such a row is shown, not edited. */
 export function managedNote(managedBy: ManagedBy | undefined): string {
   return managedBy === 'config' ? "From the deployment's configuration: change it there."
     : managedBy === 'service' ? "The service's own: it can't be changed or deleted." : '';
 }
-
 /**
  * A key as the API takes it: 1–63 lowercase letters, digits or hyphens, starting with a letter. The hyphen is escaped: browsers compile an
  * input's `pattern` with the `v` flag, where a bare `-` in a class is a syntax error and the pattern is dropped.
  */
 export const KEY_PATTERN = '[a-z][a-z0-9\\-]{0,62}';
-
 /** A match as a form edits it: types one per line or comma, a row per label matcher, a minimum priority or none. */
 export interface MatchDraft { types: string; labels: { name: string; matcher: string }[]; minPriority: Priority | ''; }
-
 export function matchDraft(match: Match | null | undefined): MatchDraft {
   const types = match?.type === undefined ? [] : Array.isArray(match.type) ? match.type : [match.type];
   return {
@@ -316,7 +308,6 @@ export function matchDraft(match: Match | null | undefined): MatchDraft {
     minPriority: match?.minPriority ?? '',
   };
 }
-
 /** The draft as the API takes it: one type as a string, several as a list, empty parts left out (`{}` matches everything). */
 export function matchOf(draft: MatchDraft): Match {
   const match: Match = {};
@@ -328,7 +319,6 @@ export function matchOf(draft: MatchDraft): Match {
   if (draft.minPriority) match.minPriority = draft.minPriority;
   return match;
 }
-
 /**
  * What {@link matchOf} can't send as typed: a label matcher without a name, or one name twice (an object keeps one of them, so the other
  * condition would vanish without a word). Every such row, in one list; empty when the draft is fine.
@@ -338,7 +328,6 @@ export function matchOf(draft: MatchDraft): Match {
  * be, so a label named "1" or "#1" never collides with it.
  */
 const ROW_POINTER = '/match/labels//';
-
 export function matchIssues(draft: MatchDraft): FieldIssue[] {
   const issues: FieldIssue[] = [];
   const seen = new Set<string>();
@@ -356,16 +345,13 @@ export function matchIssues(draft: MatchDraft): FieldIssue[] {
   });
   return issues;
 }
-
 /** The draft's type patterns, as {@link matchOf} sends them: whitespace and commas separate them, empty parts are nothing. */
 function typesOf(draft: MatchDraft): string[] {
   return draft.types.split(/[\s,]+/).map(t => t.trim()).filter(Boolean);
 }
-
 /** Whether the draft names nothing to match: no type, no label (one with a name) and no minimum priority, so it takes every notification. */
 export const everyNotification = (draft: MatchDraft): boolean =>
   !typesOf(draft).length && !draft.labels.some(l => l.name.trim()) && !draft.minPriority;
-
 /** A match in one line, for a list: `sample.alert.* · env=prod · severity in(high,critical) · high and above`. */
 export function matchText(match: Match | null | undefined): string {
   const parts: string[] = [];
@@ -376,7 +362,6 @@ export function matchText(match: Match | null | undefined): string {
   if (match?.minPriority) parts.push(`${match.minPriority} and above`);
   return parts.length ? parts.join(' · ') : 'every notification';
 }
-
 /**
  * A route's or a mute's match (design §6.3): type patterns (`*` for any run of characters), label matchers (`value`, `=value`, `!=value`,
  * `=~regex`, `in(a,b)`) and a minimum priority. The API's errors under `/match` show on their parts.
@@ -384,39 +369,38 @@ export function matchText(match: Match | null | undefined): string {
 @Component({
   selector: 'na-match-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, NaFieldError],
+  imports: [FormsModule, NaFieldError, JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceIconButton, JuiceIcon],
   template: `
     <div class="na-form-grid">
-      <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Types</mat-label>
-        <input matInput [name]="name() + '-types'" [(ngModel)]="draft().types" [disabled]="disabled()" placeholder="sample.alert.*, sample.job.failed"
+      <juice-field class="na-field-lg" label="Types">
+        <input juiceInput [name]="name() + '-types'" [(ngModel)]="draft().types" [disabled]="disabled()" placeholder="sample.alert.*, sample.job.failed"
           data-testid="match-types" [naError]="errors()" naPointer="/match/type|/match$">
-        <mat-hint>Patterns, comma-separated; * for any run of characters. Empty: any type.</mat-hint>
         @for (e of errors().of('/match/type|/match$'); track $index) {
-          <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error>
-        }</mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Minimum priority</mat-label>
-        <mat-select [name]="name() + '-priority'" [(ngModel)]="draft().minPriority" [disabled]="disabled()" data-testid="match-priority"
+          <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error>
+        }</juice-field>
+      <juice-field class="na-field-sm" label="Minimum priority">
+        <juice-select [name]="name() + '-priority'" [(ngModel)]="draft().minPriority" [disabled]="disabled()" data-testid="match-priority"
           [naError]="errors()" naPointer="/match/minPriority">
-          <mat-option value="">Any</mat-option>
-          @for (p of priorities; track p) { <mat-option [value]="p">{{ p }}</mat-option> }
-        </mat-select>
+          <juice-option value="">Any</juice-option>
+          @for (p of priorities; track p) { <juice-option [value]="p">{{ p }}</juice-option> }
+        </juice-select>
         @for (e of errors().of('/match/minPriority'); track $index) {
-          <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error>
-        }</mat-form-field>
+          <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error>
+        }</juice-field>
     </div>
     @for (label of draft().labels; track $index; let i = $index) {
       <div class="na-form-grid" data-testid="match-label">
-        <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Label</mat-label>
-          <input matInput [name]="name() + '-label-' + i" [(ngModel)]="label.name" [disabled]="disabled()" data-testid="match-label-name"
+        <juice-field class="na-field-sm" label="Label">
+          <input juiceInput [name]="name() + '-label-' + i" [(ngModel)]="label.name" [disabled]="disabled()" data-testid="match-label-name"
             [naError]="errors()" [naPointer]="labelPointer(label, i)">
           @for (e of errors().of(labelPointer(label, i)); track $index) {
-            <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error>
-          }</mat-form-field>
-        <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Matches</mat-label>
-          <input matInput [name]="name() + '-matcher-' + i" [(ngModel)]="label.matcher" [disabled]="disabled()" placeholder="prod, !=dev, in(high,critical)"
-            data-testid="match-label-matcher"></mat-form-field>
+            <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error>
+          }</juice-field>
+        <juice-field class="na-field-md" label="Matches">
+          <input juiceInput [name]="name() + '-matcher-' + i" [(ngModel)]="label.matcher" [disabled]="disabled()" placeholder="prod, !=dev, in(high,critical)"
+            data-testid="match-label-matcher"></juice-field>
         @if (!disabled()) {
-          <button mat-icon-button type="button" (click)="removeLabel(i)" aria-label="Remove the label matcher"><mat-icon>close</mat-icon></button>
+          <button juiceIconButton type="button" (click)="removeLabel(i)" aria-label="Remove the label matcher"><juice-icon name="x" /></button>
         }
       </div>
     }
@@ -425,7 +409,7 @@ export function matchText(match: Match | null | undefined): string {
       <div class="na-error na-small" data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</div>
     }
     @if (!disabled()) {
-      <button mat-button type="button" (click)="draft().labels.push({ name: '', matcher: '' })" data-testid="match-add-label">Add a label matcher</button>
+      <button juiceButton variant="ghost" type="button" (click)="draft().labels.push({ name: '', matcher: '' })" data-testid="match-add-label">Add a label matcher</button>
     }`,
 })
 export class MatchEditorComponent {

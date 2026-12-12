@@ -1,15 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { apiResource } from '../shared/resource';
 import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { LoadError, NaTableScroll, TenantLinkPipe, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
+import { JuiceField, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /**
  * The types the tenant receives (phase-4c-plan §4, M39): each application's types linked to the tenant, at their latest version, and the
@@ -17,17 +14,17 @@ import { PageHeader } from '@juice-js/layout';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, FormsModule, RouterLink, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, TenantLinkPipe],
+  imports: [NaTableScroll, PageHeader, FormsModule, RouterLink, LoadError, TenantLinkPipe, JuiceField, JuiceInput, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Types">
-      <button mat-stroked-button type="button" (click)="types.reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      <button juiceButton type="button" (click)="types.reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <p class="na-hint">@if (embedded) { What your applications send. A type's templates are the application's; you can put your own over them. }
       @else { What the tenant's applications send. A type's templates are the application's; the tenant can put its own over them. }</p>
     <div class="na-filters">
-      <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Find</mat-label>
-        <input matInput [ngModel]="find()" (ngModelChange)="find.set($event)" placeholder="key, name or application" data-testid="types-find"></mat-form-field>
+      <juice-field class="na-field-md" label="Find">
+        <input juiceInput [ngModel]="find()" (ngModelChange)="find.set($event)" placeholder="key, name or application" data-testid="types-find"></juice-field>
     </div>
-    @if (types.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (types.isLoading()) { <juice-progress /> }
     @if (types.error()) { <na-load-error data-testid="types-error" [message]="error()" (retry)="types.reload()" /> }
     <div class="na-table-scroll" naTableScroll="Types"><table class="na-table" data-testid="types">
       <thead><tr><th>Type</th><th>Name</th><th>Application</th><th>Version</th><th>Templates</th></tr></thead>

@@ -36,6 +36,7 @@ try {
     const from = paul.url();
     await switcher.click();
     const options = paul.getByRole('option');
+    await options.first().waitFor({ timeout: 5000 }).catch(() => {});
     const count = await options.count();
     check(count > 1, `paul's switcher lists his tenants (${count})`, problems);
     // Another tenant: an option whose id (its title; the label is the name) is not the one in the URL.

@@ -2,11 +2,6 @@ import { DatePipe, JsonPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { AccessService, hasPage } from '../core/access.service';
@@ -18,6 +13,7 @@ import { LoadError, NaTableScroll, DisabledInteractive, NeedsRole, TenantLinkPip
 import { PageHeader } from '@juice-js/layout';
 import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { tenantRights } from '../shared/rights';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** The locale every type has; others only as the type declares them (the API refuses a tenant's own in any other). */
 const DEFAULT_LOCALE = 'en';
@@ -33,14 +29,13 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, MatSelectModule,
-    DisabledInteractive, NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule, DisabledInteractive, NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header class="na-title-mono" [title]="key()" [crumbs]="[{ label: 'Types', link: (['types'] | naTenant: tenantId()) }]"
       data-testid="type-title">
-      <button mat-stroked-button type="button" (click)="refresh()" data-testid="refresh">Refresh</button>
+      <button juiceButton type="button" (click)="refresh()" data-testid="refresh">Refresh</button>
     </jc-page-header>
-    @if (detail.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (detail.isLoading()) { <juice-progress /> }
     @if (detail.error()) { <na-load-error data-testid="type-error" [message]="detailError()" (retry)="detail.reload()" /> }
     @if (detail.value(); as t) {
       <div class="na-grid-2">
@@ -65,12 +60,12 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
           <!-- Made afresh after a refused move: ngModel doesn't rewrite a select whose bound value didn't change. -->
           @for (g of [groupGeneration()]; track g) {
           <div class="na-filters">
-            <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Group</mat-label>
-              <mat-select [ngModel]="t.groupChosen ? t.group : ''" (ngModelChange)="move($event)" [disabled]="busy() || !groups.hasValue()"
+            <juice-field class="na-field-md" label="Group">
+              <juice-select [ngModel]="t.groupChosen ? t.group : ''" (ngModelChange)="move($event)" [disabled]="busy() || !groups.hasValue()"
                 data-testid="type-group-select">
-                <mat-option value="">The type's own</mat-option>
-                @for (g of groups.value() ?? []; track g.key) { <mat-option [value]="g.key">{{ g.name }} ({{ g.key }})</mat-option> }
-              </mat-select></mat-form-field>
+                <juice-option value="">The type's own</juice-option>
+                @for (g of groups.value() ?? []; track g.key) { <juice-option [value]="g.key">{{ g.name }} ({{ g.key }})</juice-option> }
+              </juice-select></juice-field>
           </div>
           }
           @if (groups.error()) { <p class="na-error">The display groups couldn't be read: {{ groupsError() }}</p> }
@@ -86,20 +81,20 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
           <p class="na-notice" data-testid="templates-service">The service's own type: its templates stay as they are.</p>
         }
         <div class="na-filters">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Channel</mat-label>
-            <mat-select [ngModel]="channel()" (ngModelChange)="pick($event, defaultLocale)" [disabled]="dirty()" data-testid="template-channel">
+          <juice-field class="na-field-sm" label="Channel">
+            <juice-select [ngModel]="channel()" (ngModelChange)="pick($event, defaultLocale)" [disabled]="dirty()" data-testid="template-channel">
               @for (c of t.channels; track c.channel) {
-                <mat-option [value]="c.channel">{{ c.channel }}{{ c.overridden ? ' (own)' : c.declared ? '' : ' (none)' }}</mat-option>
+                <juice-option [value]="c.channel">{{ c.channel }}{{ c.overridden ? ' (own)' : c.declared ? '' : ' (none)' }}</juice-option>
               }
-            </mat-select></mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Locale</mat-label>
-            <mat-select [ngModel]="locale()" (ngModelChange)="pick(channel(), $event)" [disabled]="dirty()" data-testid="template-locale">
-              @for (l of locales(); track l.locale) { <mat-option [value]="l.locale">{{ l.locale }}{{ l.overridden ? ' (own)' : '' }}</mat-option> }
-            </mat-select></mat-form-field>
+            </juice-select></juice-field>
+          <juice-field class="na-field-sm" label="Locale">
+            <juice-select [ngModel]="locale()" (ngModelChange)="pick(channel(), $event)" [disabled]="dirty()" data-testid="template-locale">
+              @for (l of locales(); track l.locale) { <juice-option [value]="l.locale">{{ l.locale }}{{ l.overridden ? ' (own)' : '' }}</juice-option> }
+            </juice-select></juice-field>
           @if (dirty()) { <span class="na-muted na-small">Save or revert to pick another.</span> }
         </div>
         @if (locale() !== defaultLocale) { <p class="na-hint">Deliveries render {{ defaultLocale }} today; other locales are kept for when they don't.</p> }
-        @if (template.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+        @if (template.isLoading()) { <juice-progress /> }
         @if (template.error()) { <na-load-error data-testid="template-error" [message]="templateError()" (retry)="template.reload()" /> }
         @if (template.value(); as tpl) {
           <div class="na-grid-2">
@@ -109,11 +104,11 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
                 @else if (tpl.application !== null) { The application's. Change it and save to make it {{ own.toLowerCase() }}. }
                 @else { No template on this channel{{ locale() === defaultLocale ? '' : ' in this locale' }}: one written here is {{ own.toLowerCase() }}. }
               </p>
-              <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Template (Scriban)</mat-label>
-                <textarea matInput class="na-code" rows="14" spellcheck="false" [ngModel]="body()" (ngModelChange)="edited($event)" [disabled]="t.serviceType || !can.configure()"
+              <juice-field class="na-field-full" label="Template (Scriban)">
+                <textarea juiceInput class="na-code" rows="14" spellcheck="false" [ngModel]="body()" (ngModelChange)="edited($event)" [disabled]="t.serviceType || !can.configure()"
                   data-testid="template-body" [naError]="errors" naPointer="/body"></textarea>
-                @for (m of errors.of('/body'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-              </mat-form-field>
+                @for (m of errors.of('/body'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+              </juice-field>
               <p class="na-hint">Data as <code ngNonBindable>{{ data.field }}</code>. A first line <code>Subject:</code> (email) or <code>Title:</code>
                 (inbox, chat, push) sets the heading. <code>passthrough</code> sends the data as is where the channel allows it.</p>
               <na-form-errors [errors]="errors" [shown]="['/body']" />
@@ -122,17 +117,17 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
               }
               @if (!t.serviceType) {
                 <div class="na-actions">
-                  <button mat-flat-button type="button" (click)="save()" [disabled]="busy() || !dirty() || !body().trim() || !can.configure()"
+                  <button juiceButton variant="primary" type="button" (click)="save()" [disabled]="busy() || !dirty() || !body().trim() || !can.configure()"
                     disabledInteractive aria-describedby="template-needs-role" data-testid="template-save">Save</button>
-                  <button mat-button type="button" (click)="revert()" [disabled]="busy() || !dirty() || !can.configure()"
+                  <button juiceButton variant="ghost" type="button" (click)="revert()" [disabled]="busy() || !dirty() || !can.configure()"
                     disabledInteractive aria-describedby="template-needs-role" data-testid="template-revert">Revert</button>
                   @if (tpl.tenant !== null) {
                     @if (confirmingRemove()) {
                       <span class="na-confirm">Use the application's again{{ tpl.application === null ? ' (it has none here: nothing would be sent on this channel by a template)' : '' }}?
-                        <button mat-flat-button type="button" (click)="remove()" [disabled]="busy()" data-testid="template-remove-confirm">Use it</button>
-                        <button mat-button type="button" (click)="confirmingRemove.set(false)">Keep ours</button></span>
+                        <button juiceButton variant="primary" type="button" (click)="remove()" [disabled]="busy()" data-testid="template-remove-confirm">Use it</button>
+                        <button juiceButton variant="ghost" type="button" (click)="confirmingRemove.set(false)">Keep ours</button></span>
                     } @else {
-                      <button mat-button type="button" (click)="confirmingRemove.set(true)" [disabled]="busy() || dirty() || !can.configure()"
+                      <button juiceButton variant="ghost" type="button" (click)="confirmingRemove.set(true)" [disabled]="busy() || dirty() || !can.configure()"
                         disabledInteractive aria-describedby="template-needs-role" data-testid="template-remove">Use the application's…</button>
                     }
                   }
@@ -140,10 +135,9 @@ interface PreviewPart { key: string; kind: 'html' | 'text' | 'json'; value: unkn
                   <na-needs-role id="template-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
                 </div>
               }
-              <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Sample data (JSON)</mat-label>
-                <textarea matInput class="na-code" rows="8" spellcheck="false" [ngModel]="dataShown" (ngModelChange)="data.set($event)" data-testid="template-data"></textarea>
-                <mat-hint>Empty: a sample from the type's schema.</mat-hint>
-              </mat-form-field>
+              <juice-field class="na-field-full" label="Sample data (JSON)" hint="Empty: a sample from the type's schema.">
+                <textarea juiceInput class="na-code" rows="8" spellcheck="false" [ngModel]="dataShown" (ngModelChange)="data.set($event)" data-testid="template-data"></textarea>
+              </juice-field>
             </div>
             <div class="na-preview" aria-live="polite" data-testid="preview">
               <h3>Preview</h3>

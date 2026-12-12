@@ -1,11 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { AccessService, EMPTY_ACCESS, sameId } from '../core/access.service';
 import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
+import { JuiceSelect, JuiceOption } from '@juice-js/ui';
 
 /**
  * A tenant's pages (`/tenants/{id}/…`), under a bar naming the tenant. Someone who administers more than one picks another there and
@@ -15,14 +14,14 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
 @Component({
   selector: 'na-tenant-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatFormFieldModule, MatSelectModule, RouterLink, RouterOutlet],
+  imports: [FormsModule, RouterLink, RouterOutlet, JuiceSelect, JuiceOption],
   styles: `
     .na-tenant-bar { display: flex; align-items: center; gap: 12px; padding: 8px var(--na-gutter-x); font-size: var(--na-font-size);
-      border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd); }
-    .na-tenant-bar .label { color: var(--mat-sys-on-surface-variant, #555); }
+      border-bottom: 1px solid var(--na-border); }
+    .na-tenant-bar .label { color: var(--na-muted); }
     .na-tenant-bar .name { font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
     .na-tenant-bar .platform { margin-left: auto; }
-    .na-tenant-bar mat-form-field { width: 440px; max-width: 100%; }
+    .na-tenant-bar juice-select { width: 440px; max-width: 100%; }
     .na-tenant-page { padding: var(--na-gutter-y) var(--na-gutter-x) 40px; font-size: var(--na-font-size); }
   `,
   template: `
@@ -31,11 +30,9 @@ import { NOTIFICATIONS_ADMIN_OPTIONS, under } from '../core/options';
     <div class="na-tenant-bar" data-testid="tenant-bar">
       @if (tenants().length > 1 || current()?.name) { <span class="label">Tenant</span> }
       @if (tenants().length > 1) {
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-select [ngModel]="current()?.id" (ngModelChange)="switch($event)" aria-label="Tenant" data-testid="tenant-switcher">
-            @for (t of tenants(); track t.id) { <mat-option [value]="t.id" [attr.title]="t.id">{{ t.name || t.id }}</mat-option> }
-          </mat-select>
-        </mat-form-field>
+          <juice-select [ngModel]="current()?.id" (ngModelChange)="switch($event)" label="Tenant" data-testid="tenant-switcher">
+            @for (t of tenants(); track t.id) { <juice-option [value]="t.id" [attr.title]="t.id">{{ t.name || t.id }}</juice-option> }
+          </juice-select>
       } @else if (current()?.name; as name) {
         <!-- With only its id known, a lone tenant's bar names nothing: a GUID says nothing to the person. -->
         <span class="name" data-testid="tenant-name" [attr.title]="current()!.id">{{ name }}</span>

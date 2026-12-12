@@ -1,13 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Integration, Provider } from '../core/models';
 import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_HINT, SETTINGS_FIELDS, isBlankNumber, keyIssue, kindName, submit, validateAll } from '../shared/forms';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceCheckbox } from '@juice-js/ui';
 
 /**
  * A channel's (an integration's) fields (design §9, docs/providers.md): the provider kind, which gives the delivery channel, a new one's
@@ -18,75 +14,71 @@ import { FormErrors, FormErrorsComponent, KIND_HINTS, NaFieldError, SECRET_REF_H
 @Component({
   selector: 'na-integration-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule, NaFieldError,
-    FormErrorsComponent],
+  imports: [FormsModule, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceCheckbox],
   template: `
     <form class="na-form" (ngSubmit)="save()" data-testid="integration-form">
       <!-- Made afresh on each fill: ngModel writes nothing to an input whose model value is unchanged, so a field typed over would keep its text. -->
       @for (g of [generation()]; track g) {
       <div class="na-form-grid">
-        <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Provider</mat-label>
-          <mat-select name="kind" [(ngModel)]="draft.kind" (ngModelChange)="kindChanged()" required data-testid="integration-kind"
+        <juice-field class="na-field-sm" label="Provider">
+          <juice-select name="kind" [(ngModel)]="draft.kind" (ngModelChange)="kindChanged()" required data-testid="integration-kind"
             [naError]="errors" naPointer="/kind">
             @for (p of kinds(); track p.kind) {
-              <mat-option [value]="p.kind">{{ kindName(p.channel, p.kind) }}@if (p.unlisted) { <span class="na-muted">(not in this deployment)</span> }</mat-option>
+              <juice-option [value]="p.kind">{{ kindName(p.channel, p.kind) }}@if (p.unlisted) { <span class="na-muted">(not in this deployment)</span> }</juice-option>
             }
-          </mat-select>
-          @for (e of errors.of('/kind'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-        </mat-form-field>
-        <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-          <input matInput name="key" [(ngModel)]="draft.key" [disabled]="!!existing()" required data-testid="integration-key" [naError]="errors" naPointer="/key">
-          @for (e of errors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-        </mat-form-field>
-        <mat-form-field subscriptSizing="dynamic" class="na-field-sm"><mat-label>Priority</mat-label>
-          <input matInput type="number" name="priority" [(ngModel)]="draft.priority" min="0" data-testid="integration-priority"
+          </juice-select>
+          @for (e of errors.of('/kind'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+        </juice-field>
+        <juice-field class="na-field-md" label="Key">
+          <input juiceInput name="key" [(ngModel)]="draft.key" [disabled]="!!existing()" required data-testid="integration-key" [naError]="errors" naPointer="/key">
+          @for (e of errors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+        </juice-field>
+        <juice-field class="na-field-sm" label="Priority" hint="Lower first; the next one takes over on failure.">
+          <input juiceInput type="number" name="priority" [(ngModel)]="draft.priority" min="0" data-testid="integration-priority"
             [naError]="errors" naPointer="/priority">
-          <mat-hint>Lower first; the next one takes over on failure.</mat-hint>
-          @for (e of errors.of('/priority'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-        </mat-form-field>
-        <mat-checkbox name="enabled" [(ngModel)]="draft.enabled" data-testid="integration-enabled">Enabled</mat-checkbox>
+          @for (e of errors.of('/priority'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+        </juice-field>
+        <label class="na-check" data-testid="integration-enabled"><input type="checkbox" juiceCheckbox name="enabled" [(ngModel)]="draft.enabled"> Enabled</label>
       </div>
       <div class="na-form-grid">
         @for (f of fields(); track f.key) {
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>{{ f.label }}</mat-label>
+          <juice-field class="na-field-md" [label]="f.label" [hint]="f.hint ?? ''">
             @if (f.options) {
-              <mat-select [name]="'setting-' + f.key" [(ngModel)]="values[f.key]" [attr.data-testid]="'setting-' + f.key" [naError]="errors" [naPointer]="'/settings/' + f.key">
-                <mat-option value="">Default</mat-option>
-                @for (o of f.options; track o) { <mat-option [value]="o">{{ o }}</mat-option> }
-              </mat-select>
+              <juice-select [name]="'setting-' + f.key" [(ngModel)]="values[f.key]" [attr.data-testid]="'setting-' + f.key" [naError]="errors" [naPointer]="'/settings/' + f.key">
+                <juice-option value="">Default</juice-option>
+                @for (o of f.options; track o) { <juice-option [value]="o">{{ o }}</juice-option> }
+              </juice-select>
             } @else {
-              <input matInput [name]="'setting-' + f.key" [(ngModel)]="values[f.key]" spellcheck="false" [attr.data-testid]="'setting-' + f.key"
+              <input juiceInput [name]="'setting-' + f.key" [(ngModel)]="values[f.key]" spellcheck="false" [attr.data-testid]="'setting-' + f.key"
                 [naError]="errors" [naPointer]="'/settings/' + f.key">
             }
-            @if (f.hint) { <mat-hint>{{ f.hint }}</mat-hint> }
-            @for (e of errors.of('/settings/' + f.key); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
+            @for (e of errors.of('/settings/' + f.key); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
         }
         @if (showJson()) {
-        <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Settings (JSON)</mat-label>
-          <textarea matInput name="settings" [(ngModel)]="draft.settings" rows="6" spellcheck="false" data-testid="integration-settings"
+        <juice-field class="na-field-full" label="Settings (JSON)" hint="The provider's settings, as the providers page (linked below) lists them. No secrets here: the secret reference names where they are.">
+          <textarea juiceInput name="settings" [(ngModel)]="draft.settings" rows="6" spellcheck="false" data-testid="integration-settings"
             [naError]="errors" naPointer="/settings"></textarea>
-          <mat-hint>The provider's settings, as <a href="https://github.com/PavellisLabs/Juice.Notifications/blob/HEAD/docs/providers.md" target="_blank" rel="noopener">the providers page</a> lists them. No secrets here: the secret reference names where they are.</mat-hint>
-          @for (e of errors.of('/settings'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-        </mat-form-field>
+          @for (e of errors.of('/settings'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+        </juice-field>
+        <!-- The guidance is the field's hint (read with the textarea); the link, which a hint can't hold, is the row under it. -->
+        <p class="na-hint na-field-full" data-testid="settings-providers-link"><a href="https://github.com/PavellisLabs/Juice.Notifications/blob/HEAD/docs/providers.md" target="_blank" rel="noopener">The providers page</a> lists each provider's settings.</p>
         }
-        <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Secret reference</mat-label>
-          <input matInput name="secretRef" [(ngModel)]="draft.secretRef" autocomplete="off" spellcheck="false" placeholder="env:NOTIFICATIONS_SECRET_…"
+        <juice-field class="na-field-full" label="Secret reference" hint="{{ secretHint() }}">
+          <input juiceInput name="secretRef" [(ngModel)]="draft.secretRef" autocomplete="off" spellcheck="false" placeholder="env:NOTIFICATIONS_SECRET_…"
             [required]="signs()" data-testid="integration-secret-ref" [naError]="errors" naPointer="/secretRef">
-          <mat-hint>{{ secretHint() }}</mat-hint>
-          @for (e of errors.of('/secretRef'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-        </mat-form-field>
+          @for (e of errors.of('/secretRef'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+        </juice-field>
         @if (targetHint(); as hint) {
-          <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>{{ refTarget() ? 'Address reference' : 'Address' }}</mat-label>
-            <input matInput name="address" [(ngModel)]="draft.address" autocomplete="off" spellcheck="false" data-testid="integration-address">
-            <mat-hint>{{ hint }} Optional here: a target can be added later.</mat-hint>
-          </mat-form-field>
+          <juice-field class="na-field-full" label="{{ refTarget() ? 'Address reference' : 'Address' }}" hint="{{ hint }} Optional here: a target can be added later.">
+            <input juiceInput name="address" [(ngModel)]="draft.address" autocomplete="off" spellcheck="false" data-testid="integration-address">
+          </juice-field>
         }
       </div>
       <na-form-errors [errors]="errors" [shown]="shown" [reload]="reloadFn()" />
       <div class="na-actions">
-        <button mat-flat-button type="submit" [disabled]="busy()" data-testid="integration-save">{{ existing() ? 'Save' : 'Create' }}</button>
-        <button mat-button type="button" (click)="cancel()">Cancel</button>
+        <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="integration-save">{{ existing() ? 'Save' : 'Create' }}</button>
+        <button juiceButton variant="ghost" type="button" (click)="cancel()">Cancel</button>
       </div>
       }
     </form>`,

@@ -108,28 +108,28 @@ export function check(ok, message, problems) {
 }
 
 /**
- * The one place the journeys name the UI shell's own elements (Angular Material today, the layout's own components after the move to
- * layout 3). Journeys use roles, labels and test ids; where a measurement needs the shell's structure (a form field's box, a checkbox's
- * control, the content area that scrolls, the menu's entries) they take it from here, so a change of shell edits this object and the
- * helpers below, nothing else. Plain strings, so they pass into `page.evaluate` as an argument.
+ * The one place the journeys name the UI shell's own elements (Juice UI and @juice-js/layout 3). Journeys use roles, labels and test ids;
+ * where a measurement needs the shell's structure (a form field's box, a checkbox's control, the content area that scrolls, the menu's
+ * entries) they take it from here, so a change of shell edits this object and the helpers below, nothing else. Plain strings, so they pass
+ * into `page.evaluate` as an argument.
  */
 export const shell = {
-  field: 'mat-form-field',
-  fieldLabel: 'mat-form-field label',
-  fieldLabelText: 'mat-label',
-  /** The field's filled box (what rows of fields line up on). */
-  fieldFill: '.mdc-text-field',
-  /** The field's input area: the input, the select, or the area itself. */
-  fieldInput: '.mat-mdc-form-field-infix input, .mat-mdc-form-field-infix mat-select, .mat-mdc-form-field-infix',
+  field: 'juice-field',
+  fieldLabel: 'juice-field label',
+  fieldLabelText: '.juice-field__label',
+  /** The field's control row (what rows of fields line up on). */
+  fieldFill: '.juice-field__control',
+  /** The field's input: the input, the select's trigger, or the control row itself. */
+  fieldInput: '[juiceInput], .juice-select__trigger, .juice-field__control',
   /** An error the shell draws inside a field. */
-  fieldError: 'mat-error',
-  checkbox: 'mat-checkbox',
-  checkboxControl: '.mdc-checkbox__background',
-  checkboxLabel: '.mdc-label',
+  fieldError: 'juice-field-error',
+  checkbox: '.na-check',
+  checkboxControl: 'input[type=checkbox]',
+  checkboxLabel: '.na-check',
   /** The layout's content area, which scrolls sideways when a table is wider than the screen. */
-  content: 'mat-sidenav-content',
-  menu: 'mat-sidenav',
-  menuEntry: 'mat-sidenav mat-list-item',
+  content: '.juice-shell__content',
+  menu: 'juice-sidebar',
+  menuEntry: 'juice-sidebar .juice-nav__item',
 };
 
 /** The layout's menu (its container), as a locator. */

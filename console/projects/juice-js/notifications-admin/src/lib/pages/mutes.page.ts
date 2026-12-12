@@ -2,11 +2,6 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { interval, map } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Mute, Page } from '../core/models';
@@ -17,6 +12,7 @@ import { Badge, LoadError, NaTableScroll, DisabledInteractive, NeedsRole, instan
 import { PageHeader } from '@juice-js/layout';
 import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { tenantRights } from '../shared/rights';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress, JuiceCheckbox } from '@juice-js/ui';
 
 const PAGE = 50;
 /** The API's bound on a mute's reason. */
@@ -28,14 +24,13 @@ const REASON_MAX = 500;
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, DisabledInteractive, NeedsRole, Badge,
-    NaFieldError, FormErrorsComponent, MatchEditorComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, LoadError, DisabledInteractive, NeedsRole, Badge, NaFieldError, FormErrorsComponent, MatchEditorComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress, JuiceCheckbox],
   template: `
     <jc-page-header title="Mutes">
-      <mat-checkbox [ngModel]="all()" (ngModelChange)="all.set($event)" data-testid="mutes-all">Show ended and cancelled</mat-checkbox>
-      @if (!adding()) { <button mat-flat-button type="button" (click)="add()" [disabled]="!can.configure()"
+      <label class="na-check" data-testid="mutes-all"><input type="checkbox" juiceCheckbox [ngModel]="all()" (ngModelChange)="all.set($event)"> Show ended and cancelled</label>
+      @if (!adding()) { <button juiceButton variant="primary" type="button" (click)="add()" [disabled]="!can.configure()"
         disabledInteractive aria-describedby="mutes-needs-role" data-testid="mute-new">New mute</button> }
-      <button mat-stroked-button type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      <button juiceButton type="button" (click)="list.first.reload()" data-testid="refresh">Refresh</button></jc-page-header>
     @if (embedded) {
       <p class="na-hint" data-testid="mutes-vs-silences">Stops one recipient or route from receiving; to stop an alert's notifications for a
         time window, use @if (silencesUrl) { <a [href]="silencesUrl">Silences</a> } @else { Silences } in Observability.</p>
@@ -49,41 +44,38 @@ const REASON_MAX = 500;
             exactly.</p>
           <na-form-errors [errors]="errors" [shown]="[]" />
           <div class="na-actions">
-            <button mat-flat-button type="button" (click)="send()" [disabled]="busy()" data-testid="mute-confirm">Confirm</button>
-            <button mat-button type="button" (click)="back()" data-testid="mute-back">Back</button>
+            <button juiceButton variant="primary" type="button" (click)="send()" [disabled]="busy()" data-testid="mute-confirm">Confirm</button>
+            <button juiceButton variant="ghost" type="button" (click)="back()" data-testid="mute-back">Back</button>
           </div>
         } @else {
           <h2>New mute</h2>
           <p class="na-hint">Notifications this matches reach {{ embedded ? 'no one' : 'no one in the tenant' }} while it lasts. A mandatory type is held only when the mute names
             it exactly (no *).</p>
           <na-match-editor [draft]="draft.match" [errors]="errors" />
-          <mat-checkbox name="everything" [(ngModel)]="draft.everything" data-testid="mute-everything">Mute everything: name no type or label</mat-checkbox>
+          <label class="na-check" data-testid="mute-everything"><input type="checkbox" juiceCheckbox name="everything" [(ngModel)]="draft.everything"> Mute everything: name no type or label</label>
           <div class="na-form-grid">
-            <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Starts</mat-label>
-              <input matInput type="datetime-local" name="startsAt" [(ngModel)]="draft.startsAt" data-testid="mute-starts" [naError]="errors" naPointer="/startsAt">
-              <mat-hint>Empty: now.</mat-hint>
-              @for (e of errors.of('/startsAt'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-            </mat-form-field>
-            <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Ends</mat-label>
-              <input matInput type="datetime-local" name="endsAt" [(ngModel)]="draft.endsAt" data-testid="mute-ends" [naError]="errors" naPointer="/endsAt">
-              <mat-hint>Empty: until cancelled.</mat-hint>
-              @for (e of errors.of('/endsAt'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-            </mat-form-field>
-            <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Reason</mat-label>
-              <input matInput name="reason" [(ngModel)]="draft.reason" data-testid="mute-reason" [naError]="errors" naPointer="/reason">
-              <mat-hint>Optional; up to 500 characters.</mat-hint>
-              @for (e of errors.of('/reason'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-            </mat-form-field>
+            <juice-field class="na-field-md" label="Starts" hint="Empty: now.">
+              <input juiceInput type="datetime-local" name="startsAt" [(ngModel)]="draft.startsAt" data-testid="mute-starts" [naError]="errors" naPointer="/startsAt">
+              @for (e of errors.of('/startsAt'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+            </juice-field>
+            <juice-field class="na-field-md" label="Ends" hint="Empty: until cancelled.">
+              <input juiceInput type="datetime-local" name="endsAt" [(ngModel)]="draft.endsAt" data-testid="mute-ends" [naError]="errors" naPointer="/endsAt">
+              @for (e of errors.of('/endsAt'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+            </juice-field>
+            <juice-field class="na-field-lg" label="Reason" hint="Optional; up to 500 characters.">
+              <input juiceInput name="reason" [(ngModel)]="draft.reason" data-testid="mute-reason" [naError]="errors" naPointer="/reason">
+              @for (e of errors.of('/reason'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+            </juice-field>
           </div>
           <na-form-errors [errors]="errors" [shown]="['/match', '/startsAt', '/endsAt', '/reason']" />
           <div class="na-actions">
-            <button mat-flat-button type="submit" [disabled]="busy()" data-testid="mute-save">Mute</button>
-            <button mat-button type="button" (click)="cancelForm()">Cancel</button>
+            <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="mute-save">Mute</button>
+            <button juiceButton variant="ghost" type="button" (click)="cancelForm()">Cancel</button>
           </div>
         }
       </form>
     }
-    @if (list.first.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (list.first.isLoading()) { <juice-progress /> }
     @if (list.first.error()) { <na-load-error data-testid="mutes-error" [message]="error()" (retry)="list.first.reload()" /> }
     <div class="na-table-scroll" naTableScroll="Mutes"><table class="na-table" data-testid="mutes">
       <thead><tr><th>Matches</th><th>State</th><th>From</th><th>Until</th><th>Reason</th><th>By</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
@@ -101,10 +93,10 @@ const REASON_MAX = 500;
             <td class="na-nowrap">
               @if (s === 'active' || s === 'upcoming') {
                 @if (confirming() === m.id) {
-                  <button mat-flat-button type="button" (click)="cancel(m.id)" [disabled]="busy()" data-testid="mute-cancel-confirm">Cancel the mute</button>
-                  <button mat-button type="button" (click)="confirming.set(null)">Keep</button>
+                  <button juiceButton variant="primary" type="button" (click)="cancel(m.id)" [disabled]="busy()" data-testid="mute-cancel-confirm">Cancel the mute</button>
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(null)">Keep</button>
                 } @else {
-                  <button mat-button type="button" (click)="confirming.set(m.id)" [disabled]="!can.configure()"
+                  <button juiceButton variant="ghost" type="button" (click)="confirming.set(m.id)" [disabled]="!can.configure()"
                     disabledInteractive aria-describedby="mutes-needs-role" data-testid="mute-cancel">Cancel…</button>
                 }
               }
@@ -115,7 +107,7 @@ const REASON_MAX = 500;
     </table></div>
     <div class="na-more">
       @if (!list.first.error()) { <span class="na-muted">{{ list.items().length }} shown</span> }
-      @if (list.hasMore()) { <button mat-stroked-button type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
+      @if (list.hasMore()) { <button juiceButton type="button" (click)="list.more()" [disabled]="list.loadingMore()" data-testid="more">More</button> }
     </div>
     @if (list.moreError()) { <p class="na-error" data-testid="mutes-more-error">{{ moreError() }}</p> }
     @if (rowError()) { <p class="na-error" data-testid="mute-row-error">{{ rowError() }}</p> }`,

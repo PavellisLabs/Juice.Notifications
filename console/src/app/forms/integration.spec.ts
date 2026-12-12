@@ -138,7 +138,7 @@ describe('integration form', () => {
     await pickKind(f, 'webhook');
     await type(f, 'integration-priority', '-1');
     await submitForm(f, 'integration-form');
-    // The summary is small like the field errors (12px: .na-small, and Material's own error text).
+    // The summary is small like the field errors (12px: .na-small, like the field's own error text).
     expect(formError(f)!.classList.contains('na-small')).toBe(true);
     // The first marked field in the document (the key, before the priority) has the focus.
     await new Promise(resolve => setTimeout(resolve, 10));

@@ -1,10 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { NotificationsAdminApi } from '../core/api.service';
 import { AllowlistEntry } from '../core/models';
 import { FieldIssue, FormErrors, FormErrorsComponent, NaFieldError, firstField, focuser, managedNote, rowAction, submit, validateAll, whenChanged } from '../shared/forms';
@@ -12,6 +8,7 @@ import { apiResource } from '../shared/resource';
 import { DisabledInteractive, LoadError, NaTableScroll, NeedsRole, problemText } from '../shared/ui';
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress } from '@juice-js/ui';
 
 /** A value as a message quotes it: short, so a long paste doesn't fill the form (the template escapes it). */
 const quoted = (value: string) => (value.length > 40 ? value.slice(0, 40) + '…' : value);
@@ -47,36 +44,35 @@ export function portIssues(parts: string[]): FieldIssue[] {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, MatButtonModule, LoadError,MatFormFieldModule, MatInputModule, MatProgressBarModule, DisabledInteractive, NeedsRole, NaFieldError, FormErrorsComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, LoadError, DisabledInteractive, NeedsRole, NaFieldError, FormErrorsComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress],
   template: `
     <jc-page-header title="Destination allowlist">
-      @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!entries.hasValue() || !can.configure()" disabledInteractive
+      @if (!editing()) { <button juiceButton variant="primary" type="button" (click)="edit(null)" [disabled]="!entries.hasValue() || !can.configure()" disabledInteractive
         aria-describedby="allowlist-needs-role" data-testid="allow-new">Allow a destination</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="allowlist-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     <p class="na-hint">Private hosts and networks webhooks may reach. Public hosts need no entry: they are reached over https on port 443.</p>
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="allow-form">
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Host, address or network</mat-label>
-            <input matInput name="destination" [(ngModel)]="draft.destination" [disabled]="!e.isNew" required placeholder="10.20.0.0/16" spellcheck="false"
+          <juice-field class="na-field-md" label="Host, address or network">
+            <input juiceInput name="destination" [(ngModel)]="draft.destination" [disabled]="!e.isNew" required placeholder="10.20.0.0/16" spellcheck="false"
               data-testid="allow-destination" [naError]="errors" naPointer="/destination">
-            @for (m of errors.of('/destination'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Ports</mat-label>
-            <input matInput name="ports" [(ngModel)]="draft.ports" placeholder="443, 8443" data-testid="allow-ports" [naError]="errors" naPointer="/ports">
-            <mat-hint>Comma-separated. Empty: 443 only.</mat-hint>
-            @for (m of errors.of('/ports'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-          </mat-form-field>
+            @for (m of errors.of('/destination'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Ports" hint="Comma-separated. Empty: 443 only.">
+            <input juiceInput name="ports" [(ngModel)]="draft.ports" placeholder="443, 8443" data-testid="allow-ports" [naError]="errors" naPointer="/ports">
+            @for (m of errors.of('/ports'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+          </juice-field>
         </div>
         <na-form-errors [errors]="errors" [shown]="['/destination', '/ports']" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy()" data-testid="allow-save">{{ e.isNew ? 'Allow' : 'Save' }}</button>
-          <button mat-button type="button" (click)="closeForm()">Cancel</button>
+          <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="allow-save">{{ e.isNew ? 'Allow' : 'Save' }}</button>
+          <button juiceButton variant="ghost" type="button" (click)="closeForm()">Cancel</button>
         </div>
       </form>
     }
-    @if (entries.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (entries.isLoading()) { <juice-progress /> }
     @if (entries.error()) { <na-load-error data-testid="allowlist-error" [message]="error()" (retry)="reload()" /> }
     <div class="na-table-scroll" naTableScroll="Allowlist"><table class="na-table" data-testid="allowlist">
       <thead><tr><th>Destination</th><th>Ports</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
@@ -88,13 +84,13 @@ export function portIssues(parts: string[]): FieldIssue[] {
             <td class="na-nowrap">{{ a.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
               @if (a.managedBy === 'api') {
-                <button mat-button type="button" (click)="edit(a)" [disabled]="!can.configure()" disabledInteractive
+                <button juiceButton variant="ghost" type="button" (click)="edit(a)" [disabled]="!can.configure()" disabledInteractive
                   aria-describedby="allowlist-needs-role" data-testid="allow-edit">Edit</button>
                 @if (confirming() === a.destination) {
-                  <button mat-flat-button type="button" (click)="delete(a.destination)" [disabled]="busy()" data-testid="allow-delete-confirm">Remove</button>
-                  <button mat-button type="button" (click)="keep(a.destination)" data-testid="allow-delete-keep">Keep</button>
+                  <button juiceButton variant="primary" type="button" (click)="delete(a.destination)" [disabled]="busy()" data-testid="allow-delete-confirm">Remove</button>
+                  <button juiceButton variant="ghost" type="button" (click)="keep(a.destination)" data-testid="allow-delete-keep">Keep</button>
                 } @else {
-                  <button mat-button type="button" (click)="arm(a.destination)" [disabled]="!can.configure()" disabledInteractive
+                  <button juiceButton variant="ghost" type="button" (click)="arm(a.destination)" [disabled]="!can.configure()" disabledInteractive
                     aria-describedby="allowlist-needs-role" data-testid="allow-delete">Remove…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(a)">read only</span> }

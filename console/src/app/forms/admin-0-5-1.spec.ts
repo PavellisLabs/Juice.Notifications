@@ -119,6 +119,15 @@ describe('notifications-admin 0.5.1 (#88, #89, #90)', () => {
     const unavailable = Object.assign(new Error('Http failure response: 503 Service Unavailable'), { status: 503, error: { title: 'Service Unavailable' } });
     expect(problemText(unavailable)).toBe('The service is unavailable (503).');
     expect(problemText({ status: 500, error: { title: 'Internal Server Error', detail: 'The store is read-only.' } })).toBe('The store is read-only.');
+    // UX #111 M4: a proxy's HTML error page is never shown as the message.
+    const html = '<html><head><title>503 Service Temporarily Unavailable</title></head><body><center><h1>503</h1></center></body></html>';
+    expect(problemText({ status: 503, error: html, message: 'Http failure response: 503' })).toBe('The service is unavailable (503).');
+    expect(problemText({ status: 500, error: `\n  ${html}` })).toBe('The service failed (500).');
+    expect(problemText({ status: 404, error: html, message: 'Http failure response: 404 Not Found' })).toBe('Http failure response: 404 Not Found');
+    expect(problemText({ status: 409, error: 'The key is taken.' })).toBe('The key is taken.');
+    const page = await render(DeliveriesPage, { deliveries: () => throwError(() => Object.assign(new Error('Http failure response: 503'), { status: 503, error: html })) });
+    expect(byId(page, 'deliveries-error').textContent).toContain('The service is unavailable (503).');
+    expect(byId(page, 'deliveries-error').textContent).not.toContain('<html>');
     const f = await render(DeliveriesPage, { deliveries: () => throwError(() => unavailable) });
     expect(byId(f, 'deliveries-error').textContent).toContain('The service is unavailable (503).');
     expect(root(f).querySelector('.na-more')!.textContent).not.toContain('shown');

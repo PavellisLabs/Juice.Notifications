@@ -1,11 +1,6 @@
 import { DatePipe, JsonPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { NotificationsAdminApi } from '../core/api.service';
@@ -17,6 +12,7 @@ import { Badge, LoadError, NaTableScroll, DisabledInteractive, NeedsRole, Tenant
 import { PageHeader } from '@juice-js/layout';
 import { tenantRights } from '../shared/rights';
 import { ChannelState, IntegrationForm } from './integration-form';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress, JuiceCheckbox } from '@juice-js/ui';
 
 /**
  * One integration (phase-4c-plan §4): its settings, secret reference and priority, edited in place; its targets (the shared destinations
@@ -25,14 +21,13 @@ import { ChannelState, IntegrationForm } from './integration-form';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule,MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule, Badge,
-    DisabledInteractive, NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm, RouterLink],
+  imports: [NaTableScroll, PageHeader, LoadError, DatePipe, JsonPipe, FormsModule, Badge, DisabledInteractive, NeedsRole, TenantLinkPipe, NaFieldError, FormErrorsComponent, IntegrationForm, RouterLink, JuiceField, JuiceFieldError, JuiceInput, JuiceButton, JuiceProgress, JuiceCheckbox],
   template: `
     <jc-page-header [title]="key()" [crumbs]="[{ label: 'Delivery channels', link: (['integrations'] | naTenant: tenantId()) }]"
       data-testid="integration-title">
-      <button mat-stroked-button type="button" (click)="reload()">Refresh</button>
+      <button juiceButton type="button" (click)="reload()">Refresh</button>
     </jc-page-header>
-    @if (integration.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (integration.isLoading()) { <juice-progress /> }
     @if (integration.error() || providers.error()) { <na-load-error data-testid="integration-error" [message]="error()" (retry)="reload()" /> }
     @if (loaded() && !integration.value()) { <p class="na-muted" data-testid="integration-missing">There is no channel {{ key() }} in this {{ embedded ? 'workspace' : 'tenant' }}.</p> }
     @if (integration.value(); as i) {
@@ -54,16 +49,16 @@ import { ChannelState, IntegrationForm } from './integration-form';
         @if (!managed() && (providers.value() || !can.configure())) {
           <div class="na-actions">
             @if (provider()?.registersCallbacks) {
-              <button mat-stroked-button type="button" (click)="registerCallbacks()" [disabled]="busy() || !can.configure()"
+              <button juiceButton type="button" (click)="registerCallbacks()" [disabled]="busy() || !can.configure()"
                 disabledInteractive aria-describedby="integration-needs-role" data-testid="integration-callbacks">Register callbacks</button>
             }
             @if (!confirmingDelete()) {
-              <button mat-button type="button" (click)="armDelete()" [disabled]="!can.configure() || inUse()"
+              <button juiceButton variant="ghost" type="button" (click)="armDelete()" [disabled]="!can.configure() || inUse()"
                 disabledInteractive [attr.aria-describedby]="inUse() ? 'integration-in-use' : 'integration-needs-role'" data-testid="integration-delete">Delete…</button>
             } @else {
               <span class="na-confirm">Delete {{ i.key }}@if (i.targets.length; as n) { and its {{ n }} target{{ n === 1 ? '' : 's' }}}?
-                <button mat-flat-button type="button" (click)="delete()" [disabled]="busy()" data-testid="integration-delete-confirm">Delete</button>
-                <button mat-button type="button" (click)="keep()" data-testid="integration-delete-keep">Keep it</button></span>
+                <button juiceButton variant="primary" type="button" (click)="delete()" [disabled]="busy()" data-testid="integration-delete-confirm">Delete</button>
+                <button juiceButton variant="ghost" type="button" (click)="keep()" data-testid="integration-delete-keep">Keep it</button></span>
             }
             <na-needs-role id="integration-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
             @if (inUse() && can.configure()) {
@@ -79,40 +74,39 @@ import { ChannelState, IntegrationForm } from './integration-form';
       @if (i.managedBy !== 'service') {
         <section class="na-card">
           <div class="na-head"><h2>Targets</h2><span class="na-spacer"></span>
-            @if (!managed() && !editing()) { <button mat-stroked-button type="button" (click)="edit(null)" [disabled]="!can.configure()"
+            @if (!managed() && !editing()) { <button juiceButton type="button" (click)="edit(null)" [disabled]="!can.configure()"
               disabledInteractive aria-describedby="integration-needs-role" data-testid="target-new">Add a target</button> }</div>
           @if (routeTarget(); as t) {
             <p class="na-notice" data-testid="channel-ready">{{ ready === key() ? 'Channel ready.' : 'No route sends to this channel yet.' }}
-              <a mat-flat-button [routerLink]="['routes'] | naTenant: tenantId()" [queryParams]="{ target: t }" data-testid="route-alerts">Route alerts to it</a></p>
+              <a juiceButton variant="primary" [routerLink]="['routes'] | naTenant: tenantId()" [queryParams]="{ target: t }" data-testid="route-alerts">Route alerts to it</a></p>
           }
           <p class="na-hint">Where this channel delivers. Routes send to these. {{ targetHint() }}</p>
           @if (editing(); as e) {
             <form class="na-form na-card" (ngSubmit)="saveTarget()" data-testid="target-form">
               <div class="na-form-grid">
-                <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-                  <input matInput name="targetKey" [(ngModel)]="target.key" [disabled]="!e.isNew" required data-testid="target-key"
+                <juice-field class="na-field-md" label="Key">
+                  <input juiceInput name="targetKey" [(ngModel)]="target.key" [disabled]="!e.isNew" required data-testid="target-key"
                     [naError]="targetErrors" naPointer="/key">
-                  @for (m of targetErrors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-                </mat-form-field>
-                <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Address</mat-label>
-                  <input matInput name="address" [(ngModel)]="target.address" spellcheck="false" data-testid="target-address"
+                  @for (m of targetErrors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+                </juice-field>
+                <juice-field class="na-field-lg" label="Address">
+                  <input juiceInput name="address" [(ngModel)]="target.address" spellcheck="false" data-testid="target-address"
                     [naError]="targetErrors" naPointer="/address">
-                  @for (m of targetErrors.of('/address'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-                </mat-form-field>
-                <mat-checkbox name="targetEnabled" [(ngModel)]="target.enabled" data-testid="target-enabled">Enabled</mat-checkbox>
+                  @for (m of targetErrors.of('/address'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+                </juice-field>
+                <label class="na-check" data-testid="target-enabled"><input type="checkbox" juiceCheckbox name="targetEnabled" [(ngModel)]="target.enabled"> Enabled</label>
               </div>
               <div class="na-form-grid">
-                <mat-form-field subscriptSizing="dynamic" class="na-field-full"><mat-label>Or an address reference</mat-label>
-                  <input matInput name="addressRef" [(ngModel)]="target.addressRef" autocomplete="off" spellcheck="false" data-testid="target-address-ref"
+                <juice-field class="na-field-full" label="Or an address reference" hint="For an address that is itself a secret (a webhook URL with a token in it). {{ secretRefHint }}">
+                  <input juiceInput name="addressRef" [(ngModel)]="target.addressRef" autocomplete="off" spellcheck="false" data-testid="target-address-ref"
                     [naError]="targetErrors" naPointer="/addressRef">
-                  <mat-hint>For an address that is itself a secret (a webhook URL with a token in it). {{ secretRefHint }}</mat-hint>
-                  @for (m of targetErrors.of('/addressRef'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</mat-error> }
-                </mat-form-field>
+                  @for (m of targetErrors.of('/addressRef'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="m.pointer">{{ m.message }}</juice-field-error> }
+                </juice-field>
               </div>
               <na-form-errors [errors]="targetErrors" [shown]="['/key', '/address', '/addressRef']" [reload]="reloadFn" />
               <div class="na-actions">
-                <button mat-flat-button type="submit" [disabled]="busy()" data-testid="target-save">{{ e.isNew ? 'Add' : 'Save' }}</button>
-                <button mat-button type="button" (click)="closeTarget()">Cancel</button>
+                <button juiceButton variant="primary" type="submit" [disabled]="busy()" data-testid="target-save">{{ e.isNew ? 'Add' : 'Save' }}</button>
+                <button juiceButton variant="ghost" type="button" (click)="closeTarget()">Cancel</button>
               </div>
             </form>
           }
@@ -127,13 +121,13 @@ import { ChannelState, IntegrationForm } from './integration-form';
                   <td class="na-nowrap">{{ t.updatedAt | date: 'MMM d, HH:mm' }}</td>
                   <td class="na-nowrap">
                     @if (!managed() && t.managedBy === 'api') {
-                      <button mat-button type="button" (click)="edit(t)" [disabled]="!can.configure()"
+                      <button juiceButton variant="ghost" type="button" (click)="edit(t)" [disabled]="!can.configure()"
                         disabledInteractive aria-describedby="integration-needs-role" data-testid="target-edit">Edit</button>
                       @if (confirmingTarget() === t.key) {
-                        <button mat-flat-button type="button" (click)="deleteTarget(t.key)" [disabled]="busy()" data-testid="target-delete-confirm">Delete</button>
-                        <button mat-button type="button" (click)="keepTarget(t.key)" data-testid="target-delete-keep">Keep</button>
+                        <button juiceButton variant="primary" type="button" (click)="deleteTarget(t.key)" [disabled]="busy()" data-testid="target-delete-confirm">Delete</button>
+                        <button juiceButton variant="ghost" type="button" (click)="keepTarget(t.key)" data-testid="target-delete-keep">Keep</button>
                       } @else {
-                        <button mat-button type="button" (click)="armTarget(t.key)" [disabled]="!can.configure()"
+                        <button juiceButton variant="ghost" type="button" (click)="armTarget(t.key)" [disabled]="!can.configure()"
                           disabledInteractive aria-describedby="integration-needs-role" data-testid="target-delete">Delete…</button>
                       }
                     }

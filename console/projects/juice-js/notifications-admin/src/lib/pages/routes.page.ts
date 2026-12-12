@@ -1,12 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { NotificationsAdminApi } from '../core/api.service';
 import { Route } from '../core/models';
@@ -19,6 +13,7 @@ import { Badge, LoadError, NaTableScroll, DisabledInteractive, NeedsRole, Tenant
 import { PageHeader } from '@juice-js/layout';
 import { NOTIFICATIONS_ADMIN_OPTIONS } from '../core/options';
 import { tenantRights } from '../shared/rights';
+import { JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress, JuiceCheckbox } from '@juice-js/ui';
 
 /**
  * The tenant's routes (design §6.3): which notifications (by type, labels and priority) reach which targets. A route is edited above the
@@ -26,43 +21,41 @@ import { tenantRights } from '../shared/rights';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, MatButtonModule, LoadError,MatCheckboxModule, MatFormFieldModule, MatInputModule, MatProgressBarModule,
-    MatSelectModule, DisabledInteractive, NeedsRole, Badge, TenantLinkPipe, NaFieldError, FormErrorsComponent, MatchEditorComponent],
+  imports: [NaTableScroll, PageHeader, DatePipe, FormsModule, RouterLink, LoadError, DisabledInteractive, NeedsRole, Badge, TenantLinkPipe, NaFieldError, FormErrorsComponent, MatchEditorComponent, JuiceField, JuiceFieldError, JuiceInput, JuiceSelect, JuiceOption, JuiceButton, JuiceProgress, JuiceCheckbox],
   template: `
     <jc-page-header title="Routes">
-      @if (!editing()) { <button mat-flat-button type="button" (click)="edit(null)" [disabled]="!routes.hasValue() || !can.configure()"
+      @if (!editing()) { <button juiceButton variant="primary" type="button" (click)="edit(null)" [disabled]="!routes.hasValue() || !can.configure()"
         disabledInteractive aria-describedby="routes-needs-role" data-testid="route-new">New route</button> }
-      <button mat-stroked-button type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
+      <button juiceButton type="button" (click)="reload()" data-testid="refresh">Refresh</button></jc-page-header>
     <na-needs-role id="routes-needs-role" class="na-muted na-small" [allowed]="can.configure()" />
     @if (editing(); as e) {
       <form class="na-form na-card" (ngSubmit)="save()" data-testid="route-form">
         <h2>{{ e.isNew ? 'New route' : 'Route ' + draft.key }}</h2>
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Key</mat-label>
-            <input matInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required data-testid="route-key" [naError]="errors" naPointer="/key">
-            @for (e of errors.of('/key'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="na-field-md"><mat-label>Digest window</mat-label>
-            <input matInput type="number" name="digestSeconds" [(ngModel)]="draft.digestSeconds" min="0" max="3600" step="1" data-testid="route-digest"
+          <juice-field class="na-field-md" label="Key">
+            <input juiceInput name="key" [(ngModel)]="draft.key" [disabled]="!e.isNew" required data-testid="route-key" [naError]="errors" naPointer="/key">
+            @for (e of errors.of('/key'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <juice-field class="na-field-md" label="Digest window" hint="Seconds, 0 to 3600. 0 sends each at once; more sends what reaches the route within the window as one digest per type.">
+            <input juiceInput type="number" name="digestSeconds" [(ngModel)]="draft.digestSeconds" min="0" max="3600" step="1" data-testid="route-digest"
               [naError]="errors" naPointer="/digestSeconds">
-            <mat-hint>Seconds, 0 to 3600. 0 sends each at once; more sends what reaches the route within the window as one digest per type.</mat-hint>
-            @for (e of errors.of('/digestSeconds'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
-          <mat-checkbox name="enabled" [(ngModel)]="draft.enabled" data-testid="route-enabled">Enabled</mat-checkbox>
+            @for (e of errors.of('/digestSeconds'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
+          <label class="na-check" data-testid="route-enabled"><input type="checkbox" juiceCheckbox name="enabled" [(ngModel)]="draft.enabled"> Enabled</label>
         </div>
         <p class="na-hint">Matches: what the route takes. Leave everything empty for every notification.</p>
         <na-match-editor [draft]="draft.match" [errors]="errors" />
         <div class="na-form-grid">
-          <mat-form-field subscriptSizing="dynamic" class="na-field-lg"><mat-label>Targets</mat-label>
-            <mat-select name="targets" [(ngModel)]="draft.targets" multiple required data-testid="route-targets" [naError]="errors" naPointer="/targets">
+          <juice-field class="na-field-lg" label="Targets">
+            <juice-select name="targets" [(ngModel)]="draft.targets" multiple required data-testid="route-targets" [naError]="errors" naPointer="/targets">
               @for (t of targets(); track t.key) {
-                <mat-option [value]="t.key">{{ t.key }} <span class="na-muted">({{ t.integration }}, {{ t.channel }}{{ t.enabled ? '' : ', disabled' }})</span></mat-option>
+                <juice-option [value]="t.key">{{ t.key }} <span class="na-muted">({{ t.integration }}, {{ t.channel }}{{ t.enabled ? '' : ', disabled' }})</span></juice-option>
               }
               <!-- A target the route names that no integration lists (or that couldn't be read): an option still, so toggling another keeps it. -->
-              @for (k of unlisted(); track k) { <mat-option [value]="k">{{ k }} <span class="na-muted">(not found)</span></mat-option> }
-            </mat-select>
-            @for (e of errors.of('/targets'); track $index) { <mat-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</mat-error> }
-          </mat-form-field>
+              @for (k of unlisted(); track k) { <juice-option [value]="k">{{ k }} <span class="na-muted">(not found)</span></juice-option> }
+            </juice-select>
+            @for (e of errors.of('/targets'); track $index) { <juice-field-error data-testid="field-error" [attr.data-pointer]="e.pointer">{{ e.message }}</juice-field-error> }
+          </juice-field>
         </div>
         @if (integrations.error()) {
           <p class="na-error" data-testid="route-targets-error">The targets couldn't be read: {{ targetsError() }}</p>
@@ -73,13 +66,13 @@ import { tenantRights } from '../shared/rights';
         }
         <na-form-errors [errors]="errors" [shown]="shown" [reload]="reloadFn" />
         <div class="na-actions">
-          <button mat-flat-button type="submit" [disabled]="busy() || (e.isNew && noTargets())" [attr.aria-describedby]="e.isNew && noTargets() ? 'route-no-targets' : null"
+          <button juiceButton variant="primary" type="submit" [disabled]="busy() || (e.isNew && noTargets())" [attr.aria-describedby]="e.isNew && noTargets() ? 'route-no-targets' : null"
             data-testid="route-save">{{ e.isNew ? 'Create' : 'Save' }}</button>
-          <button mat-button type="button" (click)="closeForm()">Cancel</button>
+          <button juiceButton variant="ghost" type="button" (click)="closeForm()">Cancel</button>
         </div>
       </form>
     }
-    @if (routes.isLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (routes.isLoading()) { <juice-progress /> }
     @if (routes.error()) { <na-load-error data-testid="routes-error" [message]="error()" (retry)="routes.reload()" /> }
     <div class="na-table-scroll" naTableScroll="Routes"><table class="na-table" data-testid="routes">
       <thead><tr><th>Route</th><th>Matches</th><th>Targets</th><th>Digest</th><th>State</th><th>Updated</th><th><span class="jc-sr-only">Actions</span></th></tr></thead>
@@ -94,13 +87,13 @@ import { tenantRights } from '../shared/rights';
             <td class="na-nowrap">{{ r.updatedAt | date: 'MMM d, HH:mm' }}</td>
             <td class="na-nowrap">
               @if (r.managedBy === 'api') {
-                <button mat-button type="button" (click)="edit(r)" [disabled]="!can.configure()" disabledInteractive aria-describedby="routes-needs-role"
+                <button juiceButton variant="ghost" type="button" (click)="edit(r)" [disabled]="!can.configure()" disabledInteractive aria-describedby="routes-needs-role"
                   data-testid="route-edit">Edit</button>
                 @if (confirming() === r.key) {
-                  <button mat-flat-button type="button" (click)="delete(r.key)" [disabled]="busy()" data-testid="route-delete-confirm">Delete</button>
-                  <button mat-button type="button" (click)="keep(r.key)" data-testid="route-delete-keep">Keep</button>
+                  <button juiceButton variant="primary" type="button" (click)="delete(r.key)" [disabled]="busy()" data-testid="route-delete-confirm">Delete</button>
+                  <button juiceButton variant="ghost" type="button" (click)="keep(r.key)" data-testid="route-delete-keep">Keep</button>
                 } @else {
-                  <button mat-button type="button" (click)="arm(r.key)" [disabled]="!can.configure()"
+                  <button juiceButton variant="ghost" type="button" (click)="arm(r.key)" [disabled]="!can.configure()"
                     disabledInteractive aria-describedby="routes-needs-role" data-testid="route-delete">Delete…</button>
                 }
               } @else { <span class="na-muted na-small" [title]="note(r)">read only</span> }

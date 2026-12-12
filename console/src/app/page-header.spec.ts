@@ -26,11 +26,11 @@ async function render(change: (h: Host) => void = () => {}): Promise<HTMLElement
   return fixture.nativeElement as HTMLElement;
 }
 
-// @juice-js/layout's page header (2.5): the markup and class names the pages' templates and styles rely on.
+// @juice-js/layout's page header (3.2; a div, not a header, so no second banner landmark): the markup and class names the pages rely on.
 describe('jc-page-header', () => {
   it('Renders_TheTitleAsTheH1_TheSubtitle_AndTheProjectedActions_AfterTheSpacer', async () => {
     const el = await render();
-    const header = el.querySelector('header.jc-page-header')!;
+    const header = el.querySelector('.jc-page-header')!;
     expect(header.querySelectorAll('h1').length).toBe(1);
     expect(header.querySelector('h1.jc-page-title')?.textContent?.trim()).toBe('Deliveries');
     expect(header.querySelector('.jc-page-subtitle')?.textContent?.trim()).toBe('Last 24 hours');
