@@ -82,7 +82,21 @@ namespace Juice.Notifications.Data
 
         /// <summary>PostgreSQL, snake_case, migrations from <paramref name="migrationsAssembly"/>. Call it when configuring the context.</summary>
         public static void Configure(DbContextOptionsBuilder options, string connectionString, string? migrationsAssembly = "Juice.Notifications.EF.PostgreSQL")
-            => options.UseNpgsql(connectionString, npgsql => Npgsql(npgsql, migrationsAssembly)).UseSnakeCaseNamingConvention();
+            => options.UseNpgsql(WithoutGssProbe(connectionString), npgsql => Npgsql(npgsql, migrationsAssembly)).UseSnakeCaseNamingConvention();
+
+        /// <summary>
+        /// Npgsql's default (GSS Encryption Mode=Prefer) asks the native GSSAPI library for a Kerberos context on every new connection, and on Alpine
+        /// with krb5 that call can crash the process (SIGSEGV, #104). Off unless the connection string sets it; Kerberos authentication is unaffected.
+        /// </summary>
+        private static string WithoutGssProbe(string connectionString)
+        {
+            var given = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = connectionString };
+            if (given.Keys.Cast<string>().Any(k => k.Replace(" ", "").Equals("GssEncryptionMode", StringComparison.OrdinalIgnoreCase)))
+            {
+                return connectionString;
+            }
+            return new global::Npgsql.NpgsqlConnectionStringBuilder(connectionString) { GssEncryptionMode = global::Npgsql.GssEncryptionMode.Disable }.ConnectionString;
+        }
 
         /// <summary>
         /// On a connection the host owns (embedded, phase-5-plan I59): the context writes in the host's transaction, which it enlists in, and
