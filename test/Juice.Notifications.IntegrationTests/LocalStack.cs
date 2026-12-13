@@ -20,7 +20,54 @@ namespace Juice.Notifications.IntegrationTests
     public static class LocalStack
     {
         /// <summary>The issuer tokens carry: the shared Keycloak's (dev-infra), as PUBLIC_HOST in deploy/local/.env names it (KC_HOSTNAME).</summary>
-        public static string KeycloakRealm => $"http://{Env.Value.GetValueOrDefault("PUBLIC_HOST", "localhost")}:8080/realms/juice";
+        public static string KeycloakRealm => Shared.Value is { } shared ? shared.Keycloak + "/realms/juice"
+            : $"http://{Env.Value.GetValueOrDefault("PUBLIC_HOST", "localhost")}:8080/realms/juice";
+
+        public const string PostgresVariable = "PAVELLIS_TEST_POSTGRES";
+        public const string SqlServerVariable = "PAVELLIS_TEST_SQLSERVER";
+        public const string RabbitMqVariable = "PAVELLIS_TEST_RABBITMQ";
+        public const string KeycloakVariable = "PAVELLIS_TEST_KEYCLOAK";
+
+        /// <summary>The shared test infrastructure's endpoints (<c>infra.sh run</c>); <see cref="SqlServer"/> is only there when the run asked for <c>--sql</c>.</summary>
+        public sealed record SharedBase(string Postgres, string? SqlServer, string RabbitMq, string Keycloak);
+
+        private static readonly Lazy<SharedBase?> Shared = new(() => ResolveShared(Environment.GetEnvironmentVariable));
+
+        /// <summary>
+        /// The shared base the environment names, or null when it names none (then <c>deploy/local</c> is used, as before). PostgreSQL, RabbitMQ and
+        /// Keycloak go together: some of them without the others would mix the base's ports with the stack's.
+        /// </summary>
+        public static SharedBase? ResolveShared(Func<string, string?> getVariable)
+        {
+            string[] together = [PostgresVariable, RabbitMqVariable, KeycloakVariable];
+            var missing = together.Where(name => string.IsNullOrWhiteSpace(getVariable(name))).ToArray();
+            if (missing.Length == together.Length)
+            {
+                return null;
+            }
+            if (missing.Length > 0)
+            {
+                throw new InvalidOperationException($"{string.Join(", ", missing)} not set, but {string.Join(", ", together.Except(missing))} is: the shared test infrastructure sets all of {string.Join(", ", together)} (infra.sh run).");
+            }
+            var sql = getVariable(SqlServerVariable);
+            return new(getVariable(PostgresVariable)!, string.IsNullOrWhiteSpace(sql) ? null : sql, getVariable(RabbitMqVariable)!, getVariable(KeycloakVariable)!.TrimEnd('/'));
+        }
+
+        /// <summary>The broker the tests use: its AMQP address and user, and the management API (on the AMQP port + 1 on the shared base).</summary>
+        public sealed record BrokerSettings(string Host, int Port, string User, string Password, string ManagementUrl);
+
+        public static BrokerSettings Rabbit => ResolveBroker(Shared.Value, name => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : Env.Value.GetValueOrDefault(name, "unused"));
+
+        public static BrokerSettings ResolveBroker(SharedBase? shared, Func<string, string> secret)
+        {
+            if (shared is null)
+            {
+                return new("127.0.0.1", 5673, "notifications", secret("RABBITMQ_PASSWORD"), "http://127.0.0.1:15673/api/");
+            }
+            var uri = new Uri(shared.RabbitMq);
+            var credentials = uri.UserInfo.Split(':', 2);
+            return new(uri.Host, uri.Port, Uri.UnescapeDataString(credentials[0]), Uri.UnescapeDataString(credentials[1]), $"http://{uri.Host}:{uri.Port + 1}/api/");
+        }
 
         private static readonly Lazy<Dictionary<string, string>> Env = new(() =>
         {
@@ -157,7 +204,7 @@ namespace Juice.Notifications.IntegrationTests
                 if (IsSqlServer)
                 {
                     // The run asked for SQL Server by name: a missing password is a setup error, not a stack that's down, so fail instead of skipping everything.
-                    if (Environment.GetEnvironmentVariable("SQLSERVER_SA_PASSWORD") is not { Length: > 0 } && !Env.Value.ContainsKey("SQLSERVER_SA_PASSWORD"))
+                    if (Shared.Value is null && Environment.GetEnvironmentVariable("SQLSERVER_SA_PASSWORD") is not { Length: > 0 } && !Env.Value.ContainsKey("SQLSERVER_SA_PASSWORD"))
                     {
                         throw new InvalidOperationException(ProviderVariable + "=SqlServer, but SQLSERVER_SA_PASSWORD is in neither the environment nor deploy/local/.env: run deploy/local/scripts/init.sh, which adds it.");
                     }
@@ -165,7 +212,7 @@ namespace Juice.Notifications.IntegrationTests
                     sql.Open();
                     return true;
                 }
-                if (!Env.Value.ContainsKey("POSTGRES_PASSWORD"))
+                if (Shared.Value is null && !Env.Value.ContainsKey("POSTGRES_PASSWORD"))
                 {
                     return false;
                 }
@@ -294,10 +341,36 @@ namespace Juice.Notifications.IntegrationTests
 
         public const int SqlServerPort = 1435;
 
-        public static string ServerConnectionString(string database)
-            => IsSqlServer
-                ? $"Server=127.0.0.1,{SqlServerPort};Database={database};User Id=sa;Password={Secret("SQLSERVER_SA_PASSWORD")};TrustServerCertificate=True;Max Pool Size={MaxPoolSize};Min Pool Size=0;Connect Timeout=15"
-                : $"Host=127.0.0.1;Port=5434;Database={database};Username=notifications;Password={Env.Value["POSTGRES_PASSWORD"]};Maximum Pool Size={MaxPoolSize};Minimum Pool Size=0;Connection Idle Lifetime=10";
+        public static string ServerConnectionString(string database) => ConnectionString(database, IsSqlServer, Shared.Value, Secret);
+
+        /// <summary>
+        /// On the shared base, the login owns its home database (PostgreSQL's default for the user name) in place of the stack's <c>notifications</c>
+        /// one, so that name leaves <c>Database</c> out.
+        /// </summary>
+        public static string ConnectionString(string database, bool sqlServer, SharedBase? shared, Func<string, string> secret)
+        {
+            if (shared is null)
+            {
+                return sqlServer
+                    ? $"Server=127.0.0.1,{SqlServerPort};Database={database};User Id=sa;Password={secret("SQLSERVER_SA_PASSWORD")};TrustServerCertificate=True;Max Pool Size={MaxPoolSize};Min Pool Size=0;Connect Timeout=15"
+                    : $"Host=127.0.0.1;Port=5434;Database={database};Username=notifications;Password={secret("POSTGRES_PASSWORD")};Maximum Pool Size={MaxPoolSize};Minimum Pool Size=0;Connection Idle Lifetime=10";
+            }
+            if (sqlServer)
+            {
+                var sql = new SqlConnectionStringBuilder(shared.SqlServer ?? throw new InvalidOperationException(
+                    ProviderVariable + "=SqlServer on the shared test infrastructure needs " + SqlServerVariable + ": run it as infra.sh run --sql."))
+                {
+                    InitialCatalog = database, MaxPoolSize = MaxPoolSize, MinPoolSize = 0, ConnectTimeout = 15,
+                };
+                return sql.ConnectionString;
+            }
+            var postgres = new NpgsqlConnectionStringBuilder(shared.Postgres) { MaxPoolSize = MaxPoolSize, MinPoolSize = 0, ConnectionIdleLifetime = 10 };
+            if (database != "notifications")
+            {
+                postgres.Database = database;
+            }
+            return postgres.ConnectionString;
+        }
 
         /// <summary>
         /// Every test host and scratch database has its own pool, and a full run builds hundreds of them against a server that allows 300
@@ -344,7 +417,10 @@ namespace Juice.Notifications.IntegrationTests
         /// <summary>The variable the identity directory's secret reference names; set in this process from .env.</summary>
         public const string DirectorySecretVariable = "NOTIFICATIONS_DIRECTORY_CLIENT_SECRET";
 
-        public const string KeycloakServer = "http://127.0.0.1:8080";
+        public static string KeycloakServer => Shared.Value?.Keycloak ?? "http://127.0.0.1:8080";
+
+        /// <summary>Where <see cref="KeycloakServer"/> listens, for a <see cref="TcpGate"/> in front of it.</summary>
+        public static System.Net.IPEndPoint KeycloakEndpoint => new(System.Net.IPAddress.Loopback, new Uri(KeycloakServer).Port);
 
         private static readonly Lazy<bool> DirectoryUp = new(() =>
         {
@@ -381,8 +457,9 @@ namespace Juice.Notifications.IntegrationTests
         /// Settings for a directory named <paramref name="name"/> on the local realm (through <paramref name="server"/>, the local Keycloak unless a
         /// test puts something in between), its secret in this process's environment.
         /// </summary>
-        public static Dictionary<string, string> DirectorySettings(string name, string server = KeycloakServer)
+        public static Dictionary<string, string> DirectorySettings(string name, string? server = null)
         {
+            server ??= KeycloakServer;
             if (Env.Value.TryGetValue(DirectorySecretVariable, out var secret))
             {
                 Environment.SetEnvironmentVariable(DirectorySecretVariable, secret);
