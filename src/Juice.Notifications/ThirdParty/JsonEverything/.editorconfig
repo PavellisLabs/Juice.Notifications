@@ -1,0 +1,5 @@
+# Upstream source as published (README.md), with the warnings its own projects suppress: CS1570 (a malformed XML doc example in Json.More)
+# and CA2255 (JsonSchema.Net loads its meta-schemas from a module initializer).
+[*.cs]
+dotnet_diagnostic.CS1570.severity = none
+dotnet_diagnostic.CA2255.severity = none

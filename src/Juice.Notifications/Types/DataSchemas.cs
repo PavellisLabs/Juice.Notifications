@@ -152,7 +152,7 @@ namespace Juice.Notifications.Types
         }
 
         /// <summary>The compiled schema of a type version, built on first use.</summary>
-        public JsonSchema For(NotificationType type)
+        internal JsonSchema For(NotificationType type)
             // The compiled schema keeps reading the elements it was built from, so they must outlive it: a clone owns its memory.
             => _compiled.GetOrAdd(type.Id, _ => Build(JsonElement.Parse(type.Schema)));
 
@@ -175,7 +175,7 @@ namespace Juice.Notifications.Types
         }
 
         /// <summary>Validates a request's data; the errors point into what was sent, under <paramref name="pointer"/>.</summary>
-        public static IReadOnlyList<FieldError> Validate(JsonSchema schema, JsonElement data, string pointer)
+        internal static IReadOnlyList<FieldError> Validate(JsonSchema schema, JsonElement data, string pointer)
         {
             try
             {
