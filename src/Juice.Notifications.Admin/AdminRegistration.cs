@@ -33,10 +33,17 @@ namespace Juice.Notifications.Admin
     /// </summary>
     public static class NotificationsJson
     {
-        public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
+        /// <summary>Read-only from the start: Results.Json sets a resolver on options that aren't, which raced between two first answers.</summary>
+        public static JsonSerializerOptions Options { get; } = ReadOnly(new(JsonSerializerDefaults.Web)
         {
             Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
-        };
+        });
+
+        private static JsonSerializerOptions ReadOnly(JsonSerializerOptions options)
+        {
+            options.MakeReadOnly(populateMissingResolver: true);
+            return options;
+        }
     }
 
     public static class NotificationsAdminRegistration
