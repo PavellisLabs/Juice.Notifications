@@ -343,6 +343,9 @@ namespace Juice.Notifications.IntegrationTests
 
         public static string ServerConnectionString(string database) => ConnectionString(database, IsSqlServer, Shared.Value, Secret);
 
+        /// <summary>The <c>deploy/local</c> stack's own database even on the shared base, for reading what its containers (the audit host, the App) write.</summary>
+        public static string StackConnectionString(string database) => ConnectionString(database, IsSqlServer, null, Secret);
+
         /// <summary>
         /// On the shared base, the login owns its home database (PostgreSQL's default for the user name) in place of the stack's <c>notifications</c>
         /// one, so that name leaves <c>Database</c> out.

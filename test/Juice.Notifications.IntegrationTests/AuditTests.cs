@@ -175,7 +175,7 @@ namespace Juice.Notifications.IntegrationTests
                 JsonElement.Parse("""{ "server": "local", "from": "notifications@juice.local" }"""), null, null, null), Ct);
             Assert.True(put.IsSuccessStatusCode, await put.Content.ReadAsStringAsync(Ct));
 
-            await using var connection = new NpgsqlConnection(LocalStack.ServerConnectionString("notifications"));
+            await using var connection = new NpgsqlConnection(LocalStack.StackConnectionString("notifications"));
             await connection.OpenAsync(Ct);
             for (var waited = 0; ; waited++)
             {
