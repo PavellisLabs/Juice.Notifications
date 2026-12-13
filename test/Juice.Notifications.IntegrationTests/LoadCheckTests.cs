@@ -167,7 +167,7 @@ namespace Juice.Notifications.IntegrationTests
         private static Data.NotificationsDbContext RemoteDatabase()
         {
             var options = new DbContextOptionsBuilder<Data.NotificationsDbContext>();
-            Data.NotificationsDbContext.Configure(options, LocalStack.ServerConnectionString("notifications"));
+            Data.NotificationsDbContext.Configure(options, LocalStack.StackConnectionString("notifications"));
             return new Data.NotificationsDbContext(options.Options);
         }
     }
