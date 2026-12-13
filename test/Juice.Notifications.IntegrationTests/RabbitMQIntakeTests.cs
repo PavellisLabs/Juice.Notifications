@@ -23,7 +23,6 @@ namespace Juice.Notifications.IntegrationTests
     {
         public const string Key = ProducerApp.Key;
         public static readonly Guid Tenant = ProducerApp.Tenant;
-        private const string Management = "http://127.0.0.1:15673/api/";
 
         private readonly string _run = Guid.NewGuid().ToString("N")[..8];
         public string VirtualHost => "notifications-test-" + _run;
@@ -42,12 +41,13 @@ namespace Juice.Notifications.IntegrationTests
         {
             App = new NotificationsApp(host =>
             {
+                var rabbit = LocalStack.Rabbit;
                 host.UseSetting("Intake:RabbitMQ:Enabled", "true");
-                host.UseSetting("Intake:RabbitMQ:Host", "127.0.0.1");
-                host.UseSetting("Intake:RabbitMQ:Port", "5673");
+                host.UseSetting("Intake:RabbitMQ:Host", rabbit.Host);
+                host.UseSetting("Intake:RabbitMQ:Port", rabbit.Port.ToString());
                 host.UseSetting("Intake:RabbitMQ:VirtualHost", VirtualHost);
-                host.UseSetting("Intake:RabbitMQ:UserName", "notifications");
-                host.UseSetting("Intake:RabbitMQ:Password", LocalStack.Available ? LocalStack.Secret("RABBITMQ_PASSWORD") : "unused");
+                host.UseSetting("Intake:RabbitMQ:UserName", rabbit.User);
+                host.UseSetting("Intake:RabbitMQ:Password", rabbit.Password);
                 host.UseSetting("Intake:RabbitMQ:RetryDelay", "00:00:01");
                 host.UseSetting("Intake:RabbitMQ:ParkAfter", "00:00:02"); // 3 attempts
                 host.UseSetting("Events:Enabled", "true"); // events to producers on the same broker (phase-3-plan I37)
@@ -64,8 +64,8 @@ namespace Juice.Notifications.IntegrationTests
             }
             using (var broker = ManagementClient())
             {
-                await Put(broker, $"vhosts/{VirtualHost}", new { });
-                await Put(broker, $"permissions/{VirtualHost}/notifications", new { configure = ".*", write = ".*", read = ".*" });
+                await Put(broker, $"vhosts/{VirtualHost}", new { description = "created=" + DateTime.UtcNow.ToString("O") }); // read by infra.sh sweep
+                await Put(broker, $"permissions/{VirtualHost}/{LocalStack.Rabbit.User}", new { configure = ".*", write = ".*", read = ".*" });
                 foreach (var user in new[] { Producer, Stranger })
                 {
                     await Put(broker, $"users/{user}", new { password = Password, tags = "" });
@@ -98,9 +98,10 @@ namespace Juice.Notifications.IntegrationTests
 
         private static HttpClient ManagementClient()
         {
-            var client = new HttpClient { BaseAddress = new Uri(Management) };
+            var rabbit = LocalStack.Rabbit;
+            var client = new HttpClient { BaseAddress = new Uri(rabbit.ManagementUrl) };
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
-                Convert.ToBase64String(Encoding.UTF8.GetBytes("notifications:" + LocalStack.Secret("RABBITMQ_PASSWORD"))));
+                Convert.ToBase64String(Encoding.UTF8.GetBytes($"{rabbit.User}:{rabbit.Password}")));
             return client;
         }
 
@@ -113,13 +114,13 @@ namespace Juice.Notifications.IntegrationTests
         /// <summary>A connection to the test's virtual host as the given broker user.</summary>
         public Task<IConnection> ConnectAsync(string user) => new ConnectionFactory
         {
-            HostName = "127.0.0.1", Port = 5673, VirtualHost = VirtualHost, UserName = user, Password = Password,
+            HostName = LocalStack.Rabbit.Host, Port = LocalStack.Rabbit.Port, VirtualHost = VirtualHost, UserName = user, Password = Password,
         }.CreateConnectionAsync(Ct);
 
         /// <summary>A connection to the test's virtual host as the service's own broker user, which may declare anything there.</summary>
         public Task<IConnection> ConnectAsServiceAsync() => new ConnectionFactory
         {
-            HostName = "127.0.0.1", Port = 5673, VirtualHost = VirtualHost, UserName = "notifications", Password = LocalStack.Secret("RABBITMQ_PASSWORD"),
+            HostName = LocalStack.Rabbit.Host, Port = LocalStack.Rabbit.Port, VirtualHost = VirtualHost, UserName = LocalStack.Rabbit.User, Password = LocalStack.Rabbit.Password,
         }.CreateConnectionAsync(Ct);
 
         public async ValueTask DisposeAsync()
@@ -464,12 +465,13 @@ namespace Juice.Notifications.IntegrationTests
             }
             var app = new NotificationsApp(host =>
             {
+                var rabbit = LocalStack.Rabbit;
                 host.UseSetting("Intake:RabbitMQ:Enabled", "true");
-                host.UseSetting("Intake:RabbitMQ:Host", "127.0.0.1");
-                host.UseSetting("Intake:RabbitMQ:Port", "5673");
+                host.UseSetting("Intake:RabbitMQ:Host", rabbit.Host);
+                host.UseSetting("Intake:RabbitMQ:Port", rabbit.Port.ToString());
                 host.UseSetting("Intake:RabbitMQ:VirtualHost", intake.VirtualHost);
-                host.UseSetting("Intake:RabbitMQ:UserName", "notifications");
-                host.UseSetting("Intake:RabbitMQ:Password", LocalStack.Secret("RABBITMQ_PASSWORD"));
+                host.UseSetting("Intake:RabbitMQ:UserName", rabbit.User);
+                host.UseSetting("Intake:RabbitMQ:Password", rabbit.Password);
                 host.UseSetting("Intake:RabbitMQ:Queue", queue);
                 host.UseSetting("Intake:RabbitMQ:RetryDelay", "00:00:01");
             });
