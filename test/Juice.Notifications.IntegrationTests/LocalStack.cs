@@ -41,22 +41,29 @@ namespace Juice.Notifications.IntegrationTests
         {
             string[] together = [PostgresVariable, RabbitMqVariable, KeycloakVariable];
             var missing = together.Where(name => string.IsNullOrWhiteSpace(getVariable(name))).ToArray();
-            if (missing.Length == together.Length)
+            var sql = getVariable(SqlServerVariable);
+            var sqlSet = !string.IsNullOrWhiteSpace(sql);
+            if (missing.Length == together.Length && !sqlSet)
             {
                 return null;
             }
             if (missing.Length > 0)
             {
-                throw new InvalidOperationException($"{string.Join(", ", missing)} not set, but {string.Join(", ", together.Except(missing))} is: the shared test infrastructure sets all of {string.Join(", ", together)} (infra.sh run).");
+                throw new InvalidOperationException($"{string.Join(", ", missing)} not set, but {string.Join(", ", together.Except(missing).Concat(sqlSet ? [SqlServerVariable] : []))} is: the shared test infrastructure sets all of {string.Join(", ", together)} (infra.sh run).");
             }
-            var sql = getVariable(SqlServerVariable);
-            return new(getVariable(PostgresVariable)!, string.IsNullOrWhiteSpace(sql) ? null : sql, getVariable(RabbitMqVariable)!, getVariable(KeycloakVariable)!.TrimEnd('/'));
+            return new(getVariable(PostgresVariable)!, sqlSet ? sql : null, getVariable(RabbitMqVariable)!, getVariable(KeycloakVariable)!.TrimEnd('/'));
         }
 
         /// <summary>The broker the tests use: its AMQP address and user, and the management API (on the AMQP port + 1 on the shared base).</summary>
         public sealed record BrokerSettings(string Host, int Port, string User, string Password, string ManagementUrl);
 
-        public static BrokerSettings Rabbit => ResolveBroker(Shared.Value, name => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : Env.Value.GetValueOrDefault(name, "unused"));
+        // Without the stack the tests are skipped, but their fixtures still build the settings: a placeholder password then.
+        private static readonly Lazy<BrokerSettings> RabbitSettings = new(() => ResolveBroker(Shared.Value, name => Available ? Secret(name) : "unused"));
+
+        public static BrokerSettings Rabbit => RabbitSettings.Value;
+
+        /// <summary>Whether this run is on the shared test infrastructure.</summary>
+        public static bool UsesSharedBase => Shared.Value is not null;
 
         public static BrokerSettings ResolveBroker(SharedBase? shared, Func<string, string> secret)
         {
@@ -220,7 +227,7 @@ namespace Juice.Notifications.IntegrationTests
                 connection.Open();
                 return true;
             }
-            catch (Exception ex) when (ex is NpgsqlException or SqlException or KeyNotFoundException)
+            catch (Exception ex) when (Shared.Value is null && ex is NpgsqlException or SqlException or KeyNotFoundException)
             {
                 return false;
             }
@@ -341,10 +348,13 @@ namespace Juice.Notifications.IntegrationTests
 
         public const int SqlServerPort = 1435;
 
-        public static string ServerConnectionString(string database) => ConnectionString(database, IsSqlServer, Shared.Value, Secret);
+        public static string ServerConnectionString(string database) => ConnectionString(database, IsSqlServer, Shared.Value, StackSecret);
 
         /// <summary>The <c>deploy/local</c> stack's own database even on the shared base, for reading what its containers (the audit host, the App) write.</summary>
-        public static string StackConnectionString(string database) => ConnectionString(database, IsSqlServer, null, Secret);
+        public static string StackConnectionString(string database) => ConnectionString(database, IsSqlServer, null, StackSecret);
+
+        // The stack's PostgreSQL password is read from .env only, as before.
+        private static string StackSecret(string name) => name == "POSTGRES_PASSWORD" ? Env.Value[name] : Secret(name);
 
         /// <summary>
         /// On the shared base, the login owns its home database (PostgreSQL's default for the user name) in place of the stack's <c>notifications</c>
@@ -500,7 +510,7 @@ namespace Juice.Notifications.IntegrationTests
         {
             await using var server = new SqlConnection(LocalStack.ServerConnectionString("master"));
             await server.OpenAsync();
-            await using var command = new SqlCommand($"SELECT name FROM sys.databases WHERE name LIKE 'notifications[_]test[_]%' {where}", server);
+            await using var command = new SqlCommand($"SELECT name FROM sys.databases WHERE name LIKE 'notifications[_]test[_]%' AND owner_sid = SUSER_SID() {where}", server);
             var names = new List<string>();
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync())

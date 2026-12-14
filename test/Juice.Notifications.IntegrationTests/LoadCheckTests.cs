@@ -21,11 +21,12 @@ namespace Juice.Notifications.IntegrationTests
             Assert.SkipUnless(Environment.GetEnvironmentVariable("NOTIFICATIONS_LOAD") == "1", "set NOTIFICATIONS_LOAD=1 to run the load check");
             LocalStack.RequireAvailable();
             var minutes = int.TryParse(Environment.GetEnvironmentVariable("NOTIFICATIONS_LOAD_MINUTES"), out var m) ? m : 2;
-            await using var first = await Receiver.StartAsync();
-            await using var second = await Receiver.StartAsync();
             // In process by default; or the service at NOTIFICATIONS_LOAD_API (the compose app container, whose database traffic stays inside Docker's
             // network: from the host, every round trip goes through Docker Desktop's port proxy, which on Windows caps the in-process run).
             var external = Environment.GetEnvironmentVariable("NOTIFICATIONS_LOAD_API") is { Length: > 0 } api ? new Uri(api) : null;
+            Assert.SkipWhen(external is not null && LocalStack.UsesSharedBase, "NOTIFICATIONS_LOAD_API: the App container trusts the stack's Keycloak, not the shared base's tokens");
+            await using var first = await Receiver.StartAsync();
+            await using var second = await Receiver.StartAsync();
             HttpClient Remote(string token) => new() { BaseAddress = external, DefaultRequestHeaders = { Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token) } };
             using var admin = external is null ? producer.App.Client(await LocalStack.AdminTokenAsync()) : Remote(await LocalStack.AdminTokenAsync());
             using var client = external is null ? await producer.ProducerAsync() : Remote(await LocalStack.ProducerTokenAsync());
