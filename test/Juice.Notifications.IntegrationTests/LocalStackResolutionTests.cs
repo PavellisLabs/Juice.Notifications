@@ -125,8 +125,9 @@ namespace Juice.Notifications.IntegrationTests
         }
 
         [Fact]
-        public void Only_the_SQL_Server_variable_set_is_no_base()
-            => Assert.Null(LocalStack.ResolveShared(name => name == LocalStack.SqlServerVariable ? Base[name] : null));
+        public void Only_the_SQL_Server_variable_set_fails_like_any_part_of_the_base()
+            => Assert.Contains(LocalStack.PostgresVariable, Assert.Throws<InvalidOperationException>(
+                () => LocalStack.ResolveShared(name => name == LocalStack.SqlServerVariable ? Base[name] : null)).Message);
 
         [Fact]
         public void SQL_Server_on_the_base_without_its_variable_fails_clearly()
