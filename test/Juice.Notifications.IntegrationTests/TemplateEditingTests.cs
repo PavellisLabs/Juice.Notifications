@@ -66,10 +66,8 @@ namespace Juice.Notifications.IntegrationTests
             LocalStack.RequireAvailable();
             using var admin = App.Client(await LocalStack.AdminTokenAsync());
             using var producer = App.Client(await LocalStack.ProducerTokenAsync());
-            var type = $"{ProducerApp.Key}.t{Guid.NewGuid():N}"[..(ProducerApp.Key.Length + 14)];
-            (await producer.PutAsJsonAsync($"/api/v1/applications/{ProducerApp.Key}/types", new DeclareTypeBody(type, "Build", "ci", null, null, null, null,
-                JsonElement.Parse("""{ "type": "object", "properties": { "build": { "type": "integer", "examples": [42] }, "branch": { "type": "string" } } }"""),
-                null, null, null, JsonElement.Parse("""{ "webhook": "app: build {{ data.build }}" }""")), Ct)).EnsureSuccessStatusCode();
+            var type = NewType("t");
+            (await DeclareAsync(producer, type, "Build", """{ "webhook": "app: build {{ data.build }}" }""")).EnsureSuccessStatusCode();
             (await admin.PutAsJsonAsync($"{Api}/integrations/tpl", new PutIntegrationBody("webhook", "tpl-hook", null, null, null, true), Ct)).EnsureSuccessStatusCode();
             (await admin.PutAsJsonAsync($"{Api}/integrations/tpl/targets/tpl-ops", new PutTargetBody("https://ops.example.com/hook", null, true), Ct)).EnsureSuccessStatusCode();
             (await admin.PutAsJsonAsync($"{Api}/routes/tpl-ops", new PutRouteBody(JsonSerializer.SerializeToElement(new { type }), ["tpl-ops"], null), Ct)).EnsureSuccessStatusCode();
@@ -101,6 +99,92 @@ namespace Juice.Notifications.IntegrationTests
             Assert.Equal("app: build 6", await DeliveredContentAsync(producer, type, 6));
             var after = await admin.GetFromJsonAsync<TenantTemplateResponse>($"{Api}/types/{type}/templates/webhook", Ct);
             Assert.Null(after!.Tenant);
+        }
+
+        private static string NewType(string prefix) => $"{ProducerApp.Key}.{prefix}{Guid.NewGuid():N}"[..(ProducerApp.Key.Length + 14)];
+
+        private static readonly JsonElement BuildSchema = JsonElement.Parse("""{ "type": "object", "properties": { "build": { "type": "integer", "examples": [42] }, "branch": { "type": "string" } } }""");
+
+        private static Task<HttpResponseMessage> DeclareAsync(HttpClient producer, string type, string name, string templates)
+            => producer.PutAsJsonAsync($"/api/v1/applications/{ProducerApp.Key}/types", new DeclareTypeBody(type, name, "ci", null, null, null, null, BuildSchema,
+                null, null, null, JsonElement.Parse(templates)), Ct);
+
+        private static async Task<TenantTemplateResponse> TemplateAsync(HttpClient admin, Guid tenant, string type, string channel, string? locale = null)
+            => (await admin.GetFromJsonAsync<TenantTemplateResponse>($"/api/v1/tenants/{tenant}/types/{type}/templates/{channel}{(locale is null ? "" : "?locale=" + locale)}", Ct))!;
+
+        [Fact]
+        public async Task A_tenants_override_follows_its_type_to_a_new_version_and_another_tenant_gets_the_new_default()
+        {
+            LocalStack.RequireAvailable();
+            using var admin = App.Client(await LocalStack.AdminTokenAsync());
+            using var producer = App.Client(await LocalStack.ProducerTokenAsync());
+            var type = NewType("o");
+            (await DeclareAsync(producer, type, "Build", """{ "webhook": "app: build {{ data.build }}" }""")).EnsureSuccessStatusCode();
+            (await admin.PutAsync($"/api/v1/applications/{ProducerApp.Key}/tenants/{ProducerApp.OtherTenant}", null, Ct)).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync($"{Api}/integrations/tpl", new PutIntegrationBody("webhook", "tpl-hook", null, null, null, true), Ct)).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync($"{Api}/integrations/tpl/targets/tpl-ops", new PutTargetBody("https://ops.example.com/hook", null, true), Ct)).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync($"{Api}/routes/tpl-ops", new PutRouteBody(JsonSerializer.SerializeToElement(new { type }), ["tpl-ops"], null), Ct)).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync($"{Api}/types/{type}/templates/webhook", new PutTemplateBody("tenant: build {{ data.build }}", null), Ct)).EnsureSuccessStatusCode();
+            var second = await (await admin.PutAsJsonAsync($"{Api}/types/{type}/templates/webhook", new PutTemplateBody("tenant 2: build {{ data.build }}", null), Ct))
+                .Content.ReadFromJsonAsync<TenantTemplateResponse>(Ct);
+            Assert.Equal(2, second!.TenantVersion);
+            (await admin.PutAsJsonAsync($"/api/v1/tenants/{ProducerApp.OtherTenant}/types/{type}/templates/webhook", new PutTemplateBody("other: build", null), Ct)).EnsureSuccessStatusCode();
+            var bare = Guid.CreateVersion7();
+            (await admin.PutAsync($"/api/v1/applications/{ProducerApp.Key}/tenants/{bare}", null, Ct)).EnsureSuccessStatusCode();
+
+            // The producer ships a changed version: each tenant keeps its own override, the one without gets the new default.
+            var created = await (await DeclareAsync(producer, type, "Build finished", """{ "webhook": "app v2: build {{ data.build }}" }""")).Content.ReadFromJsonAsync<TypeVersionResponse>(Ct);
+            Assert.Equal(2, created!.Version);
+            var mine = await TemplateAsync(admin, ProducerApp.Tenant, type, "webhook");
+            Assert.Equal((2, "app v2: build {{ data.build }}", "tenant 2: build {{ data.build }}", 2), (mine.TypeVersion, mine.Application, mine.Tenant, mine.TenantVersion));
+            Assert.Equal(second.UpdatedAt, mine.UpdatedAt);
+            Assert.Equal("tenant 2: build 5", await DeliveredContentAsync(producer, type, 5));
+
+            var other = await TemplateAsync(admin, ProducerApp.OtherTenant, type, "webhook");
+            Assert.Equal(("app v2: build {{ data.build }}", "other: build", 1), (other.Application, other.Tenant, other.TenantVersion));
+            var without = await TemplateAsync(admin, bare, type, "webhook");
+            Assert.Equal(("app v2: build {{ data.build }}", null, null), (without.Application, without.Tenant, without.TenantVersion));
+        }
+
+        [Fact]
+        public async Task An_override_the_new_version_would_refuse_stays_on_the_old_one()
+        {
+            LocalStack.RequireAvailable();
+            using var admin = App.Client(await LocalStack.AdminTokenAsync());
+            using var producer = App.Client(await LocalStack.ProducerTokenAsync());
+            var type = NewType("l");
+            (await DeclareAsync(producer, type, "Build", """{ "email": { "en": "Subject: Build\nbuild", "vi": "Subject: Bản dựng\nbản" } }""")).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync($"{Api}/types/{type}/templates/email", new PutTemplateBody("Subject: Ours\nours", null), Ct)).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync($"{Api}/types/{type}/templates/email", new PutTemplateBody("Subject: Của tôi\ncủa tôi", "vi"), Ct)).EnsureSuccessStatusCode();
+
+            (await DeclareAsync(producer, type, "Build finished", """{ "email": "Subject: Build\nbuild v2" }""")).EnsureSuccessStatusCode();
+
+            Assert.Equal("Subject: Ours\nours", (await TemplateAsync(admin, ProducerApp.Tenant, type, "email")).Tenant);
+            var vi = await TemplateAsync(admin, ProducerApp.Tenant, type, "email", "vi");
+            Assert.Equal((null, null), (vi.Application, vi.Tenant));
+            await using var db = App.Database.Context();
+            var old = await db.Templates.AsNoTracking().Where(t => t.TenantId == ProducerApp.Tenant && t.Locale == "vi"
+                && db.Types.Any(ty => ty.Id == t.TypeId && ty.Key == type && ty.Version == 1)).ToListAsync(Ct);
+            Assert.Equal("Subject: Của tôi\ncủa tôi", Assert.Single(old).Body);
+        }
+
+        [Fact]
+        public async Task A_deleted_override_does_not_come_back_with_a_newer_version()
+        {
+            LocalStack.RequireAvailable();
+            using var admin = App.Client(await LocalStack.AdminTokenAsync());
+            using var producer = App.Client(await LocalStack.ProducerTokenAsync());
+            var type = NewType("d");
+            (await DeclareAsync(producer, type, "Build", """{ "webhook": "app: build" }""")).EnsureSuccessStatusCode();
+            (await admin.PutAsJsonAsync($"{Api}/types/{type}/templates/webhook", new PutTemplateBody("tenant: build", null), Ct)).EnsureSuccessStatusCode();
+            (await DeclareAsync(producer, type, "Build v2", """{ "webhook": "app v2: build" }""")).EnsureSuccessStatusCode();
+            Assert.Equal("tenant: build", (await TemplateAsync(admin, ProducerApp.Tenant, type, "webhook")).Tenant);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{Api}/types/{type}/templates/webhook", Ct)).StatusCode);
+            (await DeclareAsync(producer, type, "Build v3", """{ "webhook": "app v3: build" }""")).EnsureSuccessStatusCode();
+
+            var view = await TemplateAsync(admin, ProducerApp.Tenant, type, "webhook");
+            Assert.Equal((3, "app v3: build", null), (view.TypeVersion, view.Application, view.Tenant));
         }
 
         [Fact]

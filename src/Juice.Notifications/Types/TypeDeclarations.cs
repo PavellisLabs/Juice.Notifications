@@ -438,6 +438,28 @@ namespace Juice.Notifications.Types
                     });
                 }
             }
+            if (latest is not null)
+            {
+                // A tenant's override follows the type to its new version (#100), if a tenant's PUT would still accept it there. Latest only:
+                // a tenant's DELETE removes the latest version's rows, so older ones may hold an override it removed. A tenant's PUT or DELETE
+                // that commits while a declaration runs can still land on the old version.
+                var overrides = await db.Templates.AsNoTracking().Where(t => t.TypeId == latest.Id && t.TenantId != null
+                    && !db.Templates.Any(n => n.TypeId == t.TypeId && n.TenantId == t.TenantId && n.Channel == t.Channel && n.Locale == t.Locale && n.Version > t.Version))
+                    .ToListAsync(cancellationToken);
+                foreach (var own in overrides)
+                {
+                    if (channels.Find(own.Channel) is { } channel
+                        && (own.Locale == TypeRules.DefaultLocale || type.Templates.GetValueOrDefault(own.Channel)?.ContainsKey(own.Locale) == true)
+                        && TenantTemplateRules.Problem(channel, own.Engine == TemplateEngines.Passthrough ? TemplateEngines.Passthrough : own.Body) is null)
+                    {
+                        db.Templates.Add(new Template
+                        {
+                            TenantId = own.TenantId, TypeId = created.Id, Channel = own.Channel, Locale = own.Locale, Version = own.Version,
+                            CreatedAt = own.CreatedAt, Engine = own.Engine, Body = own.Body,
+                        });
+                    }
+                }
+            }
             return Outcome<TypeVersionView>.Created(TypeQueries.View(created, isNew: true));
         }
     }
