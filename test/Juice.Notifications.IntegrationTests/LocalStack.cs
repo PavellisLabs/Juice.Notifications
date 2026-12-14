@@ -663,8 +663,17 @@ namespace Juice.Notifications.IntegrationTests
             }
             await using var connection = new NpgsqlConnection(LocalStack.ServerConnectionString("notifications"));
             await connection.OpenAsync();
-            await using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{Name}\" WITH (FORCE)", connection);
-            await command.ExecuteNonQueryAsync();
+            try
+            {
+                await using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{Name}\" WITH (FORCE)", connection);
+                await command.ExecuteNonQueryAsync();
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+            {
+                // A non-superuser (the shared base's login) may not terminate an autovacuum worker on the database; a plain DROP cancels it itself.
+                await using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{Name}\"", connection);
+                await command.ExecuteNonQueryAsync();
+            }
         }
     }
 }
