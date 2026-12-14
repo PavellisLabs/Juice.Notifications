@@ -670,7 +670,13 @@ namespace Juice.Notifications.IntegrationTests
             }
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
             {
-                // A non-superuser (the shared base's login) may not terminate an autovacuum worker on the database; a plain DROP cancels it itself.
+                // A non-superuser (the shared base's login) may not terminate an autovacuum worker on the database; a plain DROP cancels it itself,
+                // once the run's own leftover sessions (killed apps, unpooled hosts), which it may terminate, are gone.
+                await using (var terminate = new NpgsqlCommand("SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = @name AND usename = current_user AND pid <> pg_backend_pid()", connection))
+                {
+                    terminate.Parameters.AddWithValue("name", Name);
+                    await terminate.ExecuteNonQueryAsync();
+                }
                 await using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{Name}\"", connection);
                 await command.ExecuteNonQueryAsync();
             }
